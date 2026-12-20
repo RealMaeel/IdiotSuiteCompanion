@@ -208,6 +208,10 @@ def test_mobstats_end_to_end(data_dir, fake_wow):
     assert res["mobstats"].ok
     lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_MobStats" / "MobStatsLearned.lua").read_text()
     assert "[1234]" in lua and "Training Mob" in lua
+    assert '[5782] = { name = "Fear", n = 1, d = 1, sc = 32 }' in lua, lua
+    assert '[8599] = { name = "Enrage", n = 1, b = 1, sc = 1 }' in lua
+    assert '"Thing"' not in lua and '"Attack"' not in lua
+    assert "fire = { n = 1, h = 1 }" in lua                     # the totem's hit counted as mine
     data = atomic.read_json(ms.data_path(eng.ctx))
     s = data["mobs"]["1234"]["s"]
     assert s["physical"]["h"] == 1 and s["physical"]["d"] == 1
@@ -239,7 +243,7 @@ def test_mobstats_reads_forever_session_files(data_dir, fake_wow):
     b = logs_dir / "WoWCombatLog-121926_202228.txt"
     write_lines(a, COMBAT_LINES[:2])
     os.utime(a, (1000, 1000))
-    write_lines(b, COMBAT_LINES[2:])
+    write_lines(b, COMBAT_LINES[2:4])
     ms = eng.module("mobstats")
     assert [os.path.basename(p) for p in ms.log_files(eng.ctx)] == [a.name, b.name]
     res = eng.runner.run_modules()

@@ -26,11 +26,30 @@ def combat_line(ev, rest, t="20:01:02.123"):
 
 
 MOB = 'Creature-0-1-2-3-1234-0000ABCD,"Training Mob",0xa48,0x0'
+MOB_SRC = 'Creature-0-1-2-3-1234-0000ABCD,"Training Mob",0xa48,0x0'
+ME_DST = 'Player-1-0000AAAA,"Me",0x511,0x0'
+
+
+def mob_line(ev, rest, t="20:01:06.000"):
+    return f"12/19/2026 {t}-6  {ev},{MOB_SRC},{rest}"
+
+
 COMBAT_LINES = [
     combat_line("SWING_DAMAGE", f"{MOB},100,0,1,nil,nil,nil,nil,nil"),
     combat_line("SWING_MISSED", f"{MOB},DODGE,nil"),
     combat_line("SPELL_DAMAGE", f'{MOB},116,"Frostbolt",0x10,200,0,16,0,0,0,nil,nil,nil,nil'),
     combat_line("SPELL_MISSED", f'{MOB},116,"Frostbolt",0x10,RESIST,nil', t="20:01:05.000"),
+    # the mob casts Fear on me: cast start, success and the debuff are one use
+    mob_line("SPELL_CAST_START", '0000000000000000,nil,0x80000000,0x80000000,5782,"Fear",0x20'),
+    mob_line("SPELL_CAST_SUCCESS", f'{ME_DST},5782,"Fear",0x20', t="20:01:07.500"),
+    mob_line("SPELL_AURA_APPLIED", f'{ME_DST},5782,"Fear",0x20,DEBUFF', t="20:01:07.500"),
+    # and enrages itself
+    mob_line("SPELL_AURA_APPLIED", f'{MOB_SRC},8599,"Enrage",0x1,BUFF', t="20:01:09.000"),
+    # my Searing Totem (a friendly "Creature") hitting the mob counts toward resists, not as a mob ability
+    combat_line("SPELL_DAMAGE", f'{MOB},3606,"Attack",0x4,20,0,4,0,0,0,nil,nil,nil,nil', t="20:01:09.500").replace(
+        f'{ME},"Me",0x511', 'Creature-0-1-2-3-2523-0000EEEE,"Searing Totem",0x2111'),
+    # another mob's debuff on a different mob is ignored
+    mob_line("SPELL_AURA_APPLIED", 'Creature-0-1-2-3-999-0000FFFF,"Other",0xa48,0x0,1,"Thing",0x1,DEBUFF', t="20:01:10.000"),
 ]
 
 

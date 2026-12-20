@@ -46,7 +46,7 @@ function L.Init()
       -- the companion has now counted these fights: drop live counts for the mobs it covers
       for id in pairs(imported) do
         local m = ns.db.mobs[tonumber(id) or id]
-        if m then m.live = {} end
+        if m then m.live = {}; m.liveAb = {} end
       end
       ns.db.lastImport = stamp
     end
@@ -144,6 +144,17 @@ function L.OnCombatEvent(...)
   if ns.issecret(sub) or ns.issecret(srcFlags) or ns.issecret(dstGUID) then
     L.liveSecret = true -- hidden here (e.g. in a dungeon); the companion covers it
     return
+  end
+  -- spells mobs use (fear, stun...): the mob is the source
+  if ns.Abilities and not ns.issecret(srcGUID) then
+    local srcName, dstFlags = select(5, ...), select(10, ...)
+    local sid, sname, sschool, aura = select(12, ...)
+    if not (ns.issecret(sid) or ns.issecret(dstFlags))
+        and ns.Abilities.OnMobEvent(ts, sub, srcGUID, srcName, dstGUID, dstFlags, sid, sname, sschool, aura,
+          not ns.issecret(srcFlags) and srcFlags or nil) then
+      L.liveWorks = true
+      return
+    end
   end
   if type(srcFlags) ~= "number" or band(srcFlags, MINE) == 0 then return end
   local id = ns.NpcIdFromGUID(dstGUID)

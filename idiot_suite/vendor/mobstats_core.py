@@ -6,6 +6,9 @@ Reads WoW's combat log file (Logs\\WoWCombatLog.txt, written while combat loggin
 the addon turns it on at login, or type /combatlog) and counts, for every mob you fought:
 how often your spells of each school hit, were fully resisted, partly resisted, or the mob
 was immune, and how often your melee/ranged attacks were dodged, parried, blocked or missed.
+It also records the spells each mob uses: how often it casts them, how often they land on a
+player as a debuff, and which ones it buffs itself with. The addon sorts those into fear, stun,
+sleep, charm and the rest in game, where it can read each spell's description.
 
 It writes Interface\\AddOns\\IdiotCheck_MobStats\\MobStatsLearned.lua, which the addon loads on
 your next login or /reload. No AI, no internet: it just counts. Python 3.9+, no packages.
@@ -29,6 +32,10 @@ DATA_FILE = os.path.join(HERE, "mobstats_data.json")
 SCHOOLS = [(1, "physical"), (2, "holy"), (4, "fire"), (8, "nature"), (16, "frost"), (32, "shadow"), (64, "arcane")]
 MISS_FIELD = {"RESIST": "r", "IMMUNE": "i", "DODGE": "d", "PARRY": "a", "BLOCK": "b", "MISS": "m", "DEFLECT": "a"}
 MINE = 0x1  # COMBATLOG_OBJECT_AFFILIATION_MINE: you and your pet
+TYPE_PLAYER = 0x400  # COMBATLOG_OBJECT_TYPE_PLAYER
+FRIENDLY = 0x10  # COMBATLOG_OBJECT_REACTION_FRIENDLY: your totems and guardians are "Creature" too
+MOB_EVENTS = ("SPELL_CAST_START", "SPELL_CAST_SUCCESS", "SPELL_AURA_APPLIED", "SPELL_DAMAGE", "SPELL_MISSED",
+              "SPELL_PERIODIC_DAMAGE", "SPELL_HEAL", "SPELL_SUMMON", "SPELL_INTERRUPT")
 GUID_RE = re.compile(r"^(Creature|Vehicle)-\d+-\d+-\d+-\d+-(\d+)-")
 
 
@@ -79,6 +86,47 @@ class Learner:
     def __init__(self, data):
         self.mobs = data.setdefault("mobs", {})
         self.recent = {}
+        self.cast = {}  # (mob GUID, spell) -> time of the last counted use, so one cast counts once
+
+    def ability(self, nid, name, spell_id, spell, school, field, ts, guid):
+        """A spell this mob used. field: 'd' = landed on a player as a debuff, 'b' = buffed itself."""
+        try:
+            sid = int(spell_id)
+        except (TypeError, ValueError):
+            return
+        m = self.mobs.setdefault(str(nid), {"name": name, "s": {}})
+        if name and name != "nil":
+            m["name"] = name
+        a = m.setdefault("ab", {}).setdefault(str(sid), {"name": spell, "n": 0})
+        if spell and spell != "nil":
+            a["name"] = spell
+        if school and school != "nil":
+            a["sc"] = flags(school)
+        k = (guid, sid)
+        last = self.cast.get(k)
+        if last is None or abs(ts - last) > 2.5:  # cast start, success and its hit are one use
+            a["n"] += 1
+            self.cast[k] = ts
+        if field:
+            a[field] = a.get(field, 0) + 1
+
+    def mob_line(self, ev, f, ts):
+        """Spells a mob uses (the mob is the source)."""
+        nid = npc_id(f[1])
+        if not nid or len(f) < 12:
+            return
+        dst_player = bool(flags(f[7]) & TYPE_PLAYER)
+        field = None
+        if ev == "SPELL_AURA_APPLIED" and len(f) >= 13:
+            if f[12] == "DEBUFF" and dst_player:
+                field = "d"
+            elif f[12] == "BUFF" and f[5] == f[1]:
+                field = "b"
+            elif f[12] == "DEBUFF":
+                return  # a debuff on another mob or a pet: not about you
+        elif ev in ("SPELL_DAMAGE", "SPELL_MISSED", "SPELL_PERIODIC_DAMAGE", "SPELL_INTERRUPT") and not dst_player:
+            return
+        self.ability(nid, f[2], f[9], f[10], f[11], field, ts, f[1])
 
     def add(self, nid, name, school, field):
         m = self.mobs.setdefault(str(nid), {"name": name, "s": {}})
@@ -101,13 +149,18 @@ class Learner:
         stamp, payload = raw.split("  ", 1)
         ev = payload.split(",", 1)[0]
         if ev not in ("SWING_DAMAGE", "SWING_MISSED", "SPELL_DAMAGE", "SPELL_MISSED", "RANGE_DAMAGE",
-                      "RANGE_MISSED", "SPELL_AURA_APPLIED"):
+                      "RANGE_MISSED", "SPELL_AURA_APPLIED") and ev not in MOB_EVENTS:
             return
         try:
             f = next(csv.reader([payload.strip()]))
         except (csv.Error, StopIteration):
             return
-        if len(f) < 10 or not (flags(f[3]) & MINE):
+        if len(f) < 10:
+            return
+        if ev in MOB_EVENTS and npc_id(f[1]) and not (flags(f[3]) & FRIENDLY):
+            self.mob_line(ev, f, seconds(stamp))
+            return
+        if not (flags(f[3]) & MINE):
             return
         nid = npc_id(f[5])
         if not nid:
@@ -202,10 +255,15 @@ def write_lua(path, mobs):
     for nid in sorted(mobs, key=lambda k: int(k)):
         m = mobs[nid]
         parts = []
-        for school, t in sorted(m["s"].items()):
+        for school, t in sorted(m.get("s", {}).items()):
             fields = ", ".join(f"{k} = {v}" for k, v in t.items() if v)
             parts.append(f"{school} = {{ {fields} }}")
-        lines.append(f"  [{int(nid)}] = {{ name = {lua_str(m.get('name', ''))}, s = {{ {', '.join(parts)} }} }},")
+        abil = []
+        for sid, a in sorted(m.get("ab", {}).items(), key=lambda kv: int(kv[0])):
+            extra = "".join(f", {k} = {int(a[k])}" for k in ("d", "b", "sc") if a.get(k))
+            abil.append(f"[{int(sid)}] = {{ name = {lua_str(a.get('name', ''))}, n = {int(a.get('n', 0))}{extra} }}")
+        ab = f", ab = {{ {', '.join(abil)} }}" if abil else ""
+        lines.append(f"  [{int(nid)}] = {{ name = {lua_str(m.get('name', ''))}, s = {{ {', '.join(parts)} }}{ab} }},")
     lines += ["} }", ""]
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
