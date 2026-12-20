@@ -1,0 +1,123 @@
+"""The Idiot Suite addons ship inside the companion. This installs them into a WoW Forever AddOns folder and
+updates them, without touching the files the companion itself writes there (learned models, mob data, weights).
+
+An update builds the new folder next to the old one, carries over the companion's files and anything else that
+isn't part of the addon, and then swaps the two folders, so a failed copy never leaves a half-installed addon."""
+import os
+import re
+import shutil
+import sys
+
+from . import paths
+
+# files the companion writes into an addon folder: kept as they are on every update
+GENERATED = {
+    "IdiotFilter": ("LearnedModel.lua", "IdiotFilter_Report.md"),
+    "IdiotCheck_MobStats": ("MobStatsLearned.lua",),
+    "IdiotCheck_Gear": ("GearWeights.lua",),
+}
+
+
+def bundle_dir():
+    """Where the bundled addons are: inside the .exe's folder, or addons/ beside the source."""
+    if getattr(sys, "frozen", False):
+        return os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)), "addons")
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "addons")
+
+
+def toc_version(folder, name):
+    try:
+        with open(os.path.join(folder, name + ".toc"), encoding="utf-8-sig", errors="replace") as f:
+            for line in f:
+                m = re.match(r"\s*##\s*Version\s*:\s*(\S+)", line)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return None
+
+
+def _ver(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
+
+
+def status(wow_dir, bundle=None):
+    """One entry per suite addon: name, title, bundled version, installed version, and what to do."""
+    bundle = bundle or bundle_dir()
+    out = []
+    for name, title in paths.SUITE_ADDONS.items():
+        have = toc_version(os.path.join(bundle, name), name)
+        inst_dir = paths.addon_dir(wow_dir, name) if wow_dir else ""
+        installed = toc_version(inst_dir, name) if inst_dir and os.path.isdir(inst_dir) else None
+        if not have:
+            action = "not bundled"
+        elif not installed:
+            action = "install"
+        elif _ver(installed) < _ver(have):
+            action = "update"
+        elif _ver(installed) > _ver(have):
+            action = "newer installed"
+        else:
+            action = "up to date"
+        out.append({"name": name, "title": title, "bundled": have, "installed": installed, "action": action})
+    return out
+
+
+def _rmtree(path):
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def install(wow_dir, name, bundle=None):
+    """Install or update one addon. Returns the version installed. Raises OSError if it can't."""
+    bundle = bundle or bundle_dir()
+    src = os.path.join(bundle, name)
+    if not os.path.isfile(os.path.join(src, name + ".toc")):
+        raise FileNotFoundError(f"{name} isn't bundled with this companion")
+    base = os.path.join(wow_dir, "Interface", "AddOns")
+    os.makedirs(base, exist_ok=True)
+    dest = os.path.join(base, name)
+    new, old = dest + ".isc-new", dest + ".isc-old"
+    _rmtree(new)
+    _rmtree(old)
+    shutil.copytree(src, new)
+    if os.path.isdir(dest):
+        keep = set(GENERATED.get(name, ()))
+        for root, _dirs, files in os.walk(dest):
+            rel_root = os.path.relpath(root, dest)
+            for fn in files:
+                rel = os.path.normpath(os.path.join(rel_root, fn))
+                target = os.path.join(new, rel)
+                if rel in keep or not os.path.exists(target):  # the companion's files, and anything not ours
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    shutil.copy2(os.path.join(root, fn), target)
+        os.replace(dest, old)
+    try:
+        os.replace(new, dest)
+    except OSError:
+        if os.path.isdir(old) and not os.path.isdir(dest):
+            os.replace(old, dest)  # put the old one back
+        raise
+    _rmtree(old)
+    return toc_version(dest, name)
+
+
+def install_all(wow_dir, only_installed=False, bundle=None, say=None):
+    """Install every addon that needs it. only_installed: just update ones already there.
+    Returns a list of (name, version or None, error or None)."""
+    results = []
+    for st in status(wow_dir, bundle):
+        if st["action"] not in ("install", "update"):
+            continue
+        if only_installed and st["action"] == "install":
+            continue
+        try:
+            v = install(wow_dir, st["name"], bundle)
+            results.append((st["name"], v, None))
+            if say:
+                say(f"{'Updated' if st['installed'] else 'Installed'} {st['title']} {v}.")
+        except OSError as e:
+            results.append((st["name"], None, str(e)))
+            if say:
+                say(f"Couldn't install {st['title']}: {e}")
+    return results

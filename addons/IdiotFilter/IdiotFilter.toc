@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: Idiot Filter
+## Notes: Self-learning chat filter. Hides or dims moo jokes, meme chains, spam, trolling and topics you choose (like politics) in the channels you pick.
+## Author: Ed Walker (RealMaeel)
+## Version: 1.3.0
+## SavedVariables: IdiotFilterDB, IdiotSuiteButtonDB
+
+LearnedModel.lua
+Core.lua
+Model.lua
+Seed.lua
+Signals.lua
+Topics.lua
+UI.lua
+Settings.lua
+IdiotSuiteButton.lua

@@ -1,0 +1,332 @@
+import json
+import os
+import sqlite3
+
+import pytest
+
+from conftest import CHAT_LINES, COMBAT_LINES, write_lines
+from idiot_suite.cli import main as cli_main
+from idiot_suite.core import atomic, llm, logs, migrate, paths, wowproc
+from idiot_suite.core.lock import AlreadyRunning, InstanceLock
+from idiot_suite.core.runner import ATTENTION, IDLE, WAITING
+from idiot_suite.engine import Engine
+
+
+def make_engine(data_dir, wow, llm_url=None):
+    eng = Engine(str(data_dir))
+    eng.settings.data["wow_dir"] = str(wow)
+    if llm_url:
+        eng.settings.data["llm"].update(enabled=True, url=llm_url, model="phi4-mini")
+    eng.settings.save()
+    eng.runner.sleep = lambda s: None
+    return eng
+
+
+# ---------------------------------------------------------------- core helpers
+def test_atomic_write_and_read(tmp_path):
+    p = tmp_path / "x" / "s.json"
+    atomic.write_json(str(p), {"a": 1})
+    assert atomic.read_json(str(p)) == {"a": 1}
+    assert not [f for f in os.listdir(p.parent) if f.startswith(".tmp-")]
+    (tmp_path / "bad.json").write_text("{broken")
+    assert atomic.read_json(str(tmp_path / "bad.json")) == {}
+
+
+def test_settings_defaults_and_merge(data_dir):
+    atomic.write_json(str(data_dir / "settings.json"), {"modules": {"chatfilter": {"batch": 10}},
+                                                        "run_mode": "nonsense"})
+    eng = Engine(str(data_dir))
+    cf = eng.settings.module("chatfilter")
+    assert cf["batch"] == 10 and cf["max_log_mb"] == 10 and cf["channels"] == "general,trade"
+    assert eng.settings.get("run_mode") == "after_logout"
+    assert eng.settings.llm["enabled"] is False  # LLM off by default
+
+
+def test_paths(fake_wow):
+    root = fake_wow.parent
+    assert paths.normalize_wow_dir(str(root)) == str(fake_wow)
+    assert paths.is_wow_dir(str(fake_wow))
+    assert paths.accounts(str(fake_wow)) == ["TESTACCT"]
+    assert set(paths.installed_addons(str(fake_wow))) == {"IdiotFilter", "IdiotCheck_MobStats", "IdiotCheck_Range"}
+
+
+def test_single_instance_lock(data_dir):
+    a = InstanceLock(str(data_dir)).acquire()
+    with pytest.raises(AlreadyRunning):
+        InstanceLock(str(data_dir)).acquire()
+    a.release()
+    InstanceLock(str(data_dir)).acquire().release()
+
+
+def test_wowproc_dir_match():
+    assert wowproc._same_dir(r"C:\Games\WoW\_forever_\Wow.exe".replace("\\", os.sep),
+                             r"C:\Games\WoW\_forever_".replace("\\", os.sep))
+    assert not wowproc._same_dir(r"C:\Games\WoW\_retail_\Wow.exe".replace("\\", os.sep),
+                                 r"C:\Games\WoW\_forever_".replace("\\", os.sep))
+    assert wowproc._same_dir(os.sep.join(["x", "_forever_", "Wow.exe"]), "")
+
+
+# ---------------------------------------------------------------- Ollama checks
+def test_ollama_exposure_checks():
+    win = "  TCP    127.0.0.1:11434        0.0.0.0:0              LISTENING\n"
+    assert llm.listening_addresses(win) == ["127.0.0.1"]
+    assert llm.exposure_warnings(win, host_values=[]) == []
+    bad = "  TCP    0.0.0.0:11434          0.0.0.0:0              LISTENING\n"
+    assert llm.exposure_warnings(bad, host_values=[])
+    linux = "tcp6       0      0 :::11434                :::*                    LISTEN\n"
+    assert llm.exposure_warnings(linux, host_values=[])
+    assert llm.exposure_warnings(win, host_values=[("user setting", "0.0.0.0:11434")])
+    assert llm.exposure_warnings(win, host_values=[("user setting", "http://192.168.1.5:11434")])
+    assert not llm.exposure_warnings(win, host_values=[("user setting", "127.0.0.1:11434")])
+    assert not llm.exposure_warnings(win, host_values=[("user setting", "localhost")])
+
+
+def test_ollama_check_lists_models(ollama):
+    srv, _ = ollama
+    r = llm.check(f"http://127.0.0.1:{srv.server_port}")
+    assert r["ok"] and "phi4-mini:latest" in r["models"]
+    r = llm.check("http://10.0.0.5:11434")
+    assert not r["ok"] and r["warnings"]
+
+
+# ---------------------------------------------------------------- log helpers
+def test_log_cleanup_rules(tmp_path):
+    p = tmp_path / "WoWChatLog.txt"
+    p.write_bytes(b"x\n" * 1000)
+    size = p.stat().st_size
+    assert not logs.cleanup(str(p), size, 1, "", say=lambda t: None)          # under the limit
+    assert not logs.cleanup(str(p), size - 2, 0.0001, "", say=lambda t: None) # unread lines
+    assert not logs.cleanup(str(p), size, 0, "", say=lambda t: None)          # 0 = never
+    wowproc.set_override(lambda d: True)
+    msgs = []
+    assert not logs.cleanup(str(p), size, 0.0001, "", say=msgs.append)        # WoW running
+    assert msgs and "after you close WoW" in msgs[0]
+    wowproc.set_override(lambda d: False)
+    assert logs.cleanup(str(p), size, 0.0001, "", say=lambda t: None)
+    assert not p.exists()
+
+
+def test_read_new_keeps_partial_line(tmp_path):
+    p = tmp_path / "l.txt"
+    p.write_bytes(b"one\ntwo\npart")
+    lines, off = logs.read_new(str(p), 0)
+    assert lines == ["one", "two"] and off == 8
+    with open(p, "ab") as f:
+        f.write(b"ial\n")
+    lines, off = logs.read_new(str(p), off)
+    assert lines == ["partial"]
+
+
+# ---------------------------------------------------------------- Chat Filter
+def test_chatfilter_needs_llm(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    write_lines(fake_wow / "Logs" / "WoWChatLog.txt", CHAT_LINES)
+    cf = eng.module("chatfilter")
+    assert "LLM" in cf.inactive_reason(eng.ctx)
+    assert eng.runner.run_modules() .get("chatfilter") is None
+    assert not (fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua").exists()
+
+
+def test_chatfilter_end_to_end(data_dir, fake_wow, ollama):
+    srv, handler = ollama
+    eng = make_engine(data_dir, fake_wow, f"http://127.0.0.1:{srv.server_port}")
+    log = fake_wow / "Logs" / "WoWChatLog.txt"
+    write_lines(log, CHAT_LINES)
+    cf = eng.module("chatfilter")
+    assert cf.needs_run(eng.ctx)
+    res = eng.runner.run_modules()
+    assert res["chatfilter"].ok, res["chatfilter"].summary
+    model = (fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua").read_text()
+    assert "IdiotFilter_LearnedModel" in model and '"w:moo"' in model
+    assert (fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "IdiotFilter_Report.md").exists()
+    con = sqlite3.connect(cf.db_path(eng.ctx))
+    labels = dict(con.execute("SELECT sender, label FROM lines"))
+    assert labels == {"Bob": "useful", "Cow": "meme", "Troll": "troll", "Ann": "useful"}  # guild skipped
+    assert len(handler.calls) == 1 and handler.calls[0]["keep_alive"] == "1m"
+    # nothing new -> not due, no LLM call
+    assert not cf.needs_run(eng.ctx)
+    assert eng.runner.run_modules() == {}
+    # while playing: due only after N new watched lines
+    eng.settings.module("chatfilter")["every_lines"] = 3
+    write_lines(log, CHAT_LINES[:2])
+    assert not cf.needs_run(eng.ctx, playing=True)
+    write_lines(log, CHAT_LINES[4:])
+    assert cf.needs_run(eng.ctx, playing=True)
+
+
+def test_chatfilter_llm_failure_retries_lines(data_dir, fake_wow, ollama):
+    srv, handler = ollama
+    handler.fail = True
+    eng = make_engine(data_dir, fake_wow, f"http://127.0.0.1:{srv.server_port}")
+    write_lines(fake_wow / "Logs" / "WoWChatLog.txt", CHAT_LINES)
+    res = eng.runner.run_modules()
+    assert not res["chatfilter"].ok
+    assert eng.runner.state == ATTENTION
+    assert eng.ctx.states["chatfilter"].get("offset") == 0      # lines kept for next run
+    handler.fail = False
+    res = eng.runner.run_modules()
+    assert res["chatfilter"].ok
+
+
+def test_chatfilter_refuses_non_local_ollama(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow, "http://192.168.1.50:11434")
+    write_lines(fake_wow / "Logs" / "WoWChatLog.txt", CHAT_LINES)
+    res = eng.runner.run_modules()
+    assert not res["chatfilter"].ok and "not local" in res["chatfilter"].summary
+
+
+# ---------------------------------------------------------------- Mob Stats
+def test_mobstats_end_to_end(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    log = fake_wow / "Logs" / "WoWCombatLog.txt"
+    write_lines(log, COMBAT_LINES)
+    ms = eng.module("mobstats")
+    assert ms.inactive_reason(eng.ctx) == ""          # works with the LLM off
+    res = eng.runner.run_modules()
+    assert res["mobstats"].ok
+    lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_MobStats" / "MobStatsLearned.lua").read_text()
+    assert "[1234]" in lua and "Training Mob" in lua
+    data = atomic.read_json(ms.data_path(eng.ctx))
+    s = data["mobs"]["1234"]["s"]
+    assert s["physical"]["h"] == 1 and s["physical"]["d"] == 1
+    assert s["frost"]["n"] == 2 and s["frost"]["r"] == 1
+    assert not ms.needs_run(eng.ctx)
+    # playing: new lines, but interval not reached
+    write_lines(log, COMBAT_LINES[:1])
+    assert ms.needs_run(eng.ctx) and not ms.needs_run(eng.ctx, playing=True)
+
+
+def test_mobstats_log_cleanup_resets_offset(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    eng.settings.module("mobstats")["max_log_mb"] = 0.0001
+    log = fake_wow / "Logs" / "WoWCombatLog.txt"
+    write_lines(log, COMBAT_LINES * 20)
+    eng.runner.run_modules()
+    assert not log.exists()
+    ms = eng.module("mobstats")
+    data = atomic.read_json(ms.data_path(eng.ctx))
+    assert data["files"] == {}
+    assert "1234" in data["mobs"]
+
+
+def test_mobstats_reads_forever_session_files(data_dir, fake_wow):
+    """WoW Forever starts a new WoWCombatLog-<date>_<time>.txt each session."""
+    eng = make_engine(data_dir, fake_wow)
+    logs_dir = fake_wow / "Logs"
+    a = logs_dir / "WoWCombatLog-121926_194911.txt"
+    b = logs_dir / "WoWCombatLog-121926_202228.txt"
+    write_lines(a, COMBAT_LINES[:2])
+    os.utime(a, (1000, 1000))
+    write_lines(b, COMBAT_LINES[2:])
+    ms = eng.module("mobstats")
+    assert [os.path.basename(p) for p in ms.log_files(eng.ctx)] == [a.name, b.name]
+    res = eng.runner.run_modules()
+    assert res["mobstats"].ok and "4 new log lines" in res["mobstats"].summary
+    data = atomic.read_json(ms.data_path(eng.ctx))
+    assert set(data["files"]) == {a.name, b.name}
+    assert not ms.needs_run(eng.ctx)
+    write_lines(b, COMBAT_LINES[:1])
+    assert ms.needs_run(eng.ctx)
+    # combined size over the limit: fully read files go, oldest first, until under it
+    eng.runner.run_modules()
+    eng.settings.module("mobstats")["max_log_mb"] = (a.stat().st_size + b.stat().st_size - 1) / 1048576
+    write_lines(b, COMBAT_LINES[:1])          # b has an unread line now; a is fully read
+    eng.runner.run_modules()                  # reads b fully, then deletes the oldest (a)
+    assert not a.exists() and b.exists()
+    assert set(atomic.read_json(ms.data_path(eng.ctx))["files"]) == {b.name}
+
+
+def test_mobstats_keeps_old_single_file_offset(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    ms = eng.module("mobstats")
+    log = fake_wow / "Logs" / "WoWCombatLog.txt"
+    write_lines(log, COMBAT_LINES)
+    atomic.write_json(ms.data_path(eng.ctx), {"offset": log.stat().st_size, "mobs": {}})
+    assert not ms.needs_run(eng.ctx)          # old position carried over: nothing new
+
+
+def test_cleanup_many_waits_for_wow(tmp_path):
+    p = tmp_path / "WoWCombatLog-1.txt"
+    p.write_bytes(b"x\n" * 100)
+    wowproc.set_override(lambda d: True)
+    msgs = []
+    assert logs.cleanup_many([(str(p), p.stat().st_size)], 0.00001, "", say=msgs.append) == []
+    assert p.exists() and "after you close WoW" in msgs[0]
+
+
+# ---------------------------------------------------------------- runner modes
+def test_after_logout_waits_then_runs(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    write_lines(fake_wow / "Logs" / "WoWCombatLog.txt", COMBAT_LINES)
+    slept = []
+    eng.runner.sleep = slept.append
+    running = {"v": True}
+    wowproc.set_override(lambda d: running["v"])
+    assert eng.runner.step() == {}
+    assert eng.runner.state == WAITING
+    assert eng.runner.step() == {}
+    running["v"] = False
+    res = eng.runner.step()
+    assert "mobstats" in res and slept == [3]       # settle delay after WoW closed
+    assert eng.runner.step() == {}                  # already caught up
+    assert eng.runner.state == IDLE
+
+
+def test_after_logout_runs_at_start_when_closed(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    write_lines(fake_wow / "Logs" / "WoWCombatLog.txt", COMBAT_LINES)
+    assert "mobstats" in eng.runner.step()
+
+
+def test_manual_mode_and_run_now(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    eng.settings.data["run_mode"] = "manual"
+    write_lines(fake_wow / "Logs" / "WoWCombatLog.txt", COMBAT_LINES)
+    assert eng.runner.step() == {}
+    eng.runner.force_next = True
+    assert "mobstats" in eng.runner.step()
+
+
+def test_disabled_module_is_skipped(data_dir, fake_wow):
+    eng = make_engine(data_dir, fake_wow)
+    eng.settings.module("mobstats")["enabled"] = False
+    write_lines(fake_wow / "Logs" / "WoWCombatLog.txt", COMBAT_LINES)
+    assert eng.runner.run_modules(force=True) == {}
+
+
+# ---------------------------------------------------------------- migration
+def test_import_old_companion(tmp_path, data_dir, fake_wow):
+    old = tmp_path / "companion"
+    (old / "idiot_filter_data").mkdir(parents=True)
+    con = sqlite3.connect(old / "idiot_filter_data" / "labels.sqlite")
+    con.execute("CREATE TABLE lines (id INTEGER PRIMARY KEY, stamp TEXT, ch TEXT, sender TEXT, msg TEXT, "
+                "feats TEXT, label TEXT, topic TEXT, UNIQUE(stamp, sender, msg))")
+    con.execute("INSERT INTO lines (stamp, ch, sender, msg, feats, label) VALUES ('a','trade','B','m','[]','useful')")
+    con.commit()
+    con.close()
+    (old / "idiot_filter_data" / "state.json").write_text('{"offset": 1234}')
+    (old / "mobstats_data.json").write_text(json.dumps({"offset": 55, "mobs": {"1": {"name": "X", "s": {}}}}))
+    (old / "idiot_filter_trainer.py").write_text("# old")
+    assert migrate.looks_like_old_companion(str(old))
+    assert len(migrate.old_data_summary(str(old))) == 2
+    eng = make_engine(data_dir, fake_wow)
+    done = migrate.import_old(str(old), eng.ctx.states, say=lambda t: None)
+    assert len(done) == 2
+    assert eng.ctx.states["chatfilter"].get("offset") == 1234
+    assert atomic.read_json(eng.module("mobstats").data_path(eng.ctx))["offset"] == 55  # old format, converted on read
+    # never overwrites
+    assert migrate.import_old(str(old), eng.ctx.states, say=lambda t: None) == []
+
+
+# ---------------------------------------------------------------- CLI
+def test_cli_set_status_run(data_dir, fake_wow, capsys):
+    dd = str(data_dir)
+    assert cli_main(["--data-dir", dd, "set", "wow_dir", str(fake_wow.parent)]) == 0
+    assert Engine(dd).settings.wow_dir == str(fake_wow)
+    assert cli_main(["--data-dir", dd, "set", "modules.mobstats.max_log_mb", "75"]) == 0
+    assert Engine(dd).settings.module("mobstats")["max_log_mb"] == 75
+    write_lines(fake_wow / "Logs" / "WoWCombatLog.txt", COMBAT_LINES)
+    assert cli_main(["--data-dir", dd, "run"]) == 0
+    assert cli_main(["--data-dir", dd, "status"]) == 0
+    out = capsys.readouterr().out
+    assert "Mob Stats: active" in out and "Needs the local LLM" in out

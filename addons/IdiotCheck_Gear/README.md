@@ -1,0 +1,15 @@
+# Idiot Check - Gear
+
+Stat weights simmed on **your own** gear and talents, shown in Pawn.
+
+1. Out of combat, the addon saves your class, level, talents and equipped gear.
+2. After you log out, the Idiot Suite Companion sims your character with WoWSims Forever: once as geared, then once per stat with a little extra of it. The DPS differences are your weights.
+3. At your next login (or `/reload`), the weights appear in Pawn as the **"Idiot Check: <your spec>"** scale (listed under "Idiot Check - Gear"), so Pawn's tooltips and upgrade arrows use them.
+
+Needs **Pawn** for tooltips. Without Pawn, the companion's Gear tab still shows the weights and a Pawn scale tag you can import later.
+
+Options > AddOns > **Idiot Check - Gear** shows what's saved and the loaded weights, with a Save button, a Show-in-Pawn checkbox, and checkboxes for showing one-handed and two-handed weapon upgrades (Pawn's own setting for this scale). `/icgear` prints the same in chat, `/icgear save` saves right away, and `/icgear options` opens the panel.
+
+Damage specs only for now: the sim measures damage, so healer and tank specs aren't simmed yet. For the same reason the sim gives Stamina, Armor and resistances no value; set your own survival weights in the companion's Gear tab and they're added to the scale.
+
+Credits: the Forever talent string code is from [WowSimsExporter](https://github.com/wowsims/exporter) (MIT, see LICENSE-WowSimsExporter.txt). Sims by [WoWSims Forever](https://github.com/wowsims/forever) (MIT).

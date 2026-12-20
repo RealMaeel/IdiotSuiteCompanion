@@ -1,0 +1,87 @@
+"""App settings: one JSON file in the app's data folder, merged over defaults."""
+import copy
+import os
+
+from . import atomic, paths
+
+RUN_MODES = ("after_logout", "while_playing", "manual")
+
+DEFAULTS = {
+    "first_run_done": False,
+    "wow_dir": "",
+    "account": "",
+    "run_mode": "after_logout",       # after_logout | while_playing | manual
+    "settle_seconds": 3,              # wait after WoW closes before reading its files
+    "poll_seconds": 10,               # how often to check whether WoW is running
+    "start_with_windows": False,
+    "check_updates": True,
+    "addons": {"auto_update": True},  # update the bundled Idiot Suite addons you have when the companion starts
+    "old_companion_dir": "",          # where the old scripts lived (for the one-time import)
+    "llm": {
+        "enabled": False,
+        "url": "http://127.0.0.1:11434",
+        "model": "phi4-mini",
+        "keep_alive": "1m",
+    },
+    "modules": {
+        "chatfilter": {
+            "enabled": True,
+            "channels": "general,trade",
+            "batch": 25,
+            "chatter": "skip",
+            "max_features": 25000,
+            "max_log_mb": 10,
+            "every_lines": 200,       # while playing: train after this many new lines
+        },
+        "mobstats": {
+            "enabled": True,
+            "max_log_mb": 50,
+            "interval_minutes": 5,    # while playing: update at most this often
+        },
+        "gear": {
+            "enabled": True,
+            "accuracy": "normal",     # fast | normal | precise (1,000 / 3,000 / 10,000 fights per run)
+            "downloads_ok": False,    # the player agreed to download the sim engine and spec setups
+            "cli_path": "",
+            "survival": {},           # your own Stamina/Armor/... weights, added to the simmed ones
+            "survival_custom": False, # False: use Pawn's starter values until you change them
+        },
+    },
+}
+
+
+def _merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+class Settings:
+    def __init__(self, folder=None):
+        self.folder = folder or paths.data_dir()
+        self.path = os.path.join(self.folder, "settings.json")
+        self.data = _merge(DEFAULTS, atomic.read_json(self.path))
+        if self.data.get("run_mode") not in RUN_MODES:
+            self.data["run_mode"] = "after_logout"
+
+    def save(self):
+        atomic.write_json(self.path, self.data)
+
+    # convenience
+    def get(self, key, default=None):
+        return self.data.get(key, default)
+
+    def module(self, mid):
+        return self.data["modules"].setdefault(mid, {})
+
+    @property
+    def llm(self):
+        return self.data["llm"]
+
+    @property
+    def wow_dir(self):
+        return self.data.get("wow_dir") or ""

@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Idiot Check - Gear
+## Notes: Stat weights simmed on your own gear by the Idiot Suite Companion, shown in Pawn, plus set bonus scores in item tooltips. Built for World of Warcraft: Forever.
+## Author: Ed Walker
+## Version: 1.1.1
+## OptionalDeps: Pawn
+## SavedVariables: IdiotCheckGearDB, IdiotSuiteButtonDB
+
+GearWeights.lua
+Talents.lua
+Core.lua
+Pawn.lua
+SetBonus.lua
+Options.lua
+IdiotSuiteButton.lua

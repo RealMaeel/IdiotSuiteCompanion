@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Idiot Filter Notes
+## Notes: Notes on players with your own categories and icons: chat and nameplate icons, tooltips, group alerts, shareable lists. Works with Idiot Filter.
+## Author: Ed Walker (RealMaeel)
+## Version: 1.1.1
+## SavedVariables: IdiotFilterNotesDB, IdiotSuiteButtonDB
+## OptionalDeps: IdiotFilter
+
+Notes.lua
+Share.lua
+Hooks.lua
+UI.lua
+IdiotSuiteButton.lua

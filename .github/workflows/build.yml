@@ -1,0 +1,70 @@
+# Builds the Windows app on every push. For a tag like v0.2.0 it also makes the installer and publishes a
+# release with: IdiotSuiteCompanion-Setup-0.2.0.exe, the portable zip, and SHA-256 checksums.
+# Copy this file to .github/workflows/build.yml in the repo.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path idiot_suite/__init__.py -Pattern 'VERSION = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            Write-Error "Tag $env:GITHUB_REF_NAME doesn't match VERSION $v in idiot_suite/__init__.py"; exit 1
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Install
+        run: python -m pip install -r requirements.txt pyinstaller pytest
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q tests
+      - name: Build
+        run: python -m PyInstaller --noconfirm IdiotSuiteCompanion.spec
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer\IdiotSuiteCompanion.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Zip and checksums
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          Compress-Archive -Path dist/IdiotSuiteCompanion -DestinationPath "IdiotSuiteCompanion-$v-portable.zip"
+          Move-Item "dist/IdiotSuiteCompanion-Setup-$v.exe" .
+          Get-ChildItem "IdiotSuiteCompanion-$v-*" | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $($_.Name)" } | Out-File -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IdiotSuiteCompanion-windows
+          path: |
+            IdiotSuiteCompanion-*.exe
+            IdiotSuiteCompanion-*-portable.zip
+            SHA256SUMS.txt
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            IdiotSuiteCompanion-*.exe
+            IdiotSuiteCompanion-*-portable.zip
+            SHA256SUMS.txt
