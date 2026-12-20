@@ -447,6 +447,7 @@ class MainWindow(QMainWindow):
     def __init__(self, eng, bridge, app_ctl):
         super().__init__()
         self.eng, self.bridge, self.app_ctl = eng, bridge, app_ctl
+        self._pending = False  # set first: building the tabs can already ask for a refresh
         self.state_text = STATE_WORDS["idle"]
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(state_icon("idle"))
