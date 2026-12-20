@@ -1,0 +1,399 @@
+"""Gear module: stat weights simmed on each character's own gear and talents, for Pawn.
+
+Input: IdiotCheck_Gear's SavedVariables (gear, talents, level saved out of combat).
+Work: WoWSims Forever sims the character with its spec's standard setup, once as is and once per stat
+with a little extra of that stat; the DPS differences are the weights.
+Output: IdiotCheck_Gear\\GearWeights.lua, which the addon hands to Pawn, plus a Pawn scale tag to copy.
+"""
+import hashlib
+import json
+import os
+import re
+import time
+
+from ..core import atomic, paths, wowsims
+from ..core.module import Module, RunResult
+from ..vendor.trainer_core import LuaReader, as_list
+
+N_STATS, N_PSEUDO = 40, 40
+
+# WoWSims stat index -> Pawn stat key (Pawn's internal names for WoW Forever)
+STATS = {
+    "Strength": 0, "Agility": 1, "Intellect": 3, "Spirit": 13, "Ap": 14, "Rap": 15, "FeralAp": 16,
+    "SpellDamage": 5, "ArcaneSpellDamage": 6, "FireSpellDamage": 7, "FrostSpellDamage": 8,
+    "HolySpellDamage": 9, "NatureSpellDamage": 10, "ShadowSpellDamage": 11,
+    "HitRating": 17, "CritRating": 18, "HasteRating": 19, "ExpertiseRating": 21, "Mp5": 31,
+}
+PSEUDO = {"MainHandDps": 0, "OffHandDps": 1, "RangedDps": 2}
+DELTA = {"Ap": 40, "Rap": 40, "FeralAp": 40, "Mp5": 10, "MainHandDps": 5, "OffHandDps": 5, "RangedDps": 5}
+DEFAULT_DELTA = 20
+
+# On WoW Forever, items say "+1% chance to hit/crit", "+1% attack and casting speed", "-1% chance to be
+# dodged or parried", and Pawn counts each 1% as one point of HitRating, CritRating, HasteRating or
+# ExpertiseRating. So those four are measured per 1%, not per rating point:
+#   key: ([(kind, index, amount), ...], divisor)   kind "s" = stat, "p" = pseudo-stat
+PER_PERCENT = {
+    "HitRating": ([("p", 12, 1.0), ("p", 13, 1.0), ("p", 24, 1.0)], 1.0),     # melee, spell, ranged hit %
+    "CritRating": ([("p", 14, 1.0), ("p", 15, 1.0), ("p", 25, 1.0)], 1.0),    # melee, spell, ranged crit %
+    "HasteRating": ([("s", 19, 10.0)], 1.0),       # the engine's haste % stat isn't used; 10 rating = 1% (measured)
+    "ExpertiseRating": ([("p", 27, 1.0)], 1.0),    # expertise %
+}
+
+
+def bonus_for(stat):
+    """[(kind, index, amount)], divisor that turns the DPS gain into a weight per Pawn point."""
+    if stat in PER_PERCENT:
+        return PER_PERCENT[stat]
+    amt = float(DELTA.get(stat, DEFAULT_DELTA))
+    if stat in PSEUDO:
+        return [("p", PSEUDO[stat], amt)], amt
+    return [("s", STATS[stat], amt)], amt
+
+
+MELEE = ["Strength", "Agility", "Ap", "HitRating", "CritRating", "HasteRating", "ExpertiseRating",
+         "MainHandDps", "OffHandDps"]
+RANGED = ["Agility", "Intellect", "Spirit", "Mp5", "Ap", "Rap", "HitRating", "CritRating", "HasteRating",
+          "RangedDps"]
+MANA = ["Intellect", "Spirit", "Mp5", "SpellDamage"]  # melee specs that also spend mana
+CASTER = ["Intellect", "Spirit", "SpellDamage", "HitRating", "CritRating", "HasteRating", "Mp5"]
+FERAL = ["Strength", "Agility", "FeralAp", "HitRating", "CritRating", "HasteRating"]
+
+
+def _caster(*schools):
+    return CASTER + [f"{s}SpellDamage" for s in schools]
+
+
+# (class token, main talent tree) -> (WoWSims spec folder, name, stats to weigh); None = not simmed in v1
+SPECS = {
+    ("SHAMAN", 1): ("shaman/elemental", "Elemental Shaman", _caster("Nature", "Fire")),
+    ("SHAMAN", 2): ("shaman/enhancement", "Enhancement Shaman", MELEE + MANA + ["NatureSpellDamage",
+                                                                                "FireSpellDamage"]),
+    ("HUNTER", 1): ("hunter/dps", "Beast Mastery Hunter", RANGED),
+    ("HUNTER", 2): ("hunter/dps", "Marksmanship Hunter", RANGED),
+    ("HUNTER", 3): ("hunter/dps", "Survival Hunter", RANGED),
+    ("MAGE", 1): ("mage/dps", "Arcane Mage", _caster("Arcane")),
+    ("MAGE", 2): ("mage/dps", "Fire Mage", _caster("Fire")),
+    ("MAGE", 3): ("mage/dps", "Frost Mage", _caster("Frost")),
+    ("WARLOCK", 1): ("warlock/dps", "Affliction Warlock", _caster("Shadow")),
+    ("WARLOCK", 2): ("warlock/dps", "Demonology Warlock", _caster("Shadow", "Fire")),
+    ("WARLOCK", 3): ("warlock/dps", "Destruction Warlock", _caster("Shadow", "Fire")),
+    ("ROGUE", 1): ("rogue/dps", "Assassination Rogue", MELEE),
+    ("ROGUE", 2): ("rogue/dps", "Combat Rogue", MELEE),
+    ("ROGUE", 3): ("rogue/dps", "Subtlety Rogue", MELEE),
+    ("WARRIOR", 1): ("warrior/dps", "Arms Warrior", MELEE),
+    ("WARRIOR", 2): ("warrior/dps", "Fury Warrior", MELEE),
+    ("PALADIN", 3): ("paladin/retribution", "Retribution Paladin", MELEE + MANA + ["HolySpellDamage"]),
+    ("PRIEST", 3): ("priest/dps", "Shadow Priest", _caster("Shadow")),
+    ("DRUID", 1): ("druid/balance", "Balance Druid", _caster("Nature", "Arcane")),
+    ("DRUID", 2): ("druid/feralcat", "Feral Druid", FERAL),
+}
+NOT_SIMMED = "The sim measures damage, so healer and tank specs aren't simmed yet. Pawn Forever's scales cover them."
+
+RACES = {"Scourge": "RaceUndead", "NightElf": "RaceNightElf", "BloodElf": "RaceBloodElf"}
+ACCURACY = {"fast": 1000, "normal": 3000, "precise": 10000}
+
+# The sim measures damage only. In game, every stat it doesn't measure keeps the value from Pawn's own starter
+# scale for the character's class and spec; the player can override survival stats in the Gear tab.
+SURVIVAL_KEYS = ["Stamina", "Armor", "DefenseRating", "DodgeRating", "ParryRating", "BlockRating", "BlockValue",
+                 "Hp5", "FireResist", "NatureResist", "FrostResist", "ShadowResist", "ArcaneResist"]
+# Pawn's built-in Enhancement Shaman starter values (for reference and tests).
+PAWN_STARTER_SURVIVAL = {"Stamina": 0.3, "Armor": 0.005, "DefenseRating": 0.075, "DodgeRating": 0.472,
+                         "ParryRating": 0.472, "Hp5": 1.0, "FireResist": 0.04, "NatureResist": 0.04,
+                         "FrostResist": 0.04, "ShadowResist": 0.04, "ArcaneResist": 0.04}
+
+
+def survival_weights(cfg):
+    """Your own survival weights (Gear tab). Empty = use Pawn's starter values for each spec, in game."""
+    out = {}
+    for k, v in (cfg.get("survival") or {}).items():
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            continue
+        if k in SURVIVAL_KEYS and v > 0:
+            out[k] = round(v, 3)
+    return out
+
+
+def final_scale(result, survival):
+    """What goes to Pawn: the simmed weights plus the player's survival weights."""
+    if not result.get("scale"):
+        return {}
+    merged = dict(result["scale"])
+    merged.update(survival)
+    return merged
+METHOD = "4"  # bump when the stats measured change, so every character is simmed again
+
+
+def race_enum(token):
+    return RACES.get(token, "Race" + (token or "Human"))
+
+
+def fingerprint(snap, extra=""):
+    key = json.dumps([snap.get("class"), snap.get("level"), snap.get("talents"), snap.get("tree"),
+                      snap.get("gear"), extra], sort_keys=True)
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+
+
+def read_snapshots(wow_dir, account):
+    """Characters saved by IdiotCheck_Gear: {name: snapshot}."""
+    out = {}
+    for path in paths.saved_variables(wow_dir, account, "IdiotCheck_Gear.lua"):
+        try:
+            text = open(path, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        m = re.search(r"IdiotCheckGearDB\s*=\s*", text)
+        if not m:
+            continue
+        r = LuaReader(text)
+        r.i = m.end()
+        db = r.value()
+        chars = db.get("chars") if isinstance(db, dict) else None
+        if not isinstance(chars, dict):
+            continue
+        for name, snap in chars.items():
+            if isinstance(snap, dict):
+                snap = dict(snap)
+                snap["gear"] = as_list(snap.get("gear"))
+                snap["level"] = int(snap.get("level") or 0)
+                snap["tree"] = int(snap.get("tree") or 0)
+                out[str(name)] = snap
+    return out
+
+
+def build_request(setup, snap, iterations):
+    """A RaidSimRequest: the spec's standard setup with this character's gear, talents, level and race."""
+    player = json.loads(json.dumps(setup.get("player", {})))
+    player["name"] = snap.get("name") or "Player"
+    player["race"] = race_enum(snap.get("race"))
+    player["level"] = snap["level"]
+    player["talentsString"] = snap.get("talents") or ""
+    items = []
+    for g in snap["gear"][:17]:
+        items.append({k: int(v) for k, v in g.items() if k in ("id", "enchant", "random_suffix")}
+                     if isinstance(g, dict) else {})
+    items += [{}] * (17 - len(items))
+    player["equipment"] = {"items": items}
+    player.pop("itemSwap", None)
+    player.pop("bonusStats", None)
+    encounter = json.loads(json.dumps(setup.get("encounter") or {}))
+    if snap["level"] < 60:
+        # Leveling: no raid consumables, and a target a couple of levels above you instead of a raid boss.
+        player["consumables"] = {}
+        encounter["targets"] = [{"name": "Target", "level": snap["level"] + 2,
+                                 "mobType": (encounter.get("targets") or [{}])[0].get("mobType", "MobTypeBeast")}]
+    if not encounter.get("targets"):
+        encounter["targets"] = [{"name": "Target", "level": min(63, snap["level"] + 3)}]
+    encounter.setdefault("duration", 180)
+    encounter.setdefault("durationVariation", 5)
+    party = {"players": [player]}
+    if setup.get("partyBuffs"):
+        party["buffs"] = setup["partyBuffs"]
+    raid = {"parties": [party]}
+    if setup.get("raidBuffs"):
+        raid["buffs"] = setup["raidBuffs"]
+    if setup.get("debuffs"):
+        raid["debuffs"] = setup["debuffs"]
+    if setup.get("tanks"):
+        raid["tanks"] = setup["tanks"]
+    return {"raid": raid, "encounter": encounter, "simOptions": {"iterations": iterations, "randomSeed": 1}}
+
+
+def with_bonus(request, stat):
+    """The request with a little extra of one stat. Returns (request, divisor)."""
+    req = json.loads(json.dumps(request))
+    p = req["raid"]["parties"][0]["players"][0]
+    s, ps = [0.0] * N_STATS, [0.0] * N_PSEUDO
+    parts, divisor = bonus_for(stat)
+    for kind, idx, amt in parts:
+        (s if kind == "s" else ps)[idx] += amt
+    p["bonusStats"] = {"stats": s, "pseudoStats": ps}
+    return req, divisor
+
+
+def normalize(raw):
+    """Scale so the best main stat (or the best stat at all) is 1.00; drop zero and negative weights."""
+    pos = {k: v for k, v in raw.items() if v > 0}
+    if not pos:
+        return {}
+    ref = max((pos.get(k, 0) for k in ("Strength", "Agility", "Intellect")), default=0) or max(pos.values())
+    return {k: round(v / ref, 2) for k, v in pos.items() if round(v / ref, 2) > 0}
+
+
+def pawn_tag(name, scale):
+    """A Pawn scale tag: ( Pawn: v1: "Name": Stat=Value, ... )."""
+    safe = name.replace('"', "'")
+    body = ", ".join(f"{k}={v:g}" for k, v in sorted(scale.items(), key=lambda kv: -kv[1]))
+    return f'( Pawn: v1: "{safe}": {body} )'
+
+
+UNMEASURED_BELOW_60 = ("HitRating", "ExpertiseRating")
+
+
+def measured(result):
+    """The sim's per-point measurements that should replace Pawn's values in game."""
+    raw = dict(result.get("raw") or {})
+    if int(result.get("level") or 0) < 60:
+        for k in UNMEASURED_BELOW_60:
+            raw.pop(k, None)
+    return raw
+
+
+def lua_table(d):
+    return "{ " + ", ".join(f"{k} = {v:g}" for k, v in sorted(d.items())) + " }"
+
+
+def lua_weights(results):
+    from ..vendor.trainer_core import lua_str
+    lines = ["-- Written by the Idiot Suite Companion after it sims your gear. Do not edit by hand.",
+             f"-- {wowsims.CREDIT}",
+             f"IdiotCheckGear_Weights = {{ generated = {lua_str(time.strftime('%Y-%m-%d %H:%M'))}, chars = {{"]
+    for name in sorted(results):
+        r = results[name]
+        vals = ", ".join(f"{k} = {v:g}" for k, v in sorted(r["scale"].items()))
+        lines.append(f"  [{lua_str(name)}] = {{ specName = {lua_str(r['spec_name'])}, "
+                     f"generated = {lua_str(r['generated'])}, level = {int(r['level'])}, "
+                     f"class = {lua_str(r.get('class', ''))}, tree = {int(r.get('tree') or 0)}, "
+                     f"note = {lua_str(r.get('note', ''))}, scale = {{ {vals} }}, "
+                     f"raw = {lua_table(measured(r))}, survival = {lua_table(r.get('survival_out') or {})} }},")
+    lines += ["} }", ""]
+    return "\n".join(lines)
+
+
+class Gear(Module):
+    id = "gear"
+    name = "Gear"
+    addon = "IdiotCheck_Gear"
+    run_while_wow_open = True  # input is SavedVariables (written at logout/reload); sims at character select
+
+    def cli(self, ctx):
+        return wowsims.find_cli(ctx.data_dir, self.cfg(ctx).get("cli_path", ""))
+
+    def inactive_reason(self, ctx):
+        r = super().inactive_reason(ctx)
+        if r:
+            return r
+        if not self.cli(ctx):
+            return "Sim engine not installed yet (Gear tab)."
+        return ""
+
+    def results(self, ctx):
+        return atomic.read_json(self.state(ctx).file("results.json"))
+
+    def _due(self, ctx):
+        snaps = read_snapshots(ctx.wow_dir, ctx.settings.get("account"))
+        done = self.results(ctx)
+        extra = self.cfg(ctx).get("accuracy", "normal") + ":" + METHOD
+        due = {}
+        for name, snap in snaps.items():
+            prev = done.get(name, {})
+            if prev.get("fingerprint") != fingerprint(snap, extra):
+                due[name] = snap
+        return due, snaps
+
+    def _survival_hash(self, ctx):
+        return json.dumps(survival_weights(self.cfg(ctx)), sort_keys=True)
+
+    def needs_run(self, ctx, playing=False):
+        due, _ = self._due(ctx)
+        if due:
+            return True
+        # survival weights changed: just rewrite GearWeights.lua (no sims)
+        return bool(self.results(ctx)) and self.state(ctx).get("survival_hash") != self._survival_hash(ctx)
+
+    def run(self, ctx):
+        say = ctx.say(self.id)
+        cfg = self.cfg(ctx)
+        st = self.state(ctx)
+        cli = self.cli(ctx)
+        tag = wowsims.cli_version(cli) or "master"
+        st.set("cli_version", tag)
+        iterations = ACCURACY.get(cfg.get("accuracy", "normal"), 3000)
+        due, snaps = self._due(ctx)
+        results = self.results(ctx)
+        workdir = st.file("work")
+        os.makedirs(workdir, exist_ok=True)
+        simmed, problems = 0, []
+        setups = {}
+        for name, snap in due.items():
+            key = (snap.get("class"), snap.get("tree"))
+            spec = SPECS.get(key)
+            fp = fingerprint(snap, cfg.get("accuracy", "normal") + ":" + METHOD)
+            if not any(isinstance(g, dict) and g.get("id") for g in snap["gear"]):
+                results[name] = {"fingerprint": fp, "spec_name": "", "level": snap["level"], "scale": {},
+                                 "generated": time.strftime("%Y-%m-%d %H:%M"), "raw": {},
+                                 "note": "No gear saved yet. Log in on this character for a few seconds, "
+                                         "then log out or /reload."}
+                continue
+            if not spec:
+                results[name] = {"fingerprint": fp, "spec_name": "", "level": snap["level"], "scale": {},
+                                 "generated": time.strftime("%Y-%m-%d %H:%M"), "note": NOT_SIMMED, "raw": {}}
+                say(f"{name}: {NOT_SIMMED}")
+                continue
+            spec_dir, spec_name, stats = spec
+            try:
+                if spec_dir not in setups:
+                    root, siml = wowsims.ensure_spec(ctx.data_dir, tag, spec_dir,
+                                                     bool(cfg.get("downloads_ok")), say)
+                    setups[spec_dir] = wowsims.parse_setup(cli, root, siml)
+                request = build_request(setups[spec_dir], snap, iterations)
+                say(f"{name} ({spec_name}, level {snap['level']}): simming {len(stats) + 1} runs "
+                    f"at {iterations} fights each...")
+                t0 = time.time()
+                base = wowsims.run_sim(cli, request, workdir, "base")
+                raw = {}
+                for stat in stats:
+                    req, divisor = with_bonus(request, stat)
+                    dps = wowsims.run_sim(cli, req, workdir, "delta")
+                    raw[stat] = round((dps - base) / divisor, 4)
+                scale = normalize(raw)
+                note = ""
+                if snap["level"] < 60:
+                    note = ("Leveling: simmed against a target 2 levels above you, without raid consumables. "
+                            "The sim can't value Hit or Expertise below level 60, so those keep Pawn's values.")
+                results[name] = {"fingerprint": fp, "spec_name": spec_name, "level": snap["level"],
+                                 "class": snap.get("class", ""), "tree": snap.get("tree", 0),
+                                 "generated": time.strftime("%Y-%m-%d %H:%M"), "base_dps": round(base, 1),
+                                 "raw": raw, "scale": scale, "note": note,
+                                 "seconds": round(time.time() - t0, 1)}
+                simmed += 1
+                say(f"{name}: done in {time.time() - t0:.0f} s, {base:.1f} DPS as geared. "
+                    f"Top stats: {', '.join(k for k, _ in sorted(scale.items(), key=lambda kv: -kv[1])[:3])}.")
+            except Exception as ex:
+                problems.append(f"{name}: {ex}")
+                say(f"{name}: {ex}", "error")
+        # forget characters whose snapshot is gone
+        for name in list(results):
+            if name not in snaps:
+                del results[name]
+        survival = survival_weights(cfg)
+        out = {}
+        for name, r in results.items():
+            final = final_scale(r, survival)
+            if final:
+                r["pawn"] = pawn_tag(f"Idiot Check - {name} ({r['spec_name']})", final)
+                out[name] = dict(r, scale=final, survival_out=survival)
+        atomic.write_json(st.file("results.json"), results)
+        atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), "GearWeights.lua"),
+                          lua_weights(out))
+        if st.get("survival_hash") != self._survival_hash(ctx) and not simmed:
+            say("Updated GearWeights.lua with your survival weights. /reload to use them in Pawn.")
+        st.set("survival_hash", self._survival_hash(ctx))
+        st.save()
+        if simmed:
+            say("Wrote GearWeights.lua. /reload or log in to see the weights in Pawn.")
+        if problems:
+            return RunResult(False, "; ".join(problems)[:300])
+        return RunResult(True, f"Simmed {simmed} character(s)." if simmed else "Weights file updated.")
+
+    def status(self, ctx):
+        res = self.results(ctx)
+        d = []
+        for name, r in sorted(res.items()):
+            if r.get("scale"):
+                top = ", ".join(k for k, _ in sorted(r["scale"].items(), key=lambda kv: -kv[1])[:3])
+                d.append(f"{name}: {r['spec_name']}, simmed {r['generated']} (top: {top})")
+            elif r.get("note"):
+                d.append(f"{name}: {r['note']}")
+        return {"line": self.state(ctx).get("last_summary") or "Not run yet.", "details": d}

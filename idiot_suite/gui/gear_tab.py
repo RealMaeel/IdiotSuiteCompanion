@@ -1,0 +1,254 @@
+"""Gear tab: the sim engine, accuracy, and each character's simmed weights with a Pawn copy button."""
+import threading
+
+from PySide6.QtCore import Qt, QObject, Signal
+from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
+                               QGroupBox, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPlainTextEdit,
+                               QPushButton, QVBoxLayout, QWidget)
+
+from .. import APP_NAME
+from ..core import wowsims
+from ..modules import gear as G
+
+SURVIVAL_LABELS = {
+    "Stamina": "Stamina", "Armor": "Armor", "DefenseRating": "Defense", "DodgeRating": "Dodge (per 1%)",
+    "ParryRating": "Parry (per 1%)", "BlockRating": "Block (per 1%)", "BlockValue": "Block value",
+    "Hp5": "Health per 5 sec", "FireResist": "Fire resistance", "NatureResist": "Nature resistance",
+    "FrostResist": "Frost resistance", "ShadowResist": "Shadow resistance", "ArcaneResist": "Arcane resistance",
+}
+
+
+class _Done(QObject):
+    finished = Signal(str, bool)
+
+
+class GearTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.eng = win, win.eng
+        self.mod = self.eng.module("gear")
+        self.cfg = self.eng.settings.module("gear")
+        self.done = _Done()
+        self.done.finished.connect(self._download_finished)
+        lay = QVBoxLayout(self)
+
+        g = QGroupBox("Sim engine (WoWSims Forever)")
+        v = QVBoxLayout(g)
+        self.engine = QLabel("")
+        self.engine.setWordWrap(True)
+        v.addWidget(self.engine)
+        row = QHBoxLayout()
+        self.dl = QPushButton("Download sim engine...")
+        self.dl.clicked.connect(self._download)
+        row.addWidget(self.dl)
+        z = QPushButton("Use a zip I downloaded...")
+        z.clicked.connect(self._from_zip)
+        row.addWidget(z)
+        row.addStretch(1)
+        v.addLayout(row)
+        form = QFormLayout()
+        self.acc = QComboBox()
+        for key, text in (("fast", "Fast (1,000 fights per run)"), ("normal", "Normal (3,000)"),
+                          ("precise", "Precise (10,000)")):
+            self.acc.addItem(text, key)
+        idx = self.acc.findData(self.cfg.get("accuracy", "normal"))
+        self.acc.setCurrentIndex(idx if isinstance(idx, int) and idx >= 0 else 1)
+        self.acc.currentIndexChanged.connect(self._accuracy)
+        form.addRow("Accuracy:", self.acc)
+        v.addLayout(form)
+        credit = QLabel(f"{wowsims.CREDIT} Downloads come only from github.com/wowsims/forever, and only "
+                        "after you agree.")
+        credit.setWordWrap(True)
+        v.addWidget(credit)
+        lay.addWidget(g)
+
+        g = QGroupBox("Your characters")
+        v = QVBoxLayout(g)
+        self.chars = QListWidget()
+        self.chars.currentRowChanged.connect(self._show_char)
+        v.addWidget(self.chars)
+        self.detail = QPlainTextEdit()
+        self.detail.setReadOnly(True)
+        self.detail.setMaximumHeight(150)
+        v.addWidget(self.detail)
+        row = QHBoxLayout()
+        self.copy = QPushButton("Copy Pawn scale tag")
+        self.copy.clicked.connect(self._copy)
+        row.addWidget(self.copy)
+        row.addStretch(1)
+        v.addLayout(row)
+        tip = QLabel("Idiot Check - Gear puts these weights in Pawn for you (scale \"Idiot Check: <spec>\"), merged "
+                     "with Pawn's own starter scale. The tag holds the simmed weights only and is "
+                     "for adding them to Pawn by hand instead (Pawn > Scale > Import). Healer and tank specs "
+                     "aren't simmed yet.")
+        tip.setWordWrap(True)
+        v.addWidget(tip)
+        lay.addWidget(g)
+
+        g = QGroupBox("Survival weights (optional overrides)")
+        v = QVBoxLayout(g)
+        note = QLabel("In game, Idiot Check starts from Pawn's own starter scale for each character's class and "
+                      "spec, and replaces only the stats the sim measures. So Stamina, Armor, Expertise, Spell "
+                      "Penetration and the rest keep Pawn's values. Set a number here only to override one for all "
+                      "your characters; 0 = keep Pawn's value.")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        grid = QGridLayout()
+        self.surv = {}
+        for i, key in enumerate(G.SURVIVAL_KEYS):
+            box = QDoubleSpinBox()
+            box.setDecimals(3)
+            box.setRange(0, 100)
+            box.setSingleStep(0.05)
+            box.setValue(float(G.survival_weights(self.cfg).get(key, 0) or 0))
+            box.valueChanged.connect(lambda val, k=key: self._set_survival(k, val))
+            self.surv[key] = box
+            grid.addWidget(QLabel(SURVIVAL_LABELS[key] + ":"), i // 2, (i % 2) * 2)
+            grid.addWidget(box, i // 2, (i % 2) * 2 + 1)
+        v.addLayout(grid)
+        row = QHBoxLayout()
+        b = QPushButton("Clear (use Pawn's values)")
+        b.clicked.connect(lambda: self._fill_survival({}))
+        row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        lay.addWidget(g)
+        self.names = []
+
+    # -- engine ---------------------------------------------------------
+    def _download(self):
+        if QMessageBox.question(
+                self, APP_NAME,
+                "Download the WoWSims Forever sim engine (about 10 MB) from github.com/wowsims/forever, and "
+                "each spec's standard setup when it's first needed?\n\nIt's free and open source (MIT). "
+                "Nothing else is downloaded.") != QMessageBox.StandardButton.Yes:
+            return
+        self.cfg["downloads_ok"] = True
+        self.eng.settings.save()
+        self.dl.setEnabled(False)
+        self.engine.setText("Downloading...")
+        say = lambda t: self.eng.activity.add(t, "gear")
+
+        def work():
+            try:
+                wowsims.download_latest(self.eng.data_dir, say)
+                self.done.finished.emit("", True)
+            except Exception as ex:
+                self.done.finished.emit(str(ex), False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _download_finished(self, err, ok):
+        self.dl.setEnabled(True)
+        if not ok:
+            QMessageBox.warning(self, APP_NAME, f"Download failed: {err}")
+        self.win.changed()
+
+    def _from_zip(self):
+        path, _ = QFileDialog.getOpenFileName(self, "WoWSims sim engine zip", "",
+                                              "Zip files (*.zip)")
+        if not path:
+            return
+        try:
+            wowsims.install_from_zip(path, self.eng.data_dir)
+        except Exception as ex:
+            QMessageBox.warning(self, APP_NAME, f"Couldn't use that zip: {ex}")
+            return
+        if not self.cfg.get("downloads_ok"):
+            ok = QMessageBox.question(
+                self, APP_NAME,
+                "The sim also needs each spec's standard setup (rotation, buffs, target) from "
+                "github.com/wowsims/forever. Download those when first needed?") == QMessageBox.StandardButton.Yes
+            self.cfg["downloads_ok"] = bool(ok)
+        self.eng.settings.save()
+        self.eng.activity.add("Installed the sim engine from a zip.", "gear")
+        self.win.changed()
+
+    def _set_survival(self, key, value):
+        surv = dict(G.survival_weights(self.cfg))
+        if value > 0:
+            surv[key] = round(float(value), 3)
+        else:
+            surv.pop(key, None)
+        self.cfg["survival"] = surv
+        self.cfg["survival_custom"] = True
+        self.eng.settings.save()
+        self.win.changed()
+
+    def _fill_survival(self, values):
+        for key, box in self.surv.items():
+            box.blockSignals(True)
+            box.setValue(float(values.get(key, 0)))
+            box.blockSignals(False)
+        self.cfg["survival"] = {k: v for k, v in values.items() if v > 0}
+        self.cfg["survival_custom"] = True
+        self.eng.settings.save()
+        self.win.changed()
+
+    def _accuracy(self, i):
+        self.cfg["accuracy"] = str(self.acc.itemData(i) or "normal")
+        self.eng.settings.save()
+        self.win.changed()
+
+    # -- characters -----------------------------------------------------
+    def _results(self):
+        return self.mod.results(self.eng.ctx)
+
+    def _show_char(self, row):
+        res = self._results()
+        row = int(row)
+        if row < 0 or row >= len(self.names):
+            self.detail.setPlainText("")
+            self.copy.setEnabled(False)
+            return
+        r = res.get(self.names[row], {})
+        lines = []
+        surv = G.survival_weights(self.cfg)
+        final = G.final_scale(r, surv)
+        if final:
+            lines.append(f"{r['spec_name']}, level {r['level']}, simmed {r['generated']}"
+                         f" ({r.get('base_dps', '?')} DPS as geared)")
+            lines.append("Simmed weights (best main stat = 1.00; * = your override). In game these replace the "
+                         "same stats in Pawn's starter scale for this spec, lined up on the main stat; every "
+                         "other stat keeps Pawn's value:")
+            for k, v in sorted(final.items(), key=lambda kv: -kv[1]):
+                lines.append(f"  {k}: {v:g}{' *' if k in surv else ''}")
+        if r.get("note"):
+            lines.append(r["note"])
+        self.detail.setPlainText("\n".join(lines))
+        self.copy.setEnabled(bool(r.get("pawn")))
+
+    def _copy(self):
+        row = int(self.chars.currentRow())
+        if 0 <= row < len(self.names):
+            tag = self._results().get(self.names[row], {}).get("pawn", "")
+            if tag:
+                QApplication.clipboard().setText(tag)
+                self.win.app_ctl.tray_message("Pawn scale tag copied.")
+
+    def refresh(self):
+        cli = self.mod.cli(self.eng.ctx)
+        if cli:
+            ver = self.eng.ctx.states["gear"].get("cli_version") or ""
+            self.engine.setText(f"Installed{(' (' + ver + ')') if ver else ''}. "
+                                + ("Spec setups download when needed." if self.cfg.get("downloads_ok")
+                                   else "Spec setup downloads are off; turn them on with Download sim engine."))
+        else:
+            self.engine.setText("Not installed. Gear needs the free WoWSims Forever sim engine.")
+        res = self._results()
+        names = sorted(res)
+        if names != self.names:
+            cur = int(self.chars.currentRow())
+            self.names = names
+            self.chars.blockSignals(True)
+            self.chars.clear()
+            for n in names:
+                r = res[n]
+                self.chars.addItem(f"{n}: {r.get('spec_name') or 'not simmed'}" +
+                                   (f", level {r['level']}" if r.get("level") else ""))
+            self.chars.blockSignals(False)
+            self.chars.setCurrentRow(cur if 0 <= cur < len(names) else (0 if names else -1))
+        self._show_char(self.chars.currentRow())
+        if not names:
+            self.detail.setPlainText("No characters yet. Install Idiot Check - Gear, log in on a character, "
+                                     "and log out: the companion sims it after WoW closes.")

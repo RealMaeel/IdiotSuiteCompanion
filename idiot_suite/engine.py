@@ -1,0 +1,25 @@
+"""Builds the engine (settings, state, activity, modules, runner). Used by both the window and the CLI."""
+from .core import paths
+from .core.activity import Activity
+from .core.module import Context
+from .core.runner import Runner
+from .core.settings import Settings
+from .core.state import ModuleState
+from .modules.registry import all_modules
+
+
+class Engine:
+    def __init__(self, data_dir=None, echo=False, on_state=None):
+        self.data_dir = data_dir or paths.data_dir()
+        self.settings = Settings(self.data_dir)
+        self.activity = Activity(self.data_dir, echo=echo)
+        self.modules = all_modules()
+        states = {m.id: ModuleState(self.data_dir, m.id) for m in self.modules}
+        self.ctx = Context(self.settings, self.activity, self.data_dir, states)
+        self.runner = Runner(self.ctx, self.modules, on_state=on_state)
+
+    def module(self, mid):
+        for m in self.modules:
+            if m.id == mid:
+                return m
+        raise KeyError(mid)

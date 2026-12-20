@@ -1,0 +1,113 @@
+import http.server
+import json
+import os
+import sys
+import threading
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from idiot_suite.core import wowproc  # noqa: E402
+
+CHAT_LINES = [
+    "12/19 20:01:02.123  [2. Trade - City] [Bob]: WTS Enchanting Fiery Weapon 5g your mats",
+    "12/19 20:01:03.000  [1. General - Orgrimmar] [Cow]: moo",
+    "12/19 20:01:04.000  [1. General - Orgrimmar] [Troll]: you are so bad lol uninstall",
+    "12/19 20:01:05.000  [Guild] [Friend]: hi guild",
+    "12/19 20:01:06.000  [2. Trade - City] [Ann]: WTB port to UC",
+]
+
+ME = "Player-1-0000AAAA"
+
+
+def combat_line(ev, rest, t="20:01:02.123"):
+    return f'12/19/2026 {t}-6  {ev},{ME},"Me",0x511,0x0,{rest}'
+
+
+MOB = 'Creature-0-1-2-3-1234-0000ABCD,"Training Mob",0xa48,0x0'
+COMBAT_LINES = [
+    combat_line("SWING_DAMAGE", f"{MOB},100,0,1,nil,nil,nil,nil,nil"),
+    combat_line("SWING_MISSED", f"{MOB},DODGE,nil"),
+    combat_line("SPELL_DAMAGE", f'{MOB},116,"Frostbolt",0x10,200,0,16,0,0,0,nil,nil,nil,nil'),
+    combat_line("SPELL_MISSED", f'{MOB},116,"Frostbolt",0x10,RESIST,nil', t="20:01:05.000"),
+]
+
+
+@pytest.fixture
+def fake_wow(tmp_path):
+    wow = tmp_path / "World of Warcraft" / "_forever_"
+    for a in ("IdiotFilter", "IdiotCheck_MobStats", "IdiotCheck_Range"):
+        (wow / "Interface" / "AddOns" / a).mkdir(parents=True)
+    (wow / "Logs").mkdir(parents=True)
+    (wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables").mkdir(parents=True)
+    (wow / "WTF" / "Account" / "SavedVariables").mkdir(parents=True)
+    return wow
+
+
+@pytest.fixture
+def data_dir(tmp_path):
+    d = tmp_path / "appdata"
+    d.mkdir()
+    return d
+
+
+@pytest.fixture(autouse=True)
+def wow_closed():
+    wowproc.set_override(lambda wow_dir: False)
+    yield
+    wowproc.set_override(None)
+
+
+class _Ollama(http.server.BaseHTTPRequestHandler):
+    calls = []
+    fail = False
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path == "/api/tags":
+            body = json.dumps({"models": [{"name": "phi4-mini:latest"}, {"name": "ministral-3:3b"}]}).encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        req = json.loads(self.rfile.read(n))
+        _Ollama.calls.append(req)
+        if _Ollama.fail:
+            self.send_response(500)
+            self.end_headers()
+            return
+        targets = req["messages"][1]["content"].split("TARGETS:\n", 1)[1].splitlines()
+        labels = []
+        for i, t in enumerate(targets):
+            low = t.lower()
+            lab = "meme" if "moo" in low else "troll" if "uninstall" in low else "useful"
+            labels.append({"i": i + 1, "label": lab, "topic": "none"})
+        body = json.dumps({"message": {"content": json.dumps({"labels": labels})}}).encode()
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@pytest.fixture
+def ollama():
+    _Ollama.calls = []
+    _Ollama.fail = False
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Ollama)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield srv, _Ollama
+    srv.shutdown()
+
+
+def write_lines(path, lines, mode="a"):
+    with open(path, mode, encoding="utf-8", newline="\n") as f:
+        for ln in lines:
+            f.write(ln + "\n")

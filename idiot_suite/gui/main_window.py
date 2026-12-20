@@ -1,0 +1,517 @@
+"""The main window: Home, Chat Filter, Mob Stats, Settings, Activity, About."""
+import os
+import time
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+                               QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+                               QPushButton, QRadioButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+
+from .. import APP_NAME, REPO, VERSION
+from ..core import autostart, llm, migrate, paths
+from .common import STATE_WORDS, ago, open_path, state_icon
+
+
+def _wrap(text=""):
+    lab = QLabel(text)
+    lab.setWordWrap(True)
+    lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    return lab
+
+
+class HomeTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.eng = win, win.eng
+        lay = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.state = QLabel("")
+        f = self.state.font()
+        f.setPointSize(f.pointSize() + 2)
+        f.setBold(True)
+        self.state.setFont(f)
+        top.addWidget(self.state, 1)
+        run = QPushButton("Run now")
+        run.setToolTip("Run every active module now, even if WoW is open")
+        run.clicked.connect(win.run_now)
+        top.addWidget(run)
+        lay.addLayout(top)
+        self.cards = {}
+        for m in self.eng.modules:
+            box = QGroupBox(m.name)
+            v = QVBoxLayout(box)
+            labels = {k: _wrap() for k in ("status", "last", "summary", "details")}
+            for k in ("status", "last", "summary", "details"):
+                v.addWidget(labels[k])
+            self.cards[m.id] = labels
+            lay.addWidget(box)
+        self.notice = _wrap()
+        lay.addWidget(self.notice)
+        lay.addStretch(1)
+
+    def refresh(self):
+        self.state.setText(self.win.state_text)
+        for m in self.eng.modules:
+            c = self.cards[m.id]
+            reason = m.inactive_reason(self.eng.ctx)
+            st = m.state(self.eng.ctx)
+            info = m.status(self.eng.ctx)
+            c["status"].setText(("Off: " + reason) if reason else "Active")
+            ok = st.get("last_ok", True)
+            c["last"].setText(f"Last run: {ago(st.get('last_run'))}" + ("" if ok else " (had a problem)"))
+            c["summary"].setText(info["line"])
+            c["details"].setText("\n".join(info["details"]))
+            c["details"].setVisible(bool(info["details"]))
+        if not self.eng.settings.wow_dir:
+            self.notice.setText("Set your WoW Forever folder in Settings to get started.")
+        else:
+            self.notice.setText("")
+
+
+class ChatFilterTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.eng = win, win.eng
+        self.cfg = self.eng.settings.module("chatfilter")
+        lay = QVBoxLayout(self)
+        self.llm_note = _wrap()
+        lay.addWidget(self.llm_note)
+        form = QFormLayout()
+        self.enabled = QCheckBox("Train Idiot Filter from my chat log")
+        self.enabled.setChecked(bool(self.cfg.get("enabled", True)))
+        self.enabled.toggled.connect(lambda v: self._set("enabled", v))
+        form.addRow(self.enabled)
+        self.channels = QLineEdit(self.cfg.get("channels", "general,trade"))
+        self.channels.setToolTip("Comma list of channel names, e.g. general,trade")
+        self.channels.editingFinished.connect(lambda: self._set("channels", self.channels.text().strip()))
+        form.addRow("Channels to learn from:", self.channels)
+        self.every = QSpinBox()
+        self.every.setRange(10, 100000)
+        self.every.setValue(int(self.cfg.get("every_lines", 200)))
+        self.every.valueChanged.connect(lambda v: self._set("every_lines", v))
+        form.addRow("While playing, train after this many new lines:", self.every)
+        self.batch = QSpinBox()
+        self.batch.setRange(1, 200)
+        self.batch.setValue(int(self.cfg.get("batch", 25)))
+        self.batch.valueChanged.connect(lambda v: self._set("batch", v))
+        form.addRow("Messages per LLM call:", self.batch)
+        self.chatter = QComboBox()
+        self.chatter.addItems(["skip", "junk", "fine"])
+        self.chatter.setCurrentText(self.cfg.get("chatter", "skip"))
+        self.chatter.currentTextChanged.connect(lambda v: self._set("chatter", v))
+        form.addRow("Harmless small talk counts as:", self.chatter)
+        self.maxmb = QDoubleSpinBox()
+        self.maxmb.setRange(0, 100000)
+        self.maxmb.setSuffix(" MB")
+        self.maxmb.setValue(float(self.cfg.get("max_log_mb", 10)))
+        self.maxmb.valueChanged.connect(lambda v: self._set("max_log_mb", v))
+        form.addRow("Delete WoWChatLog.txt at (0 = never):", self.maxmb)
+        lay.addLayout(form)
+        row = QHBoxLayout()
+        rep = QPushButton("Open the latest report")
+        rep.clicked.connect(self._report)
+        row.addWidget(rep)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addWidget(_wrap("The log is only deleted once every line is learned from and WoW is closed."))
+        lay.addStretch(1)
+
+    def _set(self, key, value):
+        self.cfg[key] = value
+        self.eng.settings.save()
+        self.win.changed()
+
+    def _report(self):
+        path = self.eng.module("chatfilter").report_path(self.eng.ctx) if self.eng.settings.wow_dir else ""
+        if not open_path(path):
+            QMessageBox.information(self, APP_NAME, "No report yet. It's written after the first training run.")
+
+    def refresh(self):
+        if self.eng.ctx.llm_on:
+            self.llm_note.setText(f"Labeling with {self.eng.settings.llm.get('model')} through your local Ollama.")
+        else:
+            self.llm_note.setText("The local LLM is off (Settings tab), so this module doesn't run. Idiot Filter "
+                                  "still learns in game from your own hide and rescue clicks.")
+
+
+class MobStatsTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.eng = win, win.eng
+        self.cfg = self.eng.settings.module("mobstats")
+        lay = QVBoxLayout(self)
+        self.info = _wrap()
+        lay.addWidget(self.info)
+        form = QFormLayout()
+        self.enabled = QCheckBox("Learn mob resists and avoidance from my combat log")
+        self.enabled.setChecked(bool(self.cfg.get("enabled", True)))
+        self.enabled.toggled.connect(lambda v: self._set("enabled", v))
+        form.addRow(self.enabled)
+        self.interval = QSpinBox()
+        self.interval.setRange(1, 240)
+        self.interval.setSuffix(" min")
+        self.interval.setValue(int(self.cfg.get("interval_minutes", 5)))
+        self.interval.valueChanged.connect(lambda v: self._set("interval_minutes", v))
+        form.addRow("While playing, update at most every:", self.interval)
+        self.maxmb = QDoubleSpinBox()
+        self.maxmb.setRange(0, 100000)
+        self.maxmb.setSuffix(" MB")
+        self.maxmb.setValue(float(self.cfg.get("max_log_mb", 50)))
+        self.maxmb.valueChanged.connect(lambda v: self._set("max_log_mb", v))
+        form.addRow("Delete WoWCombatLog.txt at (0 = never):", self.maxmb)
+        lay.addLayout(form)
+        lay.addWidget(_wrap("No LLM involved: this module just counts what the combat log shows."))
+        lay.addStretch(1)
+
+    def _set(self, key, value):
+        self.cfg[key] = value
+        self.eng.settings.save()
+        self.win.changed()
+
+    def refresh(self):
+        st = self.eng.ctx.states["mobstats"]
+        self.info.setText(f"Mobs known: {st.get('mobs', 0)}. Last update: {ago(st.get('last_run'))}.")
+
+
+class SettingsTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.eng = win, win.eng
+        s = self.eng.settings
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
+
+        g = QGroupBox("WoW Forever")
+        f = QFormLayout(g)
+        row = QHBoxLayout()
+        self.wow = QLineEdit(s.wow_dir)
+        self.wow.editingFinished.connect(self._wow_changed)
+        b = QPushButton("Browse...")
+        b.clicked.connect(self._browse)
+        row.addWidget(self.wow)
+        row.addWidget(b)
+        f.addRow("Folder:", row)
+        self.wow_note = _wrap()
+        f.addRow(self.wow_note)
+        self.account = QComboBox()
+        self.account.currentTextChanged.connect(self._account_changed)
+        f.addRow("Account:", self.account)
+        lay.addWidget(g)
+
+        g = QGroupBox("When to run")
+        v = QVBoxLayout(g)
+        self.modes = QButtonGroup(self)
+        for mode, text in (("after_logout", "After I log out (recommended, no load while playing)"),
+                           ("while_playing", "While I play (results show after /reload)"),
+                           ("manual", "Only when I click Run now")):
+            rb = QRadioButton(text)
+            rb.setProperty("mode", mode)
+            rb.setChecked(s.get("run_mode") == mode)
+            self.modes.addButton(rb)
+            v.addWidget(rb)
+        self.modes.buttonClicked.connect(self._mode_changed)
+        row = QHBoxLayout()
+        self.settle = QSpinBox()
+        self.settle.setRange(0, 60)
+        self.settle.setSuffix(" s")
+        self.settle.setValue(int(s.get("settle_seconds", 3)))
+        self.settle.valueChanged.connect(lambda val: self._set("settle_seconds", val))
+        row.addWidget(QLabel("Wait after WoW closes:"))
+        row.addWidget(self.settle)
+        row.addStretch(1)
+        v.addLayout(row)
+        lay.addWidget(g)
+
+        g = QGroupBox("Local LLM (optional)")
+        v = QVBoxLayout(g)
+        self.llm_on = QCheckBox("Use a local LLM through Ollama (runs on this PC only)")
+        self.llm_on.setChecked(bool(s.llm.get("enabled")))
+        self.llm_on.toggled.connect(self._llm_toggled)
+        v.addWidget(self.llm_on)
+        f2 = QFormLayout()
+        self.url = QLineEdit(s.llm.get("url", "http://127.0.0.1:11434"))
+        self.url.editingFinished.connect(lambda: self._set_llm("url", self.url.text().strip()))
+        f2.addRow("Ollama address:", self.url)
+        row = QHBoxLayout()
+        self.model = QComboBox()
+        self.model.setEditable(True)
+        self.model.addItem(s.llm.get("model", "phi4-mini"))
+        self.model.currentTextChanged.connect(lambda t: self._set_llm("model", t.strip()) if t.strip() else None)
+        chk = QPushButton("Check Ollama")
+        chk.clicked.connect(self.check_llm)
+        row.addWidget(self.model, 1)
+        row.addWidget(chk)
+        f2.addRow("Model:", row)
+        self.keep = QLineEdit(s.llm.get("keep_alive", "1m"))
+        self.keep.setToolTip("How long Ollama keeps the model loaded after a call, e.g. 0, 1m, 5m")
+        self.keep.editingFinished.connect(lambda: self._set_llm("keep_alive", self.keep.text().strip() or "1m"))
+        f2.addRow("Unload model after:", self.keep)
+        v.addLayout(f2)
+        self.llm_note = _wrap("Every feature works with this off. phi4-mini (Microsoft) is the default; "
+                              "ministral-3:3b (Mistral) also works.")
+        v.addWidget(self.llm_note)
+        lay.addWidget(g)
+
+        g = QGroupBox("App")
+        v = QVBoxLayout(g)
+        self.autostart = QCheckBox("Start with Windows (in the tray)")
+        self.autostart.setChecked(autostart.is_enabled())
+        self.autostart.setEnabled(os.name == "nt")
+        self.autostart.toggled.connect(self._autostart)
+        v.addWidget(self.autostart)
+        self.updates = QCheckBox("Check GitHub for a newer version once a day (only tells you)")
+        self.updates.setChecked(bool(s.get("check_updates", True)))
+        self.updates.toggled.connect(lambda val: self._set("check_updates", val))
+        v.addWidget(self.updates)
+        row = QHBoxLayout()
+        b = QPushButton("Open data folder")
+        b.clicked.connect(lambda: open_path(self.eng.data_dir))
+        row.addWidget(b)
+        b = QPushButton("Import from old scripts...")
+        b.clicked.connect(self._import_old)
+        row.addWidget(b)
+        b = QPushButton("Run setup again")
+        b.clicked.connect(win.run_setup)
+        row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        lay.addWidget(g)
+        lay.addStretch(1)
+        self._fill_accounts()
+        self._wow_note()
+
+    # -- helpers
+    def _set(self, key, value):
+        self.eng.settings.data[key] = value
+        self.eng.settings.save()
+        self.win.changed()
+
+    def _set_llm(self, key, value):
+        self.eng.settings.llm[key] = value
+        self.eng.settings.save()
+        self.win.changed()
+
+    def _browse(self):
+        d = QFileDialog.getExistingDirectory(self, "Pick your WoW Forever folder", self.wow.text() or "")
+        if d:
+            self.wow.setText(d)
+            self._wow_changed()
+
+    def _wow_changed(self):
+        d = paths.normalize_wow_dir(self.wow.text())
+        self.wow.setText(d)
+        self._set("wow_dir", d)
+        self._fill_accounts()
+        self._wow_note()
+
+    def _wow_note(self):
+        d = self.eng.settings.wow_dir
+        if not d:
+            self.wow_note.setText("Not set.")
+        elif not paths.is_wow_dir(d):
+            self.wow_note.setText("That folder doesn't hold Interface\\AddOns or WTF.")
+        else:
+            names = [paths.SUITE_ADDONS[a] for a in paths.installed_addons(d)]
+            self.wow_note.setText("Idiot Suite addons found: " + (", ".join(names) or "none"))
+
+    def _fill_accounts(self):
+        self.account.blockSignals(True)
+        self.account.clear()
+        accts = paths.accounts(self.eng.settings.wow_dir)
+        self.account.addItems(accts)
+        cur = self.eng.settings.get("account")
+        if cur in accts:
+            self.account.setCurrentText(cur)
+        self.account.blockSignals(False)
+        if accts and cur not in accts:
+            self._account_changed(self.account.currentText())
+
+    def _account_changed(self, text):
+        text = str(text or "")
+        if text:
+            self._set("account", text)
+
+    def _mode_changed(self, btn):
+        mode = str(btn.property("mode") or "")
+        if mode:
+            self._set("run_mode", mode)
+
+    def _llm_toggled(self, on):
+        self._set_llm("enabled", bool(on))
+        if on:
+            self.check_llm()
+
+    def check_llm(self):
+        self.llm_note.setText("Checking Ollama...")
+        self.llm_note.repaint()
+        r = llm.check(self.url.text().strip())
+        msgs = []
+        if r["ok"]:
+            cur = self.model.currentText()
+            self.model.blockSignals(True)
+            self.model.clear()
+            self.model.addItems(r["models"] or [cur])
+            match = [m for m in r["models"] if m.split(":")[0] == cur.split(":")[0]]
+            self.model.setCurrentText(match[0] if match else cur)
+            self.model.blockSignals(False)
+            self._set_llm("model", self.model.currentText())
+            msgs.append(f"Ollama is running. Installed models: {', '.join(r['models']) or 'none'}.")
+            if not r["models"]:
+                msgs.append("Install one with: ollama pull phi4-mini")
+        else:
+            msgs.append(r["error"] + " Install Ollama from ollama.com, then run: ollama pull phi4-mini")
+        msgs += ["Warning: " + w for w in r["warnings"]]
+        self.llm_note.setText("\n".join(msgs))
+
+    def _autostart(self, on):
+        try:
+            autostart.set_enabled(on)
+            self._set("start_with_windows", bool(on))
+        except OSError as ex:
+            QMessageBox.warning(self, APP_NAME, f"Couldn't change the startup setting: {ex}")
+
+    def _import_old(self):
+        start = self.eng.settings.get("old_companion_dir") or migrate.find_old_companion()
+        d = QFileDialog.getExistingDirectory(self, "Folder with the old companion scripts", start or "")
+        if not d:
+            return
+        if not migrate.looks_like_old_companion(d):
+            QMessageBox.information(self, APP_NAME, "No old companion data in that folder.")
+            return
+        done = migrate.import_old(d, self.eng.ctx.states, say=lambda t: self.eng.activity.add(t, "app"))
+        self._set("old_companion_dir", d)
+        QMessageBox.information(self, APP_NAME, ("Imported: " + ", ".join(done)) if done else
+                                "Nothing new to import (the app already has its own data).")
+
+    def refresh(self):
+        pass
+
+
+class ActivityTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.eng = win.eng
+        lay = QVBoxLayout(self)
+        self.text = QPlainTextEdit()
+        self.text.setReadOnly(True)
+        lay.addWidget(self.text)
+        self.dirty = True
+
+    def mark(self):
+        self.dirty = True
+
+    def refresh(self):
+        if not self.dirty:
+            return
+        self.dirty = False
+        names = {m.id: m.name for m in self.eng.modules}
+        names["app"] = "App"
+        lines = []
+        for e in reversed(self.eng.activity.recent(300)):
+            if e.get("level") == "debug":
+                continue
+            stamp = time.strftime("%b %d %H:%M:%S", time.localtime(e["t"]))
+            flag = "  (!)" if e.get("level") == "error" else ""
+            lines.append(f"{stamp}  {names.get(e['module'], e['module'])}: {e['text']}{flag}")
+        self.text.setPlainText("\n".join(lines) or "Nothing yet.")
+
+
+class AboutTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lab = QLabel(
+            f"<h2>{APP_NAME}</h2><p>Version {VERSION}</p>"
+            "<p>A free, local helper for the Idiot Suite addons for WoW Forever. Everything stays on this PC: "
+            "no account, no telemetry, no cloud AI. It reads the files WoW writes and writes data files the "
+            "addons load; it never touches the game itself.</p>"
+            f"<p>Source code: <a href='https://github.com/{REPO}'>github.com/{REPO}</a></p>"
+            "<p>Optional local LLM: <a href='https://ollama.com'>Ollama</a>.</p>"
+            "<p>Built with Qt for Python (PySide6, LGPL).</p>")
+        lab.setWordWrap(True)
+        lab.setOpenExternalLinks(True)
+        lab.setTextFormat(Qt.RichText)
+        lay.addWidget(lab)
+        lay.addStretch(1)
+
+    def refresh(self):
+        pass
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, eng, bridge, app_ctl):
+        super().__init__()
+        self.eng, self.bridge, self.app_ctl = eng, bridge, app_ctl
+        self.state_text = STATE_WORDS["idle"]
+        self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(state_icon("idle"))
+        self.tabs = QTabWidget()
+        self.home = HomeTab(self)
+        self.chat = ChatFilterTab(self)
+        self.mob = MobStatsTab(self)
+        from .gear_tab import GearTab
+        self.gear = GearTab(self)
+        from .addons_tab import AddonsTab
+        self.addons_tab = AddonsTab(self)
+        self.settings_tab = SettingsTab(self)
+        self.activity_tab = ActivityTab(self)
+        self.about = AboutTab(self)
+        for w, name in ((self.home, "Home"), (self.chat, "Chat Filter"), (self.mob, "Mob Stats"), (self.gear, "Gear"),
+                        (self.addons_tab, "Addons"), (self.settings_tab, "Settings"), (self.activity_tab, "Activity"), (self.about, "About")):
+            self.tabs.addTab(w, name)
+        self.setCentralWidget(self.tabs)
+        self.resize(720, 560)
+        bridge.state_changed.connect(self.on_state)
+        bridge.activity.connect(lambda e: (self.activity_tab.mark(), self.refresh_soon()))
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(5000)
+        self._pending = False
+        self.refresh()
+        self.hint_shown = False
+
+    def refresh_soon(self):
+        if not self._pending:
+            self._pending = True
+            QTimer.singleShot(300, self.refresh)
+
+    def refresh(self):
+        self._pending = False
+        if not self.isVisible():
+            return
+        for t in (self.home, self.chat, self.mob, self.gear, self.addons_tab, self.settings_tab, self.activity_tab, self.about):
+            t.refresh()
+
+    def on_state(self, state, text):
+        self.state_text = text or STATE_WORDS.get(state, state)
+        self.setWindowIcon(state_icon(state))
+        self.refresh_soon()
+
+    def changed(self):
+        """A setting changed: let the scheduler look again right away."""
+        self.eng.runner.poke()
+        self.refresh_soon()
+
+    def run_now(self):
+        self.app_ctl.run_now()
+
+    def run_setup(self):
+        self.app_ctl.run_setup(self)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.activity_tab.mark()
+        self.refresh()
+
+    def closeEvent(self, e):
+        # Closing the window keeps the app in the tray; Quit is in the tray menu.
+        e.ignore()
+        self.hide()
+        if not self.hint_shown:
+            self.hint_shown = True
+            self.app_ctl.tray_message("Still running in the tray. Right-click the icon to quit.")

@@ -1,0 +1,242 @@
+"""Runs the window code against a stand-in Qt when PySide6 isn't installed.
+
+It can't check Qt itself, but it does execute every tab, the setup wizard and the controller's
+actions, which catches typos, wrong names and logic errors in our own code. With PySide6
+installed (as in the GitHub build), the real library is used with an offscreen display.
+"""
+import importlib
+import os
+import sys
+import types
+
+import pytest
+
+from conftest import COMBAT_LINES, write_lines
+
+
+class _Meta(type):
+    def __getattr__(cls, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return Magic()
+
+
+class Magic(metaclass=_Meta):
+    def __init__(self, *a, **k):
+        pass
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return Magic()
+
+    def __call__(self, *a, **k):
+        return Magic()
+
+    def __getitem__(self, k):
+        return Magic()
+
+    def __iter__(self):
+        return iter([])
+
+    def __bool__(self):
+        return True
+
+    def __int__(self):
+        return 0
+
+    def __float__(self):
+        return 0.0
+
+    def __str__(self):
+        return ""
+
+    def __add__(self, o):
+        return o
+
+    __radd__ = __add__
+
+    def __or__(self, o):
+        return self
+
+    def __lt__(self, o):
+        return False
+
+    __gt__ = __le__ = __ge__ = __lt__
+
+    def __index__(self):
+        return 0
+
+    # methods our subclasses call through super()
+    def accept(self):
+        pass
+
+    def showEvent(self, e):
+        pass
+
+    def strip(self):
+        return "phi4-mini"
+
+    def split(self, *a):
+        return ["phi4-mini"]
+
+
+def _stub_qt():
+    pkg = types.ModuleType("PySide6")
+    for sub in ("QtCore", "QtGui", "QtWidgets", "QtNetwork"):
+        m = types.ModuleType(f"PySide6.{sub}")
+
+        def _ga(name, _cache={}):
+            if name.startswith("__"):
+                raise AttributeError(name)
+            if name not in _cache:
+                _cache[name] = type(name, (Magic,), {})
+            return _cache[name]
+
+        m.__getattr__ = _ga
+        setattr(pkg, sub, m)
+        sys.modules[f"PySide6.{sub}"] = m
+    sys.modules["PySide6"] = pkg
+
+
+@pytest.fixture
+def qt():
+    try:
+        import PySide6  # noqa: F401
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        yield "real"
+        return
+    except ImportError:
+        saved = {k: v for k, v in sys.modules.items() if k.startswith("PySide6")}
+        _stub_qt()
+        for k in [k for k in sys.modules if k.startswith("idiot_suite.gui")]:
+            del sys.modules[k]
+        yield "stub"
+        for k in [k for k in sys.modules if k.startswith("PySide6") or k.startswith("idiot_suite.gui")]:
+            del sys.modules[k]
+        sys.modules.update(saved)
+
+
+class Ctl:
+    def __init__(self):
+        self.calls = []
+
+    def run_now(self):
+        self.calls.append("run_now")
+
+    def run_setup(self, parent):
+        self.calls.append("setup")
+
+    def tray_message(self, t):
+        self.calls.append(("msg", t))
+
+
+def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
+    from idiot_suite.engine import Engine
+    from idiot_suite.gui import common, main_window, setup_wizard
+
+    eng = Engine(str(data_dir))
+    eng.settings.data["wow_dir"] = str(fake_wow)
+    eng.settings.save()
+    write_lines(fake_wow / "Logs" / "WoWCombatLog.txt", COMBAT_LINES)
+    eng.runner.run_modules()
+
+    bridge = common.Bridge()
+    ctl = Ctl()
+    win = main_window.MainWindow(eng, bridge, ctl)
+    win.refresh()
+    for t in (win.home, win.chat, win.mob, win.settings_tab, win.activity_tab, win.about):
+        t.refresh()
+    win.on_state("working", "Mob Stats: working")
+    win.changed()
+    win.run_now()
+    assert "run_now" in ctl.calls
+
+    # settings actions
+    st = win.settings_tab
+    st._set("settle_seconds", 5)
+    assert eng.settings.get("settle_seconds") == 5
+    st._set_llm("keep_alive", "5m")
+    assert eng.settings.llm["keep_alive"] == "5m"
+    st._wow_note()
+    st._fill_accounts()
+    st._account_changed("TESTACCT")
+    assert eng.settings.get("account") == "TESTACCT"
+    st.check_llm()  # Ollama not running here: must not raise
+    win.chat._set("every_lines", 300)
+    assert eng.settings.module("chatfilter")["every_lines"] == 300
+    win.mob._set("interval_minutes", 9)
+    assert eng.settings.module("mobstats")["interval_minutes"] == 9
+    win.activity_tab.mark()
+    win.activity_tab.refresh()
+    # gear tab with a simmed character
+    from idiot_suite.core import atomic
+    atomic.write_json(eng.ctx.states["gear"].file("results.json"), {"Testy": {
+        "spec_name": "Enhancement Shaman", "level": 22, "generated": "x", "base_dps": 295.2,
+        "scale": {"Strength": 1.0, "Ap": 0.45}, "note": "n", "pawn": "( Pawn: v1: \"x\": Strength=1 )"}})
+    win.gear.refresh()
+    win.gear._show_char(0)
+    win.gear._copy()
+    win.gear._accuracy(0)
+    win.gear._fill_survival({"Stamina": 0.3, "Armor": 0.005})
+    assert eng.settings.module("gear")["survival"] == {"Stamina": 0.3, "Armor": 0.005}
+    win.gear._fill_survival({})
+    from idiot_suite.modules import gear as G
+    assert G.survival_weights(eng.settings.module("gear")) == {}
+    win.gear._fill_survival({"Stamina": 0.3, "Armor": 0.005})
+    win.gear._set_survival("Stamina", 0)
+    assert "Stamina" not in eng.settings.module("gear")["survival"]
+    win.gear._show_char(0)
+
+    # addons tab: install everything bundled into the fake WoW folder
+    from idiot_suite.core import addons as A, paths as P
+    win.addons_tab.refresh(force=True)
+    win.addons_tab.install_all()
+    assert set(P.installed_addons(str(fake_wow))) == set(P.SUITE_ADDONS)
+    assert {st["action"] for st in A.status(str(fake_wow))} == {"up to date"}
+    win.addons_tab._auto(False)
+    assert eng.settings.data["addons"]["auto_update"] is False
+
+    # wizard
+    wiz = setup_wizard.SetupWizard(eng, None)
+    wiz.p_wow.edit.setText(str(fake_wow))
+    for p in (wiz.p_wow, wiz.p_acct, wiz.p_addons, wiz.p_import, wiz.p_llm):
+        p.initializePage()
+    if qt == "stub":
+        # stand-in widgets don't hold text; drive the parts that read them directly
+        wiz.p_wow.wow_dir = lambda: str(fake_wow)
+        wiz.p_acct.account = lambda: "TESTACCT"
+        wiz.p_import.folder = lambda: ""
+    wiz.accept()
+    assert eng.settings.get("first_run_done") is True
+    assert eng.settings.wow_dir == str(fake_wow)
+    assert common.ago(None) == "never"
+
+
+def test_app_controller(qt, data_dir, fake_wow):
+    if qt == "real":
+        pytest.skip("needs a system tray; covered by the stand-in run")
+    from idiot_suite.core.lock import AlreadyRunning, InstanceLock
+    from idiot_suite.engine import Engine
+    from idiot_suite.gui import app as gapp
+
+    eng = Engine(str(data_dir))
+    eng.settings.data.update(wow_dir=str(fake_wow), first_run_done=True, check_updates=False,
+                             run_mode="manual")
+    eng.settings.save()
+    ctl = gapp.AppController(gapp.QApplication(), str(data_dir), start_hidden=True)
+    with pytest.raises(AlreadyRunning):          # the controller holds the engine lock
+        InstanceLock(str(data_dir)).acquire()
+    ctl._on_state("waiting", "Waiting for WoW to close")
+    ctl.run_now()
+    assert ctl.eng.runner.force_next
+    ctl.toggle_pause()
+    assert ctl.eng.runner.paused
+    ctl.toggle_pause()
+    ctl._tray_activated(None)
+    ctl._on_update("0.2.0", "https://example.com")
+    ctl._check_updates()                          # offline here: must stay quiet
+    ctl.quit()
+    InstanceLock(str(data_dir)).acquire().release()   # lock released on quit

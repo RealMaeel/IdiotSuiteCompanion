@@ -1,0 +1,46 @@
+# Idiot Check - Mob Stats 1.0.0 (WoW: Forever)
+
+Mob HP and mana on your target frame, an info line, and icons for what each mob resists,
+learned from your own fights.
+
+## What you see
+- **HP and mana numbers** on the target frame's bars (current / max). Works in combat too: the game
+  hides the raw numbers from addons there, but still lets them be shown. Max HP of mobs you've seen
+  out of combat is remembered.
+- **Info line** above the target frame: level, Elite/Rare/Boss, creature type, and the **mob ID**.
+- **Resist icons** in a column beside the target portrait, one per school the mob resists:
+  Fire, Frost, Nature, Shadow, Arcane, Holy, and **Physical** (lots of dodges/parries/blocks/misses, or immune).
+  - Border colour: **amber** = resists sometimes (25%+), **orange** = resists a lot (50%+), **red** = **IMMUNE**.
+  - The number under the icon is how often that school failed against this mob.
+  - **Hover** an icon for the details, e.g. "Frost: 6 of 10 resisted, 2 partly".
+  - **Faded icons with ?** are guesses from the mob's name and type (fire/water/shadow elementals and demons)
+    until it has real data.
+  - Nothing is judged until it has seen a few of your attacks of that school (default 3).
+- If another addon replaces the standard target frame, everything shows in a small panel instead
+  (Shift-drag to move it).
+
+Resists also go up when a mob is higher level than you, so a "resists sometimes" on a +3 mob may just be level.
+
+## How it learns
+1. **Live**, from your own attacks, wherever this client still lets addons read combat events
+   (`/icmob status` tells you whether that's working).
+2. **The companion** (`companion\mobstats_learner.py`): reads WoW's combat log file, which works everywhere,
+   dungeons included. The addon turns combat logging on at login (setting: **Turn On Combat Logging at Login**),
+   so WoW writes `Logs\WoWCombatLog.txt`.
+
+   ```
+   python mobstats_learner.py --wow "C:\Program Files (x86)\World of Warcraft\_forever_"
+   ```
+
+   Add `--watch 300` to keep it running. It writes `MobStatsLearned.lua` into the addon folder; `/reload`
+   to load it. When a new file loads, the addon drops its live counts for the mobs the file covers, so
+   fights are never counted twice. Only your own and your pet's attacks are counted.
+
+   The combat log file grows quickly (several MB per hour of fighting). Delete it now and then; the
+   companion notices and keeps everything it already learned (in `mobstats_data.json` next to the script).
+
+## Commands
+`/icmob` what it knows about your target · `/icmob status` is learning working? ·
+`/icmob on|off` · `/icmob forget` clear live data for your target · `/icmob settings`
+
+Settings: Esc → Options → AddOns → Idiot Check - Mob Stats.

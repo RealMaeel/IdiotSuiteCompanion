@@ -1,0 +1,63 @@
+# Idiot Suite Companion
+
+A free, local Windows app that does the heavy work for the Idiot Suite addons for WoW Forever, outside the game. By default it waits until you log out, so it never competes with WoW for your PC.
+
+- **Chat Filter**: labels your chat log with an optional local LLM (Ollama) and trains Idiot Filter.
+- **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what.
+- **Gear**: stat weights simmed on your own gear and talents with [WoWSims Forever](https://github.com/wowsims/forever), handed to Pawn by the Idiot Check - Gear addon. The Gear tab installs the free sim engine (after you agree) and has a Copy button for a Pawn scale tag.
+
+Everything stays on your PC: no account, no telemetry, no cloud AI. The app reads files WoW writes and writes data files the addons load at login or `/reload`. It never touches the game itself.
+
+## Install it
+
+**Installer (easiest):** download `IdiotSuiteCompanion-Setup-<version>.exe` from the Releases page and run it. It installs for your Windows user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Idiot Suite Companion`, adds a Start menu entry, and can be uninstalled from Windows Settings. Installing a newer version over it keeps your settings. Windows may show a SmartScreen warning because the app isn't code-signed: choose *More info*, then *Run anyway*.
+
+**Portable:** download `IdiotSuiteCompanion-<version>-portable.zip`, unzip it anywhere, and run `IdiotSuiteCompanion.exe`.
+
+`SHA256SUMS.txt` on each release lists the checksums, and GitHub Actions builds every release from the tagged source.
+
+On first start a short setup asks for your WoW Forever folder (`...\World of Warcraft\_forever_`) and your account, **installs the Idiot Suite addons** into that WoW folder, and offers to import data from the old companion scripts. Closing the window keeps the app in the tray; quit from the tray menu.
+
+## The addons
+
+The five addons (Idiot Filter, Idiot Filter Notes, Idiot Check - Range, Mob Stats and Gear) come with the companion, in `addons\`. The **Addons** tab shows what you have and installs or updates them; by default the companion also updates the ones you have each time it starts, unless WoW is running. Updates keep the files the companion writes (the Chat Filter model, Mob Stats data and gear weights), your settings in WTF, and anything else you put in an addon folder. Uninstalling the companion leaves the addons in place.
+
+From the command line: `python -m idiot_suite addons` lists them, `addons --install` installs or updates them.
+
+## Make a release
+
+1. Put this folder on GitHub as `RealMaeel/IdiotSuiteCompanion`, with `ci\build.yml` copied to `.github\workflows\build.yml`.
+2. Change `VERSION` in `idiot_suite\__init__.py` (and copy in any changed addons under `addons\`).
+3. Commit, then tag and push: `git tag v0.2.0` and `git push origin main --tags`.
+
+GitHub Actions tests it, builds the app and the installer, and publishes the release. The tag must match `VERSION`, or the build stops. The app's update check looks at the same Releases page.
+
+## Run or build it yourself
+
+**From source:** install Python 3.10+ and run `python -m pip install -r requirements.txt`, then `run.bat`.
+
+**Build on your PC:** `build.bat` makes `dist\IdiotSuiteCompanion\`, and also `dist\IdiotSuiteCompanion-Setup-<version>.exe` if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed.
+
+## The LLM is optional
+
+Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. To use it, install [Ollama](https://ollama.com), run `ollama pull phi4-mini` (or `ministral-3:3b`), and turn it on in Settings. The app only talks to Ollama on this PC and warns you if Ollama can be reached from other machines.
+
+## Command line
+
+```
+python -m idiot_suite status
+python -m idiot_suite run            # run modules with new input, then exit
+python -m idiot_suite run --force
+python -m idiot_suite watch          # scheduler without a window
+python -m idiot_suite set run_mode while_playing
+python -m idiot_suite import-old "C:\path\to\old\companion"
+```
+
+Settings, state and learned data live in `%LOCALAPPDATA%\IdiotSuiteCompanion`.
+
+## Tests
+
+```
+python -m pip install pytest
+python -m pytest -q tests
+```
