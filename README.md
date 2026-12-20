@@ -40,7 +40,11 @@ GitHub Actions tests it, builds the app and the installer, and publishes the rel
 
 ## The LLM is optional
 
-Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. To use it, install [Ollama](https://ollama.com), run `ollama pull phi4-mini` (or `ministral-3:3b`), and turn it on in Settings. The app only talks to Ollama on this PC and warns you if Ollama can be reached from other machines.
+Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. To use it, turn it on in the setup wizard or in Settings.
+
+**The companion can install it for you, only if you allow it.** "Let the companion download and install Ollama and AI models" is off until you tick it, and even then each download asks first (the setup wizard's tick counts as that yes). Ollama's Windows installer comes from the latest official release of [github.com/ollama/ollama](https://github.com/ollama/ollama/releases); before it runs, it must match the release's SHA-256 checksum and carry a valid signature from Ollama, or nothing is installed. It installs silently for your Windows user (no admin) and, like any Ollama install, starts with Windows. The model is downloaded by Ollama itself.
+
+To do it yourself instead: install [Ollama](https://ollama.com), run `ollama pull phi4-mini` (or `ministral-3:3b`), and press *Check Ollama* in Settings. The app only talks to Ollama on this PC, won't install anything for an Ollama address that isn't on this PC, and warns you if Ollama can be reached from other machines.
 
 ## Command line
 

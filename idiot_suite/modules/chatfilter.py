@@ -32,6 +32,26 @@ def watched_channels(cfg):
     return {c.strip().lower() for c in str(cfg.get("channels", "general,trade")).split(",") if c.strip()}
 
 
+def llm_error_reason(ex, model):
+    """What went wrong talking to Ollama, in plain words, with what to do about it."""
+    text = str(ex)
+    code = getattr(ex, "code", None)
+    if code == 404 or "not found" in text.lower():
+        return f"the model '{model}' isn't downloaded. In a Command Prompt run: ollama pull {model}"
+    if "timed out" in text.lower() or isinstance(getattr(ex, "reason", ex), TimeoutError):
+        return ("Ollama took too long to answer (the first run loads the model, which can take minutes on a slower "
+                "PC). Lower the batch size in the Chat Filter tab if it keeps happening.")
+    if any(w in text.lower() for w in ("refused", "10061", "actively refused", "connection reset")):
+        from ..core import ollama_setup
+        if os.name == "nt" and not ollama_setup.find_ollama():
+            return ("Ollama isn't installed. Install it from Settings > Local LLM (the companion can do it for you), "
+                    "or turn the LLM off there.")
+        return "Ollama isn't running. Start Ollama, or turn the LLM off in Settings."
+    if isinstance(ex, ValueError):
+        return "Ollama's answer couldn't be read; the model may be too small for this job."
+    return f"couldn't reach Ollama at the address in Settings ({text})."
+
+
 class ChatFilter(Module):
     id = "chatfilter"
     name = "Chat Filter"
@@ -133,8 +153,8 @@ class ChatFilter(Module):
                 labels = T.llm_label(batch, context, llm.get("model", "phi4-mini"), llm.get("url"),
                                      llm.get("keep_alive", "1m"))
             except (urllib.error.URLError, OSError, ValueError) as ex:
-                say(f"LLM call failed ({ex}). Is Ollama running with model '{llm.get('model')}'? "
-                    f"These lines get another try next run.", "error")
+                reason = llm_error_reason(ex, llm.get("model", "phi4-mini"))
+                say(f"LLM call failed: {reason} These lines get another try next run. (Details: {ex})", "error")
                 st.set("offset", old_offset)
                 failed = True
                 break
@@ -151,6 +171,15 @@ class ChatFilter(Module):
             st.set("offset", 0)
         st.data.pop("_pending", None)
         st.save()
+
+        total = con.execute("SELECT COUNT(*) FROM lines WHERE label IS NOT NULL").fetchone()[0]
+        if total == 0:
+            # nothing learned yet: leave LearnedModel.lua as it is rather than writing an empty one over it
+            con.close()
+            st.save()
+            if failed:
+                return RunResult(False, "LLM call failed: " + reason + " Nothing learned yet, so the model file was left as it is.")
+            return RunResult(True, "No lines labeled yet, so the model file was left as it is.")
 
         out = ctx.activity.writer(self.id)
         with contextlib.redirect_stdout(out):
@@ -173,7 +202,7 @@ class ChatFilter(Module):
         summary = f"{labeled} new lines labeled; model has {len(junk) + len(fine)} clues from {total} lines."
         say(f"Wrote LearnedModel.lua and the report. /reload in game to use it.")
         if failed:
-            return RunResult(False, "LLM call failed; will retry next run. " + summary)
+            return RunResult(False, "LLM call failed: " + reason + " Will retry next run. " + summary)
         return RunResult(True, summary)
 
     def status(self, ctx):

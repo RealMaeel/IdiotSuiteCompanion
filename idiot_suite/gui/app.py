@@ -157,6 +157,11 @@ class AppController:
             old.deleteLater()
             self.show_window()
             self.eng.runner.poke()
+            llm_cfg = self.eng.settings.llm
+            if llm_cfg.get("enabled") and llm_cfg.get("allow_install"):
+                # the player agreed in the wizard: install what's missing without asking again
+                self.win.tabs.setCurrentWidget(self.win.settings_tab)
+                self.win.settings_tab.setup_ollama(ask=False)
 
     def _check_updates(self):
         from ..core.state import ModuleState
