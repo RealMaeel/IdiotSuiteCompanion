@@ -81,6 +81,7 @@ local DEFAULTS = {
   icons = true,          -- resist icons beside the portrait
   minSamples = 3,        -- attempts needed before an icon is shown
   showGuesses = true,    -- name-based guesses (faded) until real data exists
+  abilities = true,      -- icons for what the mob does: fear, stun, sleep, charm, heals, flees...
   autoCombatLog = true,  -- turn on /combatlog at login for the companion
   iconSize = 22,
   panelPos = nil,        -- only used when the standard target frame isn't there

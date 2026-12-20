@@ -2,6 +2,7 @@
 --   * HP and mana numbers on the target frame's bars
 --   * an info line above the target frame: level, elite/rare, creature type, mob ID
 --   * resist icons in a column beside the target portrait (hover for the numbers)
+--   * beside those, a column for the dangerous things the mob does: fear, stun, sleep, charm... (and FLEES)
 -- If another addon replaces the standard target frame, everything shows in a small movable panel.
 local _, ns = ...
 local D = {}
@@ -121,6 +122,25 @@ function D.ShowTooltip(owner)
     end
   end
   if not any then GameTooltip:AddLine("No fights recorded against this mob yet.", 0.7, 0.7, 0.7, true) end
+  local list = ns.Abilities and ns.Abilities.List(id) or {}
+  local m = id and ns.db.mobs[id]
+  if #list > 0 or (m and (m.flee or 0) > 0) then
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Abilities seen")
+    for i, e in ipairs(list) do
+      if i > 12 then GameTooltip:AddLine(format("...and %d more", #list - 12), 0.6, 0.6, 0.6); break end
+      local c = e.kind and e.kind.color or { 0.85, 0.85, 0.85 }
+      local what = {}
+      what[#what + 1] = format("used %d", e.n)
+      if e.d > 0 then what[#what + 1] = format("on you %d", e.d) end
+      if e.b > 0 then what[#what + 1] = "buffs itself" end
+      GameTooltip:AddDoubleLine((e.name or ("Spell " .. tostring(e.id))) .. (e.kind and ("  |cffffffff(" .. e.kind.name .. ")|r") or ""),
+        table.concat(what, ", "), c[1], c[2], c[3], 0.85, 0.85, 0.85)
+    end
+    if m and (m.flee or 0) > 0 then
+      GameTooltip:AddLine(format("Runs away at low health (seen %d time%s)", m.flee, m.flee == 1 and "" or "s"), 1, 0.85, 0.2)
+    end
+  end
   if owner.guess then
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Faded icons are guesses from the mob's name and type, until real data exists.", 0.6, 0.6, 0.6, true)
@@ -149,13 +169,50 @@ local function UpdateIcons(id, name, ctype)
     end
     table.sort(items, function(a, b) return (ORDER[a.state] or 9) < (ORDER[b.state] or 9) end)
   end
+  D.resistCount = #items
+  -- abilities start in a column of their own, after the resists
+  local firstAbility = math.ceil(#items / 4) * 4
+  if s.abilities and id and ns.Abilities then
+    local n = 0
+    for _, k in ipairs(ns.Abilities.Kinds(id)) do
+      n = n + 1
+      if n > 8 then break end
+      items[firstAbility + n] = { ability = k }
+    end
+  end
   local size = s.iconSize or 22
+  local last = 0
+  for i in pairs(items) do if i > last then last = i end end
+  for i = 1, last do
+    local it = items[i]
+    if not it then
+      if iconFrames[i] then iconFrames[i]:Hide() end
+    elseif it.ability then
+      local b = Icon(i)
+      local col, row = math.floor((i - 1) / 4), (i - 1) % 4
+      b:SetSize(size, size)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", holder, "TOPLEFT", col * (size + 22), -row * (size + 12))
+      local k, tex = it.ability.kind, nil
+      if it.ability.spell and C_Spell and C_Spell.GetSpellTexture then
+        local ok, t = pcall(C_Spell.GetSpellTexture, it.ability.spell.id)
+        if ok then tex = t end
+      end
+      b.tex:SetTexture(tex or (k.key == "flee" and "Interface\\Icons\\Ability_Rogue_Sprint") or "Interface\\Icons\\INV_Misc_QuestionMark")
+      b.edge:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
+      b.guess = false
+      b:SetAlpha(1)
+      b.txt:SetText(k.label)
+      b:Show()
+    end
+  end
   for i, it in ipairs(items) do
+    if i > firstAbility then break end
     local b = Icon(i)
     local col, row = math.floor((i - 1) / 4), (i - 1) % 4
     b:SetSize(size, size)
     b:ClearAllPoints()
-    b:SetPoint("TOPLEFT", holder, "TOPLEFT", col * (size + 4), -row * (size + 12))
+    b:SetPoint("TOPLEFT", holder, "TOPLEFT", col * (size + 22), -row * (size + 12))
     b.tex:SetTexture(it.school.icon)
     local c = COLORS[it.state]
     b.edge:SetColorTexture(c[1], c[2], c[3], 1)
@@ -170,7 +227,23 @@ local function UpdateIcons(id, name, ctype)
     else b.txt:SetText("") end
     b:Show()
   end
-  for i = #items + 1, #iconFrames do iconFrames[i]:Hide() end
+  for i = last + 1, #iconFrames do iconFrames[i]:Hide() end
+end
+
+-- "no resists (24 hits)": the mob has been learned and doesn't resist anything, which shows as no icons
+function D.NoResistText(id)
+  if not id then return nil end
+  local total, verdicts = 0, 0
+  for _, sc in ipairs(ns.SCHOOLS) do
+    local state, t = ns.Learn.Verdict(id, sc.key)
+    if state then
+      verdicts = verdicts + 1
+      if state ~= "low" then return nil end
+      total = total + t.n
+    end
+  end
+  if verdicts == 0 then return nil end
+  return format("|cff66cc66no resists|r |cff888888(%d hits)|r", total)
 end
 
 ---------------------------------------------------------------- the update
@@ -275,7 +348,11 @@ function D.Update(valuesOnly)
     elseif class == "worldboss" then parts[#parts + 1] = "|cffff6060Boss|r" end
     if ctype and not isPlayer then parts[#parts + 1] = ctype end
     if id then parts[#parts + 1] = "|cff888888ID " .. id .. "|r" end
+    local nores = s.icons and D.NoResistText(id)
+    if nores then parts[#parts + 1] = nores end
     info.text:SetText(table.concat(parts, "  "))
+    local w = info.text.GetStringWidth and info.text:GetStringWidth()
+    info:SetWidth(math.max(220, (type(w) == "number" and w or 0) + 4))
     info:Show()
   else
     info:Hide()
@@ -295,6 +372,9 @@ function D.Init()
   info.text = info:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   info.text:SetPoint("LEFT")
   info.text:SetShadowOffset(1, -1)
+  info:EnableMouse(true) -- hover the info line for the resist and ability details too
+  info:SetScript("OnEnter", function(self) if D.currentId then D.ShowTooltip(self) end end)
+  info:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   -- fallback panel, used only when the standard target frame isn't showing
   panel = CreateFrame("Frame", "IdiotCheckMobStatsPanel", UIParent, "BackdropTemplate")

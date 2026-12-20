@@ -1,7 +1,7 @@
-# Idiot Check - Mob Stats 1.0.0 (WoW: Forever)
+# Idiot Check - Mob Stats 1.1.0 (WoW: Forever)
 
-Mob HP and mana on your target frame, an info line, and icons for what each mob resists,
-learned from your own fights.
+Mob HP and mana on your target frame, an info line, icons for what each mob resists, and icons for the
+dangerous things it does (fear, stun, sleep, charm...), all learned from your own fights.
 
 ## What you see
 - **HP and mana numbers** on the target frame's bars (current / max). Works in combat too: the game
@@ -16,6 +16,13 @@ learned from your own fights.
   - **Faded icons with ?** are guesses from the mob's name and type (fire/water/shadow elementals and demons)
     until it has real data.
   - Nothing is judged until it has seen a few of your attacks of that school (default 3).
+  - A mob it has learned that resists nothing gets **"no resists (24 hits)"** on the info line, so you can tell
+    "doesn't resist" from "no data yet". Hover the info line for the details.
+- **Ability icons** in a column beside the resist icons, for what the mob has been seen doing:
+  **CHARM, FEAR, SLEEP, POLY, STUN, SILENCE, ROOT, DISARM, KNOCK, DRAIN, HEALS, ENRAGE, SUMMON, POISON, DISEASE,
+  CURSE**, and **FLEES** for mobs that run away at low health. Each shows the spell's own icon.
+  - The kind comes from the game's own description of the spell (so "Dream Venom" counts as a stun), or its name.
+  - Hover for every spell the mob used: how often, how often it landed on you, and which ones it buffed itself with.
 - If another addon replaces the standard target frame, everything shows in a small panel instead
   (Shift-drag to move it).
 
