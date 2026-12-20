@@ -80,8 +80,15 @@ class _Ollama(http.server.BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         req = json.loads(self.rfile.read(n))
         _Ollama.calls.append(req)
+        if self.path == "/api/pull":
+            self.send_response(200)
+            self.end_headers()
+            for msg in ({"status": "pulling manifest"}, {"status": "downloading", "total": 2 << 20, "completed": 1 << 20},
+                        {"status": "verifying sha256 digest"}, {"status": "success"}):
+                self.wfile.write((json.dumps(msg) + "\n").encode())
+            return
         if _Ollama.fail:
-            self.send_response(500)
+            self.send_response(_Ollama.fail if isinstance(_Ollama.fail, int) and _Ollama.fail > 1 else 500)
             self.end_headers()
             return
         targets = req["messages"][1]["content"].split("TARGETS:\n", 1)[1].splitlines()

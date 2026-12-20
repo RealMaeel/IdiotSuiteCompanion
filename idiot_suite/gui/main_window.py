@@ -176,6 +176,7 @@ class MobStatsTab(QWidget):
 class SettingsTab(QWidget):
     def __init__(self, win):
         super().__init__()
+        self._job = None  # the background Ollama setup, while it runs
         self.win, self.eng = win, win.eng
         s = self.eng.settings
         outer = QVBoxLayout(self)
@@ -252,6 +253,20 @@ class SettingsTab(QWidget):
         self.keep.editingFinished.connect(lambda: self._set_llm("keep_alive", self.keep.text().strip() or "1m"))
         f2.addRow("Unload model after:", self.keep)
         v.addLayout(f2)
+        self.allow_install = QCheckBox("Let the companion download and install Ollama and AI models "
+                                       "(it asks before each download)")
+        self.allow_install.setChecked(bool(s.llm.get("allow_install")))
+        self.allow_install.toggled.connect(self._allow_install)
+        v.addWidget(self.allow_install)
+        row = QHBoxLayout()
+        self.setup_btn = QPushButton("Install Ollama / download the model")
+        self.setup_btn.setToolTip("Ollama comes from its official release on GitHub and must be signed by Ollama; "
+                                  "the model comes through Ollama itself.")
+        self.setup_btn.clicked.connect(lambda: self.setup_ollama())
+        self.setup_btn.setEnabled(bool(s.llm.get("allow_install")))
+        row.addWidget(self.setup_btn)
+        row.addStretch(1)
+        v.addLayout(row)
         self.llm_note = _wrap("Every feature works with this off. phi4-mini (Microsoft) is the default; "
                               "ministral-3:3b (Mistral) also works.")
         v.addWidget(self.llm_note)
@@ -341,6 +356,76 @@ class SettingsTab(QWidget):
         if mode:
             self._set("run_mode", mode)
 
+    def _allow_install(self, on):
+        self._set_llm("allow_install", bool(on))
+        self.setup_btn.setEnabled(bool(on) and not self._job)
+
+    def setup_ollama(self, ask=True):
+        """Install Ollama and/or download the model in the background (only if allowed)."""
+        from ..core import ollama_setup
+        s = self.eng.settings
+        if not s.llm.get("allow_install"):
+            self.llm_note.setText("Installing is turned off. Tick \"Let the companion download and install...\" "
+                                  "first, or install Ollama yourself from ollama.com.")
+            return False
+        if self._job:
+            return False
+        url = self.url.text().strip() or s.llm.get("url", "http://127.0.0.1:11434")
+        model = str(self.model.currentText()).strip() or "phi4-mini"
+        if ask:
+            need = []
+            if not ollama_setup.find_ollama() and not ollama_setup.is_running(url):
+                need.append("Ollama for Windows (about 1 GB, from Ollama's official release on GitHub; it "
+                            "installs for your Windows user and starts with Windows, like a normal Ollama install)")
+            if not ollama_setup.has_model(url, model):
+                need.append(f"the model {model} (a few GB, through Ollama)")
+            if not need:
+                self.check_llm()
+                return False
+            if QMessageBox.question(self, "Install the local AI?", "The companion will download:\n\n- "
+                                    + "\n- ".join(need) + "\n\nGo ahead?") != QMessageBox.Yes:
+                return False
+        job = {"text": "Starting...", "done": False, "error": None, "result": []}
+        self._job = job
+        self.setup_btn.setEnabled(False)
+        work = os.path.join(self.eng.data_dir, "downloads")
+
+        def go():
+            try:
+                job["result"] = ollama_setup.ensure(url, model, work,
+                                                    progress=lambda t, d=0, n=0: job.update(text=t))
+            except Exception as e:  # shown to the player, never crashes the app
+                job["error"] = str(e)
+            finally:
+                job["done"] = True
+
+        import threading
+        threading.Thread(target=go, daemon=True).start()
+        self._job_timer = QTimer(self)
+        self._job_timer.timeout.connect(self._job_tick)
+        self._job_timer.start(500)
+        self.eng.activity.add("Setting up the local AI (Ollama).", "app")
+        return True
+
+    def _job_tick(self):
+        job = self._job
+        if not job:
+            return
+        self.llm_note.setText(job["text"])
+        if not job["done"]:
+            return
+        self._job_timer.stop()
+        self._job = None
+        self.setup_btn.setEnabled(bool(self.eng.settings.llm.get("allow_install")))
+        if job["error"]:
+            self.eng.activity.add("Local AI setup failed: " + job["error"], "error")
+            self.llm_note.setText("Setup failed: " + job["error"])
+            return
+        for line in job["result"]:
+            self.eng.activity.add(line + ".", "app")
+        self.check_llm()
+        self.win.changed()
+
     def _llm_toggled(self, on):
         self._set_llm("enabled", bool(on))
         if on:
@@ -362,9 +447,12 @@ class SettingsTab(QWidget):
             self._set_llm("model", self.model.currentText())
             msgs.append(f"Ollama is running. Installed models: {', '.join(r['models']) or 'none'}.")
             if not r["models"]:
-                msgs.append("Install one with: ollama pull phi4-mini")
+                msgs.append("No model yet: press \"Install Ollama / download the model\", or run: ollama pull phi4-mini")
         else:
-            msgs.append(r["error"] + " Install Ollama from ollama.com, then run: ollama pull phi4-mini")
+            msgs.append(r["error"] + (" Press \"Install Ollama / download the model\" below."
+                                      if self.eng.settings.llm.get("allow_install") else
+                                      " Install Ollama from ollama.com (or let the companion do it below), "
+                                      "then download a model."))
         msgs += ["Warning: " + w for w in r["warnings"]]
         self.llm_note.setText("\n".join(msgs))
 

@@ -168,6 +168,28 @@ def test_chatfilter_llm_failure_retries_lines(data_dir, fake_wow, ollama):
     assert res["chatfilter"].ok
 
 
+def test_chatfilter_failure_says_why_and_keeps_the_model(data_dir, fake_wow, ollama):
+    srv, handler = ollama
+    model = fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua"
+    model.parent.mkdir(parents=True, exist_ok=True)
+    model.write_text("IdiotFilter_LearnedModel = { old = true }")
+    handler.fail = 404                                             # model not pulled
+    eng = make_engine(data_dir, fake_wow, f"http://127.0.0.1:{srv.server_port}")
+    write_lines(fake_wow / "Logs" / "WoWChatLog.txt", CHAT_LINES)
+    res = eng.runner.run_modules()["chatfilter"]
+    assert not res.ok and "ollama pull" in res.summary, res.summary
+    assert model.read_text() == "IdiotFilter_LearnedModel = { old = true }"  # nothing learned: not wiped
+
+
+def test_llm_error_reasons():
+    import urllib.error
+    from idiot_suite.modules.chatfilter import llm_error_reason
+    assert "isn't running" in llm_error_reason(urllib.error.URLError(ConnectionRefusedError(10061, "refused")), "m")
+    assert "took too long" in llm_error_reason(TimeoutError("timed out"), "m")
+    assert "ollama pull phi4-mini" in llm_error_reason(
+        urllib.error.HTTPError("u", 404, "Not Found", {}, None), "phi4-mini")
+
+
 def test_chatfilter_refuses_non_local_ollama(data_dir, fake_wow):
     eng = make_engine(data_dir, fake_wow, "http://192.168.1.50:11434")
     write_lines(fake_wow / "Logs" / "WoWChatLog.txt", CHAT_LINES)

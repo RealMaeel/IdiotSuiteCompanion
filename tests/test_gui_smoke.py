@@ -165,6 +165,27 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     st._account_changed("TESTACCT")
     assert eng.settings.get("account") == "TESTACCT"
     st.check_llm()  # Ollama not running here: must not raise
+    # installing Ollama: refused until allowed, then runs in the background
+    from idiot_suite.core import ollama_setup
+    assert st.setup_ollama() is False
+    st._allow_install(True)
+    assert eng.settings.llm["allow_install"] is True
+    calls = []
+    orig = ollama_setup.ensure
+    ollama_setup.ensure = lambda url, model, work, progress=None: (calls.append(model), progress("fake", 1, 2),
+                                                                   ["Downloaded phi4-mini"])[2]
+    try:
+        assert st.setup_ollama(ask=False) is True
+        import time as _t
+        for _ in range(50):
+            if st._job["done"]:
+                break
+            _t.sleep(0.05)
+        st._job_tick()
+    finally:
+        ollama_setup.ensure = orig
+    assert calls and st._job is None
+    assert any("Downloaded phi4-mini" in e.get("text", "") for e in eng.activity.recent(50))
     win.chat._set("every_lines", 300)
     assert eng.settings.module("chatfilter")["every_lines"] == 300
     win.mob._set("interval_minutes", 9)

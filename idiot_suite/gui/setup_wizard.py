@@ -202,7 +202,14 @@ class LlmPage(QWizardPage):
         row.addWidget(self.model, 1)
         row.addWidget(test)
         lay.addLayout(row)
-        self.note = QLabel("phi4-mini (Microsoft) is the default; ministral-3:3b (Mistral) also works.")
+        self.install = QCheckBox("If Ollama or the model is missing, download and install them for me")
+        self.install.setChecked(bool(eng.settings.llm.get("allow_install")))
+        self.install.setToolTip("Ollama (about 1 GB) comes from its official release on GitHub and must be signed by "
+                                "Ollama; the model (a few GB) is downloaded by Ollama. Leave this off to install them "
+                                "yourself.")
+        lay.addWidget(self.install)
+        self.note = QLabel("phi4-mini (Microsoft) is the default; ministral-3:3b (Mistral) also works. "
+                           "Ollama runs on this PC only.")
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
         lay.addStretch(1)
@@ -254,6 +261,7 @@ class SetupWizard(QWizard):
             s.data["old_companion_dir"] = folder
             migrate.import_old(folder, self.eng.ctx.states, say=lambda t: self.eng.activity.add(t, "app"))
         s.llm["enabled"] = bool(self.p_llm.cb.isChecked())
+        s.llm["allow_install"] = bool(self.p_llm.install.isChecked())
         s.llm["model"] = str(self.p_llm.model.currentText()).strip() or "phi4-mini"
         s.data["first_run_done"] = True
         s.save()
