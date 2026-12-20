@@ -181,10 +181,17 @@ def test_chatfilter_failure_says_why_and_keeps_the_model(data_dir, fake_wow, oll
     assert model.read_text() == "IdiotFilter_LearnedModel = { old = true }"  # nothing learned: not wiped
 
 
-def test_llm_error_reasons():
+def test_llm_error_reasons(monkeypatch):
     import urllib.error
+    from idiot_suite.core import ollama_setup
+    from idiot_suite.modules import chatfilter
     from idiot_suite.modules.chatfilter import llm_error_reason
-    assert "isn't running" in llm_error_reason(urllib.error.URLError(ConnectionRefusedError(10061, "refused")), "m")
+    refused = urllib.error.URLError(ConnectionRefusedError(10061, "refused"))
+    monkeypatch.setattr(ollama_setup, "find_ollama", lambda: r"C:\Ollama\ollama.exe")
+    assert "isn't running" in llm_error_reason(refused, "m")
+    monkeypatch.setattr(ollama_setup, "find_ollama", lambda: None)
+    monkeypatch.setattr(chatfilter.os, "name", "nt")
+    assert "isn't installed" in llm_error_reason(refused, "m")
     assert "took too long" in llm_error_reason(TimeoutError("timed out"), "m")
     assert "ollama pull phi4-mini" in llm_error_reason(
         urllib.error.HTTPError("u", 404, "Not Found", {}, None), "phi4-mini")
