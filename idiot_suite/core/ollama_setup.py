@@ -199,3 +199,18 @@ def ensure(url, model, work_dir, progress=None):
         pull_model(url, model, progress)
         done.append(f"Downloaded {model}")
     return done
+
+
+def stop(runner=subprocess.run):
+    """Stop Ollama on this PC (its tray app and its server). Returns True if anything was stopped."""
+    if os.name != "nt":
+        return False
+    stopped = False
+    for image in ("ollama app.exe", "ollama.exe"):
+        try:
+            res = runner(["taskkill", "/F", "/IM", image], capture_output=True, text=True, timeout=20,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            stopped = stopped or res.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return stopped

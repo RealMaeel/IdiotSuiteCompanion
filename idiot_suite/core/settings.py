@@ -15,6 +15,7 @@ DEFAULTS = {
     "poll_seconds": 10,               # how often to check whether WoW is running
     "start_with_windows": False,
     "check_updates": True,
+    "close_quits": False,  # closing the window quits the companion and stops Ollama (instead of the tray)
     "addons": {"auto_update": True},  # update the bundled Idiot Suite addons you have when the companion starts
     "old_companion_dir": "",          # where the old scripts lived (for the one-time import)
     "llm": {

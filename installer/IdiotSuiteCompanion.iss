@@ -48,6 +48,7 @@ Name: "{userdesktop}\Idiot Suite Companion"; Filename: "{app}\IdiotSuiteCompanio
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "IdiotSuiteCompanion"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
-Filename: "{app}\IdiotSuiteCompanion.exe"; Description: "Start Idiot Suite Companion"; Flags: nowait postinstall skipifsilent
+; also runs after a silent update from the app ("Update now"), so the companion starts again
+Filename: "{app}\IdiotSuiteCompanion.exe"; Description: "Start Idiot Suite Companion"; Flags: nowait postinstall
 
 ; Uninstalling leaves your WoW addons and the companion's data folder alone.

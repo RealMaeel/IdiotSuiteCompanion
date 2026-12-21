@@ -55,6 +55,6 @@ def test_spec_sims(spec_dir, info, level, tag, tmp_path_factory):
     assert skipped in ([1376], []), skipped
     if level == 60 and spec_dir in TALENTS_60:
         snap["talents"] = TALENTS_60[spec_dir]
-        dps2 = wowsims.run_sim(CLI, G.build_request(setup, snap, 30), str(work), "talented")
+        dps2, _ = G.sim_known_items(CLI, G.build_request(setup, snap, 30), str(work))
         print(f"{name} level 60 with its standard talents: {dps2:.1f} DPS")
     assert dps > 0, f"{name} did no damage at level {level}"

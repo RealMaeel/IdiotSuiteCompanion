@@ -1,0 +1,85 @@
+import hashlib
+import http.server
+import json
+import threading
+
+import pytest
+
+from idiot_suite import VERSION
+from idiot_suite.core import updates as U
+
+
+@pytest.fixture
+def github(tmp_path):
+    body = b"pretend setup" * 500
+    name = "IdiotSuiteCompanion-Setup-9.9.9.exe"
+    state = {"sums": f"{hashlib.sha256(body).hexdigest()}  {name}\n"}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            base = f"http://127.0.0.1:{self.server.server_port}"
+            if self.path.endswith("/releases/latest"):
+                data = json.dumps({"tag_name": "v9.9.9", "html_url": base + "/rel", "assets": [
+                    {"name": name, "browser_download_url": base + "/setup"},
+                    {"name": "SHA256SUMS.txt", "browser_download_url": base + "/sums"}]}).encode()
+            elif self.path == "/setup":
+                data = body
+            else:
+                data = state["sums"].encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    real = U.urllib.request.Request
+
+    def redirect(url, *a, **k):  # api.github.com -> the fake
+        if "api.github.com" in url:
+            url = f"http://127.0.0.1:{srv.server_port}/repos/x/releases/latest"
+        return real(url, *a, **k)
+    U.urllib.request.Request = redirect
+    yield state, body
+    U.urllib.request.Request = real
+    srv.shutdown()
+
+
+def test_check_finds_newer_and_remembers(github):
+    st = {}
+    newer, url = U.check(st, force=True)
+    assert newer == "v9.9.9" and url.endswith("/rel")
+    assert st["release"]["setup_url"].endswith("/setup") and st["release"]["sums_url"].endswith("/sums")
+    assert U.check(st) == ("v9.9.9", url)  # within a day: the remembered answer
+
+
+def test_download_checks_the_sum(github, tmp_path):
+    state, body = github
+    st = {}
+    U.check(st, force=True)
+    path = U.download_installer(st["release"], str(tmp_path))
+    assert open(path, "rb").read() == body
+    state["sums"] = "0" * 64 + "  IdiotSuiteCompanion-Setup-9.9.9.exe\n"
+    with pytest.raises(U.UpdateError):
+        U.download_installer(st["release"], str(tmp_path / "b"))
+    state["sums"] = ""
+    with pytest.raises(U.UpdateError):
+        U.download_installer(st["release"], str(tmp_path / "c"))
+
+
+def test_no_checksums_no_download(tmp_path):
+    with pytest.raises(U.UpdateError):
+        U.download_installer({"setup_url": "http://x/s.exe", "setup_name": "s.exe", "sums_url": ""}, str(tmp_path))
+
+
+def test_installer_runs_silently():
+    seen = []
+    U.start_installer("C:/x/setup.exe", popen=lambda args, **k: seen.append(args))
+    assert seen[0][0] == "C:/x/setup.exe" and "/SILENT" in seen[0] and "/CLOSEAPPLICATIONS" in seen[0]
+
+
+def test_not_installed_from_source():
+    assert U.is_installed() is False and VERSION

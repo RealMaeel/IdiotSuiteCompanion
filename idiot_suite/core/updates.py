@@ -1,31 +1,111 @@
-"""Optional update check: at most once a day, asks GitHub for the newest release and only tells the
-player. It never downloads or installs anything by itself."""
+"""Updates from the companion's own GitHub releases.
+
+check(): at start (at most once a day, if turned on) and whenever you press "Check for updates", asks GitHub
+for the newest release. Nothing is downloaded unless you press "Update now"; then the release's installer is
+downloaded, checked against the SHA-256 in that release's SHA256SUMS.txt (no checksum, no install), and run.
+It updates the installed app in place and starts it again. A portable copy just gets the release page."""
+import hashlib
 import json
+import os
 import re
+import subprocess
+import sys
 import time
 import urllib.request
 
 from .. import REPO, VERSION
 
 DAY = 24 * 3600
+UA = {"Accept": "application/vnd.github+json", "User-Agent": "IdiotSuiteCompanion"}
+
+
+class UpdateError(Exception):
+    pass
 
 
 def _ver(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "0")[:3])
 
 
-def check(state, force=False, timeout=8):
-    """Returns (newer_version or None, url). state: a dict-like that keeps 'last_check'."""
-    if not force and time.time() - float(state.get("last_check", 0) or 0) < DAY:
-        return state.get("newer"), state.get("newer_url", "")
-    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
-                                 headers={"Accept": "application/vnd.github+json",
-                                          "User-Agent": "IdiotSuiteCompanion"})
+def latest(timeout=8):
+    """The newest release: {version, url, setup_url, setup_name, sums_url}."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest", headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read().decode("utf-8"))
-    tag = data.get("tag_name", "")
-    newer = tag if _ver(tag) > _ver(VERSION) else None
+    out = {"version": data.get("tag_name", ""), "url": data.get("html_url", ""),
+           "setup_url": "", "setup_name": "", "sums_url": ""}
+    for a in data.get("assets", []):
+        name = a.get("name", "")
+        if name.startswith("IdiotSuiteCompanion-Setup-") and name.endswith(".exe"):
+            out["setup_url"], out["setup_name"] = a.get("browser_download_url", ""), name
+        elif name == "SHA256SUMS.txt":
+            out["sums_url"] = a.get("browser_download_url", "")
+    return out
+
+
+def check(state, force=False, timeout=8):
+    """Returns (newer_version or None, release page url). state: a dict-like that keeps the last answer."""
+    if not force and time.time() - float(state.get("last_check", 0) or 0) < DAY:
+        return state.get("newer"), state.get("newer_url", "")
+    rel = latest(timeout)
+    newer = rel["version"] if _ver(rel["version"]) > _ver(VERSION) else None
     state["last_check"] = time.time()
     state["newer"] = newer
-    state["newer_url"] = data.get("html_url", "")
-    return newer, state["newer_url"]
+    state["newer_url"] = rel["url"]
+    state["release"] = rel if newer else {}
+    return newer, rel["url"]
+
+
+def is_installed():
+    """True for the copy Setup installed (it can update itself); False for a portable copy or source."""
+    if not getattr(sys, "frozen", False):
+        return False
+    return os.path.isfile(os.path.join(os.path.dirname(sys.executable), "unins000.exe"))
+
+
+def _get(url, timeout=60):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA["User-Agent"]}),
+                                  timeout=timeout)
+
+
+def download_installer(rel, work_dir, progress=None):
+    """Download the release's installer and check its SHA-256. Returns the file's path."""
+    if not rel.get("setup_url"):
+        raise UpdateError("This release has no installer to download.")
+    if not rel.get("sums_url"):
+        raise UpdateError("This release has no checksums, so it can't be checked; it wasn't downloaded.")
+    with _get(rel["sums_url"], 30) as r:
+        sums = r.read().decode("utf-8", "replace")
+    want = None
+    for line in sums.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == rel["setup_name"]:
+            want = parts[0].lower()
+    if not want:
+        raise UpdateError("The release's checksums don't list its installer, so it wasn't downloaded.")
+    os.makedirs(work_dir, exist_ok=True)
+    dest = os.path.join(work_dir, rel["setup_name"])
+    h = hashlib.sha256()
+    with _get(rel["setup_url"]) as r, open(dest + ".part", "wb") as f:
+        total, done = int(r.headers.get("Content-Length") or 0), 0
+        while True:
+            block = r.read(1 << 20)
+            if not block:
+                break
+            f.write(block)
+            h.update(block)
+            done += len(block)
+            if progress:
+                progress(f"Downloading the update: {done >> 20} of {total >> 20} MB")
+    if h.hexdigest().lower() != want:
+        os.remove(dest + ".part")
+        raise UpdateError("The download doesn't match the release's checksum, so it wasn't installed.")
+    os.replace(dest + ".part", dest)
+    return dest
+
+
+def start_installer(path, popen=subprocess.Popen):
+    """Run the installer with a progress window and no questions. It closes this app, updates it, and
+    starts it again; the caller should quit right after."""
+    popen([path, "/SILENT", "/SP-", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"],
+          close_fds=True, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))

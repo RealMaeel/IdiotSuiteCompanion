@@ -282,6 +282,10 @@ class SettingsTab(QWidget):
         self.updates = QCheckBox("Check GitHub for a newer version once a day (only tells you)")
         self.updates.setChecked(bool(s.get("check_updates", True)))
         self.updates.toggled.connect(lambda val: self._set("check_updates", val))
+        self.close_quits = QCheckBox("Closing the window quits the companion and stops Ollama "
+                                     "(instead of keeping it in the tray)")
+        self.close_quits.setChecked(bool(s.get("close_quits", False)))
+        self.close_quits.toggled.connect(lambda val: self._set("close_quits", bool(val)))
         v.addWidget(self.updates)
         row = QHBoxLayout()
         b = QPushButton("Open data folder")
@@ -525,7 +529,27 @@ class AboutTab(QWidget):
         lab.setOpenExternalLinks(True)
         lab.setTextFormat(Qt.RichText)
         lay.addWidget(lab)
+        self.win = win
+        row = QHBoxLayout()
+        self.check_btn = QPushButton("Check for updates")
+        self.check_btn.clicked.connect(lambda: win.app_ctl.check_updates_now())
+        row.addWidget(self.check_btn)
+        self.update_btn = QPushButton("Update now")
+        self.update_btn.clicked.connect(lambda: win.app_ctl.update_now())
+        self.update_btn.setVisible(False)
+        row.addWidget(self.update_btn)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.update_note = QLabel("")
+        self.update_note.setWordWrap(True)
+        self.update_note.setOpenExternalLinks(True)
+        self.update_note.setTextFormat(Qt.RichText)
+        lay.addWidget(self.update_note)
         lay.addStretch(1)
+
+    def show_update(self, text, newer=False):
+        self.update_note.setText(text)
+        self.update_btn.setVisible(bool(newer))
 
     def refresh(self):
         pass
@@ -598,8 +622,12 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def closeEvent(self, e):
-        # Closing the window keeps the app in the tray; Quit is in the tray menu.
+        # Closing the window keeps the app in the tray (Quit is in the tray menu), unless the player chose
+        # "Closing the window quits the companion and stops Ollama" in Settings.
         e.ignore()
+        if self.eng.settings.get("close_quits", False):
+            self.app_ctl.quit()
+            return
         self.hide()
         if not self.hint_shown:
             self.hint_shown = True

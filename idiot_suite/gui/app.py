@@ -8,7 +8,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from .. import APP_ID, APP_NAME
+from .. import VERSION, APP_ID, APP_NAME
 from ..core import updates
 from ..core.lock import AlreadyRunning, InstanceLock
 from ..engine import Engine
@@ -72,7 +72,7 @@ class AppController:
         menu.addAction("Run now", self.run_now)
         self.pause_action = menu.addAction("Pause until restart", self.toggle_pause)
         menu.addSeparator()
-        menu.addAction("Quit", self.quit)
+        menu.addAction("Quit", lambda: self.quit())
         self.menu = menu
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._tray_activated)
@@ -80,6 +80,8 @@ class AppController:
         self.bridge.state_changed.connect(self._on_state)
         self.bridge.show_window.connect(self.show_window)
         self.bridge.update_found.connect(self._on_update)
+        self.bridge.update_status.connect(lambda t, n: self.win.about.show_update(t, n))
+        self.bridge.update_ready.connect(self._run_update)
 
         if not self.eng.settings.get("first_run_done"):
             self.show_window()
@@ -163,22 +165,70 @@ class AppController:
                 self.win.tabs.setCurrentWidget(self.win.settings_tab)
                 self.win.settings_tab.setup_ollama(ask=False)
 
-    def _check_updates(self):
+    def _check_updates(self, force=False):
         from ..core.state import ModuleState
         s = ModuleState(self.eng.data_dir, "app")
         try:
-            newer, url = updates.check(s.data)
+            newer, url = updates.check(s.data, force=force)
             s.save()
+            self._release = s.data.get("release") or {}
             if newer:
                 self.bridge.update_found.emit(newer, url)
-        except Exception:
-            pass  # offline or GitHub unreachable: say nothing
+            elif force:
+                self.bridge.update_status.emit(f"You have the newest version ({VERSION}).", False)
+        except Exception as e:
+            if force:
+                self.bridge.update_status.emit(f"Couldn't check for updates: {e}", False)
+            # at startup: offline or GitHub unreachable, say nothing
+
+    def check_updates_now(self):
+        self.win.about.show_update("Checking GitHub for a newer version...", False)
+        threading.Thread(target=self._check_updates, args=(True,), daemon=True).start()
 
     def _on_update(self, version, url):
         self.eng.activity.add(f"Version {version} is available: {url}", "app")
-        self.tray_message(f"Version {version} is available. See the Activity tab for the link.")
+        if updates.is_installed():
+            text = (f"Version {version} is available (you have {VERSION}). "
+                    f"<a href='{url}'>What's new</a>. Press Update now to install it.")
+        else:
+            text = (f"Version {version} is available (you have {VERSION}). This copy isn't the installed one, "
+                    f"so get it from <a href='{url}'>the release page</a>.")
+        self.win.about.show_update(text, updates.is_installed())
+        self.tray_message(f"Version {version} is available. Open the About tab to update.")
 
-    def quit(self):
+    def update_now(self):
+        rel = getattr(self, "_release", None) or {}
+        if not rel:
+            self.check_updates_now()
+            return
+        self.win.about.update_btn.setEnabled(False)
+
+        def go():
+            try:
+                path = updates.download_installer(rel, os.path.join(self.eng.data_dir, "downloads"),
+                                                  lambda t: self.bridge.update_status.emit(t, True))
+                self.bridge.update_ready.emit(path)
+            except Exception as e:
+                self.bridge.update_status.emit(f"Update failed: {e}", True)
+        threading.Thread(target=go, daemon=True).start()
+
+    def _run_update(self, path):
+        self.eng.activity.add("Installing the update; the companion will start again by itself.", "app")
+        try:
+            updates.start_installer(path)
+        except OSError as e:
+            self.win.about.show_update(f"Couldn't start the installer: {e}", True)
+            self.win.about.update_btn.setEnabled(True)
+            return
+        self.quit(stop_ollama=False)
+
+    def quit(self, stop_ollama=None):
+        if stop_ollama is None:
+            stop_ollama = bool(self.eng.settings.get("close_quits", False))
+        if stop_ollama:
+            from ..core import ollama_setup
+            if ollama_setup.stop():
+                self.eng.activity.add("Stopped Ollama.", "app")
         self.eng.activity.add("Quitting.", "app")
         self.eng.runner.stop()
         self.tray.hide()

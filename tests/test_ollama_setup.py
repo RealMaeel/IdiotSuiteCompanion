@@ -73,3 +73,10 @@ def test_download_checks_sha(tmp_path):
         assert not (tmp_path / "b.exe").exists() and not (tmp_path / "b.exe.part").exists()
     finally:
         srv.shutdown()
+
+
+def test_stop_ollama(monkeypatch):
+    calls = []
+    monkeypatch.setattr(O.os, "name", "nt")
+    ok = O.stop(runner=lambda args, **k: (calls.append(args), types.SimpleNamespace(returncode=0))[1])
+    assert ok and [c[-1] for c in calls] == ["ollama app.exe", "ollama.exe"]
