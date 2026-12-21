@@ -75,10 +75,16 @@ def test_no_checksums_no_download(tmp_path):
         U.download_installer({"setup_url": "http://x/s.exe", "setup_name": "s.exe", "sums_url": ""}, str(tmp_path))
 
 
-def test_installer_runs_silently():
+def test_installer_waits_for_the_app_to_close():
     seen = []
-    U.start_installer("C:/x/setup.exe", popen=lambda args, **k: seen.append(args))
-    assert seen[0][0] == "C:/x/setup.exe" and "/SILENT" in seen[0] and "/CLOSEAPPLICATIONS" in seen[0]
+    log = U.start_installer("C:/x/setup.exe", popen=lambda args, **k: seen.append((args, k["env"])), pid=4242)
+    args, env = seen[0]
+    script = args[-1]
+    assert args[0] == "powershell" and "Hidden" in args
+    # waits for this app's process before the installer starts, then runs it silently with a log
+    assert script.index("Wait-Process") < script.index("Start-Process")
+    assert env["ISC_PID"] == "4242" and env["ISC_SETUP"] == "C:/x/setup.exe" and env["ISC_LOG"] == log
+    assert "'/SILENT'" in script and "/LOG=" in script and log.endswith("setup.log")
 
 
 def test_not_installed_from_source():

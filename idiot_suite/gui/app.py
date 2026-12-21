@@ -227,7 +227,8 @@ class AppController:
     def _run_update(self, path):
         self.eng.activity.add("Installing the update; the companion will start again by itself.", "app")
         try:
-            updates.start_installer(path)
+            log = updates.start_installer(path)
+            self.eng.activity.add(f"If it doesn't come back, the installer's log is {log}", "app")
         except OSError as e:
             self.win.about.show_update(f"Couldn't start the installer: {e}", True)
             self.win.about.update_btn.setEnabled(True)
