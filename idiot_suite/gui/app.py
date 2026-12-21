@@ -90,6 +90,7 @@ class AppController:
             self.show_window()
         self.eng.activity.add("Started.", "app")
         self.update_addons()
+        threading.Thread(target=self._start_ollama, daemon=True).start()
         self.eng.runner.start()
         if self.eng.settings.get("check_updates", True):
             threading.Thread(target=self._check_updates, daemon=True).start()
@@ -130,6 +131,17 @@ class AppController:
         self.eng.activity.add("Paused." if r.paused else "Resumed.", "app")
         self.bridge.state_changed.emit("idle", "Paused" if r.paused else STATE_WORDS["idle"])
         r.poke()
+
+    def _start_ollama(self):
+        from ..core import ollama_setup
+        try:
+            res = ollama_setup.start_with_companion(self.eng.settings.llm)
+        except Exception as e:
+            res = "failed"
+        if res == "started":
+            self.eng.activity.add("Started Ollama.", "app")
+        elif res == "failed":
+            self.eng.activity.add("Couldn't start Ollama. Start it from the Start menu.", "error")
 
     def update_addons(self):
         """Bring the addons you have up to the versions bundled with this companion (not while WoW runs)."""

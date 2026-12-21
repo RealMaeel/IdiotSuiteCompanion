@@ -23,7 +23,8 @@ DEFAULTS = {
         "url": "http://127.0.0.1:11434",
         "model": "phi4-mini",
         "keep_alive": "1m",
-        "allow_install": False,       # may the companion download/install Ollama and models? (asks each time too)
+        "allow_install": False,
+        "start_ollama": True,         # start Ollama (if installed) when the companion starts       # may the companion download/install Ollama and models? (asks each time too)
     },
     "modules": {
         "chatfilter": {

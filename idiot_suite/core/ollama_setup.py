@@ -214,3 +214,17 @@ def stop(runner=subprocess.run):
         except (OSError, subprocess.SubprocessError):
             pass
     return stopped
+
+
+def start_with_companion(llm_cfg, starter=None):
+    """When the companion starts: start Ollama if the LLM is on, this is allowed, Ollama is installed on this
+    PC and it isn't running yet. Returns "started", "running", "failed" or None (nothing to do)."""
+    from .llm import is_local_url
+    url = llm_cfg.get("url", "http://127.0.0.1:11434")
+    if not (llm_cfg.get("enabled") and llm_cfg.get("start_ollama", True) and is_local_url(url)):
+        return None
+    if is_running(url):
+        return "running"
+    if not find_ollama():
+        return None
+    return "started" if (starter or start)(url) else "failed"

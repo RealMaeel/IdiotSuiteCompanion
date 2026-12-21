@@ -80,3 +80,23 @@ def test_stop_ollama(monkeypatch):
     monkeypatch.setattr(O.os, "name", "nt")
     ok = O.stop(runner=lambda args, **k: (calls.append(args), types.SimpleNamespace(returncode=0))[1])
     assert ok and [c[-1] for c in calls] == ["ollama app.exe", "ollama.exe"]
+
+
+def test_start_with_companion(ollama, monkeypatch):
+    srv, _ = ollama
+    up = f"http://127.0.0.1:{srv.server_port}"
+    down = "http://127.0.0.1:9"  # nothing listens there
+    started = []
+    starter = lambda url: (started.append(url), True)[1]
+    on = {"enabled": True, "url": down}
+    monkeypatch.setattr(O, "find_ollama", lambda: r"C:\\Ollama\\ollama.exe")
+    assert O.start_with_companion(dict(on), starter) == "started" and started == [down]
+    assert O.start_with_companion({"enabled": True, "url": up}, starter) == "running"
+    assert O.start_with_companion(dict(on, enabled=False), starter) is None          # LLM off
+    assert O.start_with_companion(dict(on, start_ollama=False), starter) is None     # setting off
+    assert O.start_with_companion(dict(on, url="http://10.0.0.5:11434"), starter) is None  # not this PC
+    monkeypatch.setattr(O, "find_ollama", lambda: None)
+    assert O.start_with_companion(dict(on), starter) is None                         # not installed
+    assert O.start_with_companion(dict(on), lambda url: False) is None
+    monkeypatch.setattr(O, "find_ollama", lambda: "x")
+    assert O.start_with_companion(dict(on), lambda url: False) == "failed"
