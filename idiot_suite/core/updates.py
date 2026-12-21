@@ -104,8 +104,18 @@ def download_installer(rel, work_dir, progress=None):
     return dest
 
 
-def start_installer(path, popen=subprocess.Popen):
-    """Run the installer with a progress window and no questions. It closes this app, updates it, and
-    starts it again; the caller should quit right after."""
-    popen([path, "/SILENT", "/SP-", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"],
-          close_fds=True, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+def start_installer(path, popen=subprocess.Popen, pid=None, log=None):
+    """Run the installer once this app has quit: a hidden PowerShell step waits for this process to end
+    (the installer won't run while the companion is open, and with no questions it would just cancel),
+    then starts it with a progress window and no questions. The installer updates the app, writes its log
+    next to itself, and starts the companion again. The caller quits right after this."""
+    log = log or os.path.splitext(path)[0] + ".log"
+    script = ("Wait-Process -Id ([int]$env:ISC_PID) -Timeout 120 -ErrorAction SilentlyContinue; "
+              "Start-Sleep -Seconds 1; "
+              "Start-Process -FilePath $env:ISC_SETUP -ArgumentList @('/SILENT', '/SP-', '/SUPPRESSMSGBOXES', "
+              "'/NORESTART', '/CLOSEAPPLICATIONS', ('/LOG=\"' + $env:ISC_LOG + '\"'))")
+    env = dict(os.environ, ISC_PID=str(pid or os.getpid()), ISC_SETUP=path, ISC_LOG=log)
+    popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script],
+          env=env, close_fds=True,
+          creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    return log
