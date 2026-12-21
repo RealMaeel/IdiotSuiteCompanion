@@ -32,9 +32,9 @@ From the command line: `python -m idiot_suite addons` lists them, `addons --inst
 
 1. Put this folder on GitHub as `RealMaeel/IdiotSuiteCompanion`, with `ci\build.yml` copied to `.github\workflows\build.yml`.
 2. Change `VERSION` in `idiot_suite\__init__.py` (and copy in any changed addons under `addons\`).
-3. Commit, then tag and push: `git tag v0.2.0` and `git push origin main --tags`.
+3. Commit and push to `main`.
 
-GitHub Actions tests it, builds the app and the installer, and publishes the release. The tag must match `VERSION`, or the build stops. The app's update check looks at the same Releases page.
+GitHub Actions tests it, builds the app and the installer, and, because that version has no release yet, tags it `vX.Y.Z` and publishes the release. (Pushing a tag `vX.Y.Z` yourself, or publishing a release with that tag on GitHub, works too; the tag must match `VERSION`, or the build stops.) The app's update check looks at the same Releases page.
 
 ## Run or build it yourself
 
