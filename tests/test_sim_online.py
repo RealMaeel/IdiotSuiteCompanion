@@ -41,6 +41,7 @@ def test_spec_sims(spec_dir, info, level, tag, tmp_path_factory):
     setup = G.load_setup(spec_dir, CLI, str(data), tag, True, print)
     gear = [{}] * 17          # WoWSims slot order: ... 15 main hand, 16 off hand, 17 ranged
     gear[14] = {"id": WEAPON}
+    gear[1] = {"id": 1376}    # not in the sim's item list: must be left out, not fail the sim
     if cls == "HUNTER":
         gear[16] = {"id": BOW}
     snap = {"name": "Test", "race": RACE[cls], "level": level, "talents": "", "gear": gear}
@@ -49,8 +50,9 @@ def test_spec_sims(spec_dir, info, level, tag, tmp_path_factory):
           f"rotation type {rot.get('type')}, {len(rot.get('priorityList') or [])} actions")
     request = G.build_request(setup, snap, 30)
     work = tmp_path_factory.mktemp(spec_dir.replace("/", "_") + str(level))
-    dps = wowsims.run_sim(CLI, request, str(work))
-    print(f"{name} level {level}: {dps:.1f} DPS")
+    dps, skipped = G.sim_known_items(CLI, request, str(work))
+    print(f"{name} level {level}: {dps:.1f} DPS (left out {skipped})")
+    assert skipped in ([1376], []), skipped
     if level == 60 and spec_dir in TALENTS_60:
         snap["talents"] = TALENTS_60[spec_dir]
         dps2 = wowsims.run_sim(CLI, G.build_request(setup, snap, 30), str(work), "talented")

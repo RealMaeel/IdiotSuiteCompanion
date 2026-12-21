@@ -292,6 +292,32 @@ def build_request(setup, snap, iterations):
     return {"raid": raid, "encounter": encounter, "simOptions": {"iterations": iterations, "randomSeed": 1}}
 
 
+UNKNOWN_ITEM = re.compile(r"No item with id:?\s*(\d+)", re.I)
+
+
+def sim_known_items(cli, request, workdir):
+    """Run the base sim. If the sim's item list lacks something the character wears (often plain white or
+    gray gear), take that item out of the request and try again. Returns (dps, ids left out); the request
+    is changed in place so the stat runs use the same gear."""
+    skipped = []
+    items = request["raid"]["parties"][0]["players"][0].get("equipment", {}).get("items", [])
+    for _ in range(len(items) + 1):
+        try:
+            return wowsims.run_sim(cli, request, workdir, "base"), skipped
+        except ValueError as ex:
+            m = UNKNOWN_ITEM.search(str(ex))
+            if not m:
+                raise
+            bad = int(m.group(1))
+            hit = [i for i, it in enumerate(items) if isinstance(it, dict) and int(it.get("id") or 0) == bad]
+            if not hit:
+                raise
+            for i in hit:
+                items[i] = {}
+            skipped.append(bad)
+    raise ValueError("Too many items the sim doesn't know.")
+
+
 def with_bonus(request, stat):
     """The request with a little extra of one stat. Returns (request, divisor)."""
     req = json.loads(json.dumps(request))
@@ -432,7 +458,11 @@ class Gear(Module):
                 say(f"{name} ({spec_name}, level {snap['level']}): simming {len(stats) + 1} runs "
                     f"at {iterations} fights each...")
                 t0 = time.time()
-                base = wowsims.run_sim(cli, request, workdir, "base")
+                base, skipped = sim_known_items(cli, request, workdir)
+                if skipped:
+                    say(f"{name}: the sim doesn't know item{'s' if len(skipped) > 1 else ''} "
+                        f"{', '.join(map(str, skipped))} (usually plain white or gray gear), so "
+                        f"{'they were' if len(skipped) > 1 else 'it was'} left out.")
                 raw = {}
                 for stat in stats:
                     req, divisor = with_bonus(request, stat)
@@ -440,8 +470,11 @@ class Gear(Module):
                     raw[stat] = round((dps - base) / divisor, 4)
                 scale = normalize(raw)
                 note = ""
+                if skipped:
+                    note = (f"Left out item{'s' if len(skipped) > 1 else ''} the sim doesn't know: "
+                            f"{', '.join(map(str, skipped))}. ")
                 if snap["level"] < 60:
-                    note = ("Leveling: simmed against a target 2 levels above you, without raid consumables. "
+                    note += ("Leveling: simmed against a target 2 levels above you, without raid consumables. "
                             "The sim can't value Hit or Expertise below level 60, so those keep Pawn's values.")
                 results[name] = {"fingerprint": fp, "spec_name": spec_name, "level": snap["level"],
                                  "class": snap.get("class", ""), "tree": snap.get("tree", 0),
