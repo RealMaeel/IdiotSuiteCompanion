@@ -119,6 +119,22 @@ BUILT_SETUPS = {
 }
 
 
+def find_rotation(parsed):
+    """The APL rotation in what the CLI gives back for a rotation file, wherever it put it."""
+    if not isinstance(parsed, dict):
+        return None
+    if parsed.get("priorityList") or parsed.get("type") == "TypeAPL":
+        return parsed
+    for key in ("rotation", "aplRotation"):
+        if isinstance(parsed.get(key), dict):
+            return parsed[key]
+    for key in ("player", "settings"):
+        found = find_rotation(parsed.get(key))
+        if found:
+            return found
+    return None
+
+
 def load_setup(spec_dir, cli, data_dir, tag, allow_download, say):
     """The spec's standard setup (IndividualSimSettings JSON): from its defaults.siml, or built from the
     pieces in BUILT_SETUPS for specs that don't have one."""
@@ -137,9 +153,11 @@ def load_setup(spec_dir, cli, data_dir, tag, allow_download, say):
             rotation = json.load(f)
     else:
         root, path = get(b["apl_siml"])
-        rotation = (wowsims.parse_setup(cli, root, path).get("player") or {}).get("rotation")
+        parsed = wowsims.parse_setup(cli, root, path)
+        rotation = find_rotation(parsed)
         if not rotation:
-            raise ValueError(f"The sim engine found no rotation in {b['apl_siml']}.")
+            raise ValueError(f"The sim engine found no rotation in {b['apl_siml']} "
+                             f"(it gave: {', '.join(sorted(parsed))[:200]}).")
     setup = {k: template[k] for k in ("raidBuffs", "partyBuffs", "debuffs") if template.get(k)}
     setup["player"] = {"class": b["cls"], b["spec"]: {"options": b["options"]}, "rotation": rotation,
                        "buffs": (template.get("player") or {}).get("buffs", {}), "consumables": {},

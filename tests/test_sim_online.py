@@ -15,6 +15,8 @@ pytestmark = pytest.mark.skipif(not (CLI and os.path.isfile(CLI)), reason="needs
 
 RACE = {"SHAMAN": "Orc", "HUNTER": "NightElf", "DRUID": "NightElf", "PALADIN": "Human", "PRIEST": "Human",
         "MAGE": "Human", "WARLOCK": "Human", "ROGUE": "Human", "WARRIOR": "Human"}
+# each spec's standard 60-point talents (from WoWSims' presets), for a second run at level 60
+TALENTS_60 = {"paladin/retribution": "050050002-503-05233011201301351"}
 # a plain weapon so melee and hunters have something to swing or shoot: Worn Shortsword, Worn Shortbow
 WEAPON, BOW = 25, 2504
 
@@ -42,8 +44,15 @@ def test_spec_sims(spec_dir, info, level, tag, tmp_path_factory):
     if cls == "HUNTER":
         gear[16] = {"id": BOW}
     snap = {"name": "Test", "race": RACE[cls], "level": level, "talents": "", "gear": gear}
+    rot = (setup.get("player") or {}).get("rotation") or {}
+    print(f"[{spec_dir}] setup keys {sorted(setup)}; player keys {sorted(setup.get('player') or {})}; "
+          f"rotation type {rot.get('type')}, {len(rot.get('priorityList') or [])} actions")
     request = G.build_request(setup, snap, 30)
     work = tmp_path_factory.mktemp(spec_dir.replace("/", "_") + str(level))
     dps = wowsims.run_sim(CLI, request, str(work))
     print(f"{name} level {level}: {dps:.1f} DPS")
+    if level == 60 and spec_dir in TALENTS_60:
+        snap["talents"] = TALENTS_60[spec_dir]
+        dps2 = wowsims.run_sim(CLI, G.build_request(setup, snap, 30), str(work), "talented")
+        print(f"{name} level 60 with its standard talents: {dps2:.1f} DPS")
     assert dps > 0, f"{name} did no damage at level {level}"
