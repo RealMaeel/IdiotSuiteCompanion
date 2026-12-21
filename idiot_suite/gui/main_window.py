@@ -287,6 +287,7 @@ class SettingsTab(QWidget):
         self.close_quits.setChecked(bool(s.get("close_quits", False)))
         self.close_quits.toggled.connect(lambda val: self._set("close_quits", bool(val)))
         v.addWidget(self.updates)
+        v.addWidget(self.close_quits)
         row = QHBoxLayout()
         b = QPushButton("Open data folder")
         b.clicked.connect(lambda: open_path(self.eng.data_dir))

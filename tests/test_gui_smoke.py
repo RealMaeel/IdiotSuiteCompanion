@@ -215,6 +215,9 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     win.about.show_update("Version v9.9.9 is available.", True)
     quits = []
     ctl.quit = lambda *a, **k: quits.append(1)
+    # with real Qt this checks the box is really on the Settings page, not just created
+    assert win.settings_tab.isAncestorOf(win.settings_tab.close_quits)
+    assert win.about.isAncestorOf(win.about.check_btn)
     win.settings_tab.close_quits.setChecked(True)
     eng.settings.data["close_quits"] = True
     class E:
