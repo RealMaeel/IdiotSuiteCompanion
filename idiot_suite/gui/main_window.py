@@ -258,6 +258,10 @@ class SettingsTab(QWidget):
         self.allow_install.setChecked(bool(s.llm.get("allow_install")))
         self.allow_install.toggled.connect(self._allow_install)
         v.addWidget(self.allow_install)
+        self.start_ollama = QCheckBox("Start Ollama when the companion starts (if it's installed and not running)")
+        self.start_ollama.setChecked(bool(s.llm.get("start_ollama", True)))
+        self.start_ollama.toggled.connect(lambda on: self._set_llm("start_ollama", bool(on)))
+        v.addWidget(self.start_ollama)
         row = QHBoxLayout()
         self.setup_btn = QPushButton("Install Ollama / download the model")
         self.setup_btn.setToolTip("Ollama comes from its official release on GitHub and must be signed by Ollama; "
