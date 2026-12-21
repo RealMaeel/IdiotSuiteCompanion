@@ -46,6 +46,9 @@ local DEFAULTS = {
   chatTag = true,      -- icon next to tagged players' names in chat
   chatName = false,    -- also show the category name after the icon
   nameplate = true,    -- icon above tagged players' nameplates
+  plateBig = true,     -- a big mark (34) rather than a small icon (22)
+  plateGlow = true,    -- pulsing glow behind marks for players in "bad" categories
+  plateLabel = false,  -- category name under the mark
   groupAlert = true,   -- warn when a player in a "warn" category joins your group or applies
   alertSound = true,
 }

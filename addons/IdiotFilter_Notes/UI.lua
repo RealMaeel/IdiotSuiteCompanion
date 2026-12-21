@@ -491,7 +491,24 @@ local function RegisterSettings()
   Check("tooltip", "Show Notes in Player Tooltips", "Tag and note under the player's name when you mouse over them.")
   Check("chatTag", "Show Icons Next to Names in Chat", "Your category's icon appears right after a tagged player's name, in every chat.")
   Check("chatName", "Also Show the Category Name in Chat", "Icon plus the category name (for example: X Spammer). Off = icon only.")
-  Check("nameplate", "Show Icons Above Nameplates", "Your category's icon floats above a tagged player's nameplate.")
+  Check("nameplate", "Show Marks Above Nameplates", "Your category's icon floats above a tagged player's head (on their nameplate). Only you see it: it isn't a raid marker.")
+  Check("plateBig", "Large Marks", "A big mark above the head. Off = a small icon.")
+  Check("plateGlow", "Glow Behind Bad Players' Marks", "A pulsing glow behind the mark for players in categories set to Bad.")
+  Check("plateLabel", "Show the Category Name Under Marks", "For example: Ninja, under the icon.")
+  -- friendly players only have nameplates (and so marks) if WoW shows friendly nameplates
+  if GetCVarBool and SetCVar then
+    local setting = Settings.RegisterProxySetting(category, "IDIOTFILTERNOTES_FRIENDPLATES", BOOL,
+      "Show Friendly Player Nameplates", false,
+      function() return GetCVarBool("nameplateShowFriends") and true or false end,
+      function(v)
+        if InCombatLockdown and InCombatLockdown() then
+          ns.Print("WoW doesn't allow changing nameplates in combat; try again after the fight.")
+          return
+        end
+        SetCVar("nameplateShowFriends", v and "1" or "0")
+      end)
+    Settings.CreateCheckbox(category, setting, "WoW's own setting. Friendly players need nameplates for their marks to show. It turns on nameplates for all friendly players, not just tagged ones.")
+  end
   Check("groupAlert", "Warn When They Join Your Group", "Raid-warning style alert when a player in a category set to Warn joins or applies.")
   Check("alertSound", "Play a Sound With Warnings", "Plays the raid warning sound with the alert.")
   if layout and CreateSettingsButtonInitializer then

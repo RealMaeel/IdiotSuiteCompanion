@@ -131,8 +131,10 @@ end
 H.ChatTag = ChatTag
 
 ---------------------------------------------------------------- nameplate icons
--- The category icon floats above a tagged player's nameplate. Nameplates the game protects
--- (for example friendly ones inside instances) are skipped automatically.
+-- The category icon floats above a tagged player's nameplate: only in your game, nobody else sees it (unlike
+-- raid markers). "Bad" categories get a pulsing glow; the category name can show under it. Nameplates the
+-- game protects (for example friendly ones inside instances) are skipped automatically.
+local KIND_COLOR = { bad = { 1, 0.1, 0.1 }, caution = { 1, 0.6, 0.1 }, good = { 0.2, 1, 0.3 }, neutral = { 0.7, 0.7, 0.7 } }
 local badges = setmetatable({}, { __mode = "k" }) -- plate -> our icon frame
 
 local function PlateFor(unit)
@@ -154,17 +156,55 @@ local function UpdatePlate(unit)
     if badge then badge:Hide() end
     return
   end
+  local s = ns.db.settings
   if not badge then
     badge = CreateFrame("Frame", nil, plate)
-    badge:SetSize(22, 22)
     badge:SetPoint("BOTTOM", plate, "TOP", 0, 2)
     badge:SetFrameStrata("HIGH")
+    -- a round glow behind the icon, pulsing
+    badge.glow = badge:CreateTexture(nil, "BACKGROUND")
+    badge.glow:SetPoint("CENTER")
+    badge.glow:SetColorTexture(1, 1, 1, 1)
+    if badge.CreateMaskTexture then
+      local mask = badge:CreateMaskTexture()
+      mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      mask:SetAllPoints(badge.glow)
+      badge.glow:AddMaskTexture(mask)
+    end
+    if badge.glow.CreateAnimationGroup then
+      local ag = badge.glow:CreateAnimationGroup()
+      ag:SetLooping("BOUNCE")
+      local a = ag:CreateAnimation("Alpha")
+      a:SetFromAlpha(0.25); a:SetToAlpha(0.75); a:SetDuration(0.8)
+      badge.pulse = ag
+    end
     badge.tex = badge:CreateTexture(nil, "OVERLAY")
     badge.tex:SetAllPoints()
+    badge.label = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    badge.label:SetPoint("TOP", badge, "BOTTOM", 0, -1)
     badges[plate] = badge
   end
+  local size = s.plateBig == false and 22 or 34
+  badge:SetSize(size, size)
+  badge.glow:SetSize(size + 14, size + 14)
   local ic = ns.ICON_BY_ID[c.icon] or ns.ICON_BY_ID.question
   badge.tex:SetTexture(ic.tex)
+  local col = KIND_COLOR[c.kind] or KIND_COLOR.neutral
+  if s.plateGlow ~= false and c.kind == "bad" then
+    badge.glow:SetVertexColor(col[1], col[2], col[3])
+    badge.glow:Show()
+    if badge.pulse then badge.pulse:Play() end
+  else
+    if badge.pulse then badge.pulse:Stop() end
+    badge.glow:Hide()
+  end
+  if s.plateLabel then
+    badge.label:SetText(c.name or "")
+    badge.label:SetTextColor(col[1], col[2], col[3])
+    badge.label:Show()
+  else
+    badge.label:Hide()
+  end
   badge:SetAlpha(src and 0.6 or 1) -- imported entries are a little faded
   badge:Show()
 end
