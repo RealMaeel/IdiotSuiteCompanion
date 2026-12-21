@@ -19,7 +19,7 @@ local CLASS = {
     },
     DRUID = {
         { label = "Mark of the Wild", any = { "Mark of the Wild", "Gift of the Wild" }, cast = { "Mark of the Wild", "Gift of the Wild" } },
-        { label = "Omen of Clarity", any = { "Omen of Clarity" }, cast = { "Omen of Clarity" } },
+        -- Omen of Clarity is passive on Forever: nothing to remind
     },
     WARRIOR = {
         { label = "Battle Shout", any = { "Battle Shout" }, cast = { "Battle Shout" } },
