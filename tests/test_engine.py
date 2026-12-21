@@ -181,6 +181,24 @@ def test_chatfilter_failure_says_why_and_keeps_the_model(data_dir, fake_wow, oll
     assert model.read_text() == "IdiotFilter_LearnedModel = { old = true }"  # nothing learned: not wiped
 
 
+def test_chatfilter_splits_slow_batches(data_dir, fake_wow, ollama, monkeypatch):
+    from idiot_suite.modules import chatfilter
+    srv, handler = ollama
+    monkeypatch.setattr(chatfilter, "LLM_TIMEOUT", 0.5)
+    handler.slow_over = 5                                   # bigger batches time out
+    eng = make_engine(data_dir, fake_wow, f"http://127.0.0.1:{srv.server_port}")
+    eng.settings.module("chatfilter")["batch"] = 25
+    lines = [f"12/19 20:02:{i:02d}.000  [2. Trade - City] [Seller{i}]: WTS item number {i} cheap" for i in range(12)]
+    write_lines(fake_wow / "Logs" / "WoWChatLog.txt", lines)
+    res = eng.runner.run_modules()["chatfilter"]
+    assert res.ok, res.summary
+    assert handler.warm and handler.warm[0]["model"] == "phi4-mini"      # the model was loaded first
+    sizes = [len(c["messages"][1]["content"].split("TARGETS:\n", 1)[1].splitlines()) for c in handler.calls]
+    assert sizes[-3:] == [5, 5, 2], sizes          # halved after each timeout, then all 12 labeled 5 at a time
+    from idiot_suite.core.state import ModuleState
+    assert ModuleState(str(data_dir), "chatfilter").get("auto_batch") == 5  # remembered for next time
+
+
 def test_llm_error_reasons(monkeypatch):
     import urllib.error
     from idiot_suite.core import ollama_setup

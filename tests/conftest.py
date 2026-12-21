@@ -80,7 +80,9 @@ def wow_closed():
 
 class _Ollama(http.server.BaseHTTPRequestHandler):
     calls = []
+    warm = []
     fail = False
+    slow_over = 0  # batches with more lines than this take too long
 
     def log_message(self, *a):
         pass
@@ -98,6 +100,12 @@ class _Ollama(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         req = json.loads(self.rfile.read(n))
+        if self.path == "/api/generate":  # loading the model
+            _Ollama.warm.append(req)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"done": true}')
+            return
         _Ollama.calls.append(req)
         if self.path == "/api/pull":
             self.send_response(200)
@@ -111,6 +119,9 @@ class _Ollama(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         targets = req["messages"][1]["content"].split("TARGETS:\n", 1)[1].splitlines()
+        if _Ollama.slow_over and len(targets) > _Ollama.slow_over:
+            import time
+            time.sleep(1.5)
         labels = []
         for i, t in enumerate(targets):
             low = t.lower()
@@ -125,7 +136,9 @@ class _Ollama(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def ollama():
     _Ollama.calls = []
+    _Ollama.warm = []
     _Ollama.fail = False
+    _Ollama.slow_over = 0
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Ollama)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()

@@ -9,6 +9,7 @@ import json
 import os
 import sqlite3
 import urllib.error
+import urllib.request
 
 from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
@@ -32,6 +33,24 @@ def watched_channels(cfg):
     return {c.strip().lower() for c in str(cfg.get("channels", "general,trade")).split(",") if c.strip()}
 
 
+LLM_TIMEOUT = 300  # seconds per batch
+WARM_TIMEOUT = 600  # loading a model from disk can take minutes on a slower PC
+MIN_BATCH = 5
+
+
+def is_timeout(ex):
+    return "timed out" in str(ex).lower() or isinstance(getattr(ex, "reason", ex), TimeoutError)
+
+
+def warm_up(url, model, keep_alive):
+    """Load the model with an empty request, so loading time isn't charged to the first batch."""
+    req = urllib.request.Request(url.rstrip("/") + "/api/generate",
+                                 data=json.dumps({"model": model, "keep_alive": keep_alive}).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=WARM_TIMEOUT) as r:
+        r.read()
+
+
 def llm_error_reason(ex, model):
     """What went wrong talking to Ollama, in plain words, with what to do about it."""
     text = str(ex)
@@ -39,8 +58,8 @@ def llm_error_reason(ex, model):
     if code == 404 or "not found" in text.lower():
         return f"the model '{model}' isn't downloaded. In a Command Prompt run: ollama pull {model}"
     if "timed out" in text.lower() or isinstance(getattr(ex, "reason", ex), TimeoutError):
-        return ("Ollama took too long to answer (the first run loads the model, which can take minutes on a slower "
-                "PC). Lower the batch size in the Chat Filter tab if it keeps happening.")
+        return (f"Ollama took too long to answer, even with only {MIN_BATCH} lines at a time. It may be running on "
+                "the processor instead of the graphics card; a smaller model (ministral-3:3b) is faster.")
     if any(w in text.lower() for w in ("refused", "10061", "actively refused", "connection reset")):
         from ..core import ollama_setup
         if os.name == "nt" and not ollama_setup.find_ollama():
@@ -144,16 +163,29 @@ class ChatFilter(Module):
             say(f"{len(new_items)} new channel messages to label.")
 
         labeled = 0
-        batch_n = max(1, int(cfg.get("batch", 25)))
+        model, url, keep = llm.get("model", "phi4-mini"), llm.get("url"), llm.get("keep_alive", "1m")
+        # a batch that timed out before is split; the size that worked is remembered (never above your setting)
+        batch_n = max(1, min(int(cfg.get("batch", 25)), int(st.get("auto_batch") or 10 ** 6)))
         failed = False
-        for start in range(0, len(new_items), batch_n):
+        if new_items:
+            try:
+                say("Loading the model...")
+                warm_up(url, model, keep)
+            except (urllib.error.URLError, OSError, ValueError):
+                pass  # the first batch reports what's wrong
+        start = 0
+        while start < len(new_items):
             batch = new_items[start:start + batch_n]
             context = new_items[max(0, start - 8):start]
             try:
-                labels = T.llm_label(batch, context, llm.get("model", "phi4-mini"), llm.get("url"),
-                                     llm.get("keep_alive", "1m"))
+                labels = T.llm_label(batch, context, model, url, keep, timeout=LLM_TIMEOUT)
             except (urllib.error.URLError, OSError, ValueError) as ex:
-                reason = llm_error_reason(ex, llm.get("model", "phi4-mini"))
+                if is_timeout(ex) and batch_n > MIN_BATCH:
+                    batch_n = max(MIN_BATCH, batch_n // 2)
+                    st.set("auto_batch", batch_n)
+                    say(f"Ollama was slow with that many lines; trying {batch_n} at a time.")
+                    continue
+                reason = llm_error_reason(ex, model)
                 say(f"LLM call failed: {reason} These lines get another try next run. (Details: {ex})", "error")
                 st.set("offset", old_offset)
                 failed = True
@@ -165,7 +197,8 @@ class ChatFilter(Module):
                             (b["stamp"], b["ch"], b["sender"], b["msg"], json.dumps(b["feats"]), lab, top))
                 labeled += 1 if lab else 0
             con.commit()
-            say(f"Labeled {min(start + batch_n, len(new_items))}/{len(new_items)}.")
+            start += len(batch)
+            say(f"Labeled {start}/{len(new_items)}.")
 
         if logs.cleanup(log_path, st.get("offset", 0), float(cfg.get("max_log_mb", 10)), wow, say):
             st.set("offset", 0)
