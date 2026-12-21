@@ -211,6 +211,21 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     assert "Stamina" not in eng.settings.module("gear")["survival"]
     win.gear._show_char(0)
 
+    # updates on the About tab, and "closing the window quits"
+    win.about.show_update("Version v9.9.9 is available.", True)
+    quits = []
+    ctl.quit = lambda *a, **k: quits.append(1)
+    win.settings_tab.close_quits.setChecked(True)
+    eng.settings.data["close_quits"] = True
+    class E:
+        def ignore(self):
+            pass
+    win.closeEvent(E())
+    assert quits == [1]
+    eng.settings.data["close_quits"] = False
+    win.closeEvent(E())
+    assert quits == [1]
+
     # addons tab: install everything bundled into the fake WoW folder
     from idiot_suite.core import addons as A, paths as P
     win.addons_tab.refresh(force=True)

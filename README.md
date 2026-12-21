@@ -16,6 +16,10 @@ Everything stays on your PC: no account, no telemetry, no cloud AI. The app read
 
 `SHA256SUMS.txt` on each release lists the checksums, and GitHub Actions builds every release from the tagged source.
 
+**Updating:** the companion checks for a new version when it starts (at most once a day; turn that off in Settings) and whenever you press **Check for updates** on the About tab. When there is one, **Update now** downloads the new installer, checks it against the release's SHA-256 checksums (no checksum, no install), installs it over the old version and starts the companion again. Nothing is downloaded until you press it. A portable copy gets a link to the release page instead.
+
+**Closing the window** keeps the companion running in the tray, unless you tick *Closing the window quits the companion and stops Ollama* in Settings.
+
 On first start a short setup asks for your WoW Forever folder (`...\World of Warcraft\_forever_`) and your account, **installs the Idiot Suite addons** into that WoW folder, and offers to import data from the old companion scripts. Closing the window keeps the app in the tray; quit from the tray menu.
 
 ## The addons
