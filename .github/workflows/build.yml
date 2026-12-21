@@ -1,5 +1,6 @@
-# Builds the Windows app on every push. For a tag like v0.2.0 it also makes the installer and publishes a
-# release with: IdiotSuiteCompanion-Setup-0.2.0.exe, the portable zip, and SHA-256 checksums.
+# Builds the Windows app on every push. When a push to main has a VERSION (idiot_suite/__init__.py) that has
+# no release yet, or a tag like v0.3.0 is pushed, it also publishes that release: tag vX.Y.Z,
+# IdiotSuiteCompanion-Setup-X.Y.Z.exe, the portable zip, and SHA-256 checksums. To release: bump VERSION, push.
 # Copy this file to .github/workflows/build.yml in the repo.
 name: build
 
@@ -30,6 +31,14 @@ jobs:
             Write-Error "Tag $env:GITHUB_REF_NAME doesn't match VERSION $v in idiot_suite/__init__.py"; exit 1
           }
           "version=$v" >> $env:GITHUB_OUTPUT
+          $release = "false"
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $release = "true" }
+          elseif ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            git ls-remote --exit-code --tags origin "refs/tags/v$v" | Out-Null
+            if ($LASTEXITCODE -ne 0) { $release = "true"; Write-Host "v$v isn't released yet: this build releases it." }
+          }
+          "release=$release" >> $env:GITHUB_OUTPUT
+          exit 0
       - name: Install
         run: python -m pip install -r requirements.txt pyinstaller pytest
       - name: Test
@@ -72,9 +81,12 @@ jobs:
             IdiotSuiteCompanion-*-portable.zip
             SHA256SUMS.txt
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Idiot Suite Companion ${{ steps.ver.outputs.version }}
           files: |
             IdiotSuiteCompanion-*.exe
             IdiotSuiteCompanion-*-portable.zip
