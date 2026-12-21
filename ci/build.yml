@@ -36,6 +36,17 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests
+      - name: Sim every spec with the real WoWSims engine
+        # checks each class's setup against the newest WoWSims Forever release; doesn't block the build
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/wowsims/forever/releases/latest/download/wowsimcli_windows_amd64.zip" -OutFile wowsimcli.zip
+          Expand-Archive wowsimcli.zip -DestinationPath wsim -Force
+          $cli = (Get-ChildItem wsim -Recurse -Filter wowsimcli*.exe | Select-Object -First 1).FullName
+          $env:WOWSIMCLI = $cli
+          & $cli version
+          python -m pytest tests/test_sim_online.py -v -s -p no:cacheprovider
       - name: Build
         run: python -m PyInstaller --noconfirm IdiotSuiteCompanion.spec
       - name: Installer

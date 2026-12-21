@@ -71,22 +71,82 @@ SPECS = {
     ("HUNTER", 1): ("hunter/dps", "Beast Mastery Hunter", RANGED),
     ("HUNTER", 2): ("hunter/dps", "Marksmanship Hunter", RANGED),
     ("HUNTER", 3): ("hunter/dps", "Survival Hunter", RANGED),
-    ("MAGE", 1): ("mage/dps", "Arcane Mage", _caster("Arcane")),
-    ("MAGE", 2): ("mage/dps", "Fire Mage", _caster("Fire")),
-    ("MAGE", 3): ("mage/dps", "Frost Mage", _caster("Frost")),
-    ("WARLOCK", 1): ("warlock/dps", "Affliction Warlock", _caster("Shadow")),
-    ("WARLOCK", 2): ("warlock/dps", "Demonology Warlock", _caster("Shadow", "Fire")),
-    ("WARLOCK", 3): ("warlock/dps", "Destruction Warlock", _caster("Shadow", "Fire")),
+    ("MAGE", 1): ("mage/arcane", "Arcane Mage", _caster("Arcane")),
+    ("MAGE", 2): ("mage/fire", "Fire Mage", _caster("Fire")),
+    ("MAGE", 3): ("mage/frost", "Frost Mage", _caster("Frost")),
+    ("WARLOCK", 1): ("warlock/affliction", "Affliction Warlock", _caster("Shadow")),
+    ("WARLOCK", 2): ("warlock/demonology", "Demonology Warlock", _caster("Shadow", "Fire")),
+    ("WARLOCK", 3): ("warlock/destruction", "Destruction Warlock", _caster("Shadow", "Fire")),
     ("ROGUE", 1): ("rogue/dps", "Assassination Rogue", MELEE),
     ("ROGUE", 2): ("rogue/dps", "Combat Rogue", MELEE),
     ("ROGUE", 3): ("rogue/dps", "Subtlety Rogue", MELEE),
-    ("WARRIOR", 1): ("warrior/dps", "Arms Warrior", MELEE),
-    ("WARRIOR", 2): ("warrior/dps", "Fury Warrior", MELEE),
+    ("WARRIOR", 1): ("warrior/arms", "Arms Warrior", MELEE),
+    ("WARRIOR", 2): ("warrior/fury", "Fury Warrior", MELEE),
     ("PALADIN", 3): ("paladin/retribution", "Retribution Paladin", MELEE + MANA + ["HolySpellDamage"]),
     ("PRIEST", 3): ("priest/dps", "Shadow Priest", _caster("Shadow")),
     ("DRUID", 1): ("druid/balance", "Balance Druid", _caster("Nature", "Arcane")),
     ("DRUID", 2): ("druid/feralcat", "Feral Druid", FERAL),
 }
+
+# Specs WoWSims sets up in its web UI's code instead of a defaults.siml. Their setup is put together here from
+# the pieces the repo does ship as data: the spec's rotation (an APL file), its class options as in the UI's
+# presets.ts, and raid buffs and debuffs from a full saved build. Warlock builds are complete setups already.
+BUFFS_FROM = "ui/specs/warlock/dps/builds/destro.build.json"
+_WARRIOR = {"queueDelay": 250, "startingRage": 50, "useBattleShout": True, "stanceSnapshot": True}
+BUILT_SETUPS = {
+    "rogue/dps": {"cls": "ClassRogue", "spec": "rogue", "options": {"classOptions": {}},
+                  "apl": "ui/specs/rogue/dps/apls/default.apl.json"},
+    "warrior/arms": {"cls": "ClassWarrior", "spec": "dpsWarrior",
+                     "options": {"classOptions": dict(_WARRIOR, defaultStance="WarriorStanceBattle")},
+                     "apl": "ui/specs/warrior/dps/apls/arms.apl.json"},
+    "warrior/fury": {"cls": "ClassWarrior", "spec": "dpsWarrior",
+                     "options": {"classOptions": dict(_WARRIOR, defaultStance="WarriorStanceBerserker")},
+                     "apl": "ui/specs/warrior/dps/apls/fury.apl.json"},
+    "mage/arcane": {"cls": "ClassMage", "spec": "mage", "ranged": True,
+                    "options": {"classOptions": {"defaultMageArmor": "MageArmorMageArmor"}},
+                    "apl": "ui/specs/mage/dps/apls/arcane.apl.json"},
+    "mage/fire": {"cls": "ClassMage", "spec": "mage", "ranged": True,
+                  "options": {"classOptions": {"defaultMageArmor": "MageArmorMageArmor"}},
+                  "apl": "ui/specs/mage/dps/apls/deepFire.apl.json"},
+    "mage/frost": {"cls": "ClassMage", "spec": "mage", "ranged": True,
+                   "options": {"classOptions": {"defaultMageArmor": "MageArmorMageArmor"}},
+                   "apl": "ui/specs/mage/dps/apls/frost.apl.json"},
+    "warlock/affliction": {"build": "ui/specs/warlock/dps/builds/aff_wrack.build.json"},
+    "warlock/demonology": {"build": "ui/specs/warlock/dps/builds/demo_fire_brand.build.json"},
+    "warlock/destruction": {"build": "ui/specs/warlock/dps/builds/destro.build.json"},
+    "druid/feralcat": {"cls": "ClassDruid", "spec": "feralCatDruid", "options": {"assumeBleedActive": True},
+                       "apl_siml": "ui/specs/druid/feralcat/apls/adaptive.apl.siml"},
+}
+
+
+def load_setup(spec_dir, cli, data_dir, tag, allow_download, say):
+    """The spec's standard setup (IndividualSimSettings JSON): from its defaults.siml, or built from the
+    pieces in BUILT_SETUPS for specs that don't have one."""
+    get = lambda rel: wowsims.ensure_file(data_dir, tag, rel, allow_download, say)
+    b = BUILT_SETUPS.get(spec_dir)
+    if not b:
+        root, siml = wowsims.ensure_spec(data_dir, tag, spec_dir, allow_download, say)
+        return wowsims.parse_setup(cli, root, siml)
+    if b.get("build"):
+        with open(get(b["build"])[1], encoding="utf-8") as f:
+            return json.load(f)
+    with open(get(BUFFS_FROM)[1], encoding="utf-8") as f:
+        template = json.load(f)
+    if b.get("apl"):
+        with open(get(b["apl"])[1], encoding="utf-8") as f:
+            rotation = json.load(f)
+    else:
+        root, path = get(b["apl_siml"])
+        rotation = (wowsims.parse_setup(cli, root, path).get("player") or {}).get("rotation")
+        if not rotation:
+            raise ValueError(f"The sim engine found no rotation in {b['apl_siml']}.")
+    setup = {k: template[k] for k in ("raidBuffs", "partyBuffs", "debuffs") if template.get(k)}
+    setup["player"] = {"class": b["cls"], b["spec"]: {"options": b["options"]}, "rotation": rotation,
+                       "buffs": (template.get("player") or {}).get("buffs", {}), "consumables": {},
+                       "distanceFromTarget": 20 if b.get("ranged") else 5}
+    return setup
+
+
 NOT_SIMMED = "The sim measures damage, so healer and tank specs aren't simmed yet. Pawn Forever's scales cover them."
 
 RACES = {"Scourge": "RaceUndead", "NightElf": "RaceNightElf", "BloodElf": "RaceBloodElf"}
@@ -122,7 +182,7 @@ def final_scale(result, survival):
     merged = dict(result["scale"])
     merged.update(survival)
     return merged
-METHOD = "4"  # bump when the stats measured change, so every character is simmed again
+METHOD = "5"  # bump when the stats measured change, so every character is simmed again
 
 
 def race_enum(token):
@@ -334,9 +394,8 @@ class Gear(Module):
             spec_dir, spec_name, stats = spec
             try:
                 if spec_dir not in setups:
-                    root, siml = wowsims.ensure_spec(ctx.data_dir, tag, spec_dir,
-                                                     bool(cfg.get("downloads_ok")), say)
-                    setups[spec_dir] = wowsims.parse_setup(cli, root, siml)
+                    setups[spec_dir] = load_setup(spec_dir, cli, ctx.data_dir, tag,
+                                                  bool(cfg.get("downloads_ok")), say)
                 request = build_request(setups[spec_dir], snap, iterations)
                 say(f"{name} ({spec_name}, level {snap['level']}): simming {len(stats) + 1} runs "
                     f"at {iterations} fights each...")

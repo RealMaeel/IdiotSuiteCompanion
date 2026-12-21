@@ -108,8 +108,14 @@ def _repo_path(base_repo_path, used):
 def ensure_spec(data_dir, tag, spec_dir, allow_download, say=print):
     """Path of defaults.siml for a spec (e.g. 'shaman/enhancement'), downloading it and every file it
     uses when allowed. Falls back to the master branch if the tag has no such files."""
+    return ensure_file(data_dir, tag, f"ui/specs/{spec_dir}/defaults.siml", allow_download, say)
+
+
+def ensure_file(data_dir, tag, rel, allow_download, say=print):
+    """A file from the WoWSims Forever repo (and, for SIML, every file it uses), downloaded when allowed.
+    Returns (local repo root, local path). Falls back to the master branch if the tag doesn't have it."""
     root = specs_root(data_dir, tag)
-    rel = f"ui/specs/{spec_dir}/defaults.siml"
+    spec_dir = rel
     local = os.path.join(root, *rel.split("/"))
     if os.path.isfile(local):
         return root, local
