@@ -2,5 +2,5 @@
 
 APP_NAME = "Idiot Suite Companion"
 APP_ID = "IdiotSuiteCompanion"
-VERSION = "0.3.4"
+VERSION = "0.3.5"
 REPO = "RealMaeel/IdiotSuiteCompanion"  # GitHub repo used for the optional update check
