@@ -71,8 +71,14 @@ jobs:
           $v = "${{ steps.ver.outputs.version }}"
           Compress-Archive -Path dist/IdiotSuiteCompanion -DestinationPath "IdiotSuiteCompanion-$v-portable.zip"
           Move-Item "dist/IdiotSuiteCompanion-Setup-$v.exe" .
-          Get-ChildItem "IdiotSuiteCompanion-$v-*" | ForEach-Object {
-            "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $($_.Name)" } | Out-File -Encoding ascii SHA256SUMS.txt
+          $files = @("IdiotSuiteCompanion-Setup-$v.exe", "IdiotSuiteCompanion-$v-portable.zip")
+          $files | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $_" } | Out-File -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+          # the app's Update now refuses an installer the sums don't list, so both must be in there
+          foreach ($f in $files) {
+            if (-not (Select-String -Path SHA256SUMS.txt -SimpleMatch "  $f")) { Write-Error "$f missing from SHA256SUMS.txt"; exit 1 }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: IdiotSuiteCompanion-windows
