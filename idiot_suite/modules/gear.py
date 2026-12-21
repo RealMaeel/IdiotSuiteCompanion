@@ -114,6 +114,9 @@ BUILT_SETUPS = {
     "warlock/affliction": {"build": "ui/specs/warlock/dps/builds/aff_wrack.build.json"},
     "warlock/demonology": {"build": "ui/specs/warlock/dps/builds/demo_fire_brand.build.json"},
     "warlock/destruction": {"build": "ui/specs/warlock/dps/builds/destro.build.json"},
+    # Ret's defaults.siml uses the sim's "simple" rotation, which does no damage here; its APL file does
+    "paladin/retribution": {"siml": "paladin/retribution", "distance": 5,
+                            "apl_siml": "ui/specs/paladin/retribution/apls/default.apl.siml"},
     "druid/feralcat": {"cls": "ClassDruid", "spec": "feralCatDruid", "options": {"assumeBleedActive": True},
                        "apl_siml": "ui/specs/druid/feralcat/apls/adaptive.apl.siml"},
 }
@@ -146,6 +149,17 @@ def load_setup(spec_dir, cli, data_dir, tag, allow_download, say):
     if b.get("build"):
         with open(get(b["build"])[1], encoding="utf-8") as f:
             return json.load(f)
+    if b.get("siml"):
+        root, siml = wowsims.ensure_spec(data_dir, tag, b["siml"], allow_download, say)
+        setup = wowsims.parse_setup(cli, root, siml)
+        root, path = get(b["apl_siml"])
+        rotation = find_rotation(wowsims.parse_setup(cli, root, path))
+        if not rotation:
+            raise ValueError(f"The sim engine found no rotation in {b['apl_siml']}.")
+        setup.setdefault("player", {})["rotation"] = rotation
+        if b.get("distance") is not None:
+            setup["player"]["distanceFromTarget"] = b["distance"]
+        return setup
     with open(get(BUFFS_FROM)[1], encoding="utf-8") as f:
         template = json.load(f)
     if b.get("apl"):
