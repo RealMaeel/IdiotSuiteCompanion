@@ -26,6 +26,11 @@ elif args[:1] == ["sim"]:
     req = json.load(open(infile))
     p = req["raid"]["parties"][0]["players"][0]
     assert "itemSwap" not in p, "item swap must be removed"
+    for it in p.get("equipment", {}).get("items", []):
+        if it.get("id") == 1376:  # like the real sim: an item missing from its database is an error
+            with open(outfile, "w") as f:
+                json.dump({"error": {"message": "No item with id: 1376"}}, f)
+            sys.exit(0)
     b = p.get("bonusStats") or {"stats": [0] * 40, "pseudoStats": [0] * 40}
     s, ps = b["stats"], b["pseudoStats"]
     dps = 100 + 0.5 * s[0] + 0.25 * s[14] + 2 * ps[14] + 0.3 * s[19] + 3 * ps[0]

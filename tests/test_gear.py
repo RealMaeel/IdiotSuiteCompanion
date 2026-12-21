@@ -210,3 +210,12 @@ def test_measured_leaves_hit_to_pawn_below_60():
     r["level"] = 60
     assert "HitRating" in G.measured(r)
     assert G.survival_weights({"survival": {"Stamina": 1.5}, "survival_custom": True}) == {"Stamina": 1.5}
+
+
+def test_unknown_items_are_left_out(tmp_path, fake_cli):
+    cli = fake_cli
+    req = {"raid": {"parties": [{"players": [{"equipment": {"items": [{"id": 1376}, {"id": 25}, {}]}}]}]},
+           "encounter": {}, "simOptions": {"iterations": 10}}
+    dps, skipped = G.sim_known_items(cli, req, str(tmp_path))
+    assert dps > 0 and skipped == [1376]
+    assert req["raid"]["parties"][0]["players"][0]["equipment"]["items"] == [{}, {"id": 25}, {}]
