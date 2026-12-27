@@ -16,6 +16,7 @@ MAGIC_METHODS.SetSize = function(s, w, h) s._w, s._h = w, h end
 MAGIC_METHODS.SetTextColor = function(s, r, g, b) s._color = { r, g, b } end
 local function LoadNotes()
   nns = {}
+  SENDER_FILTERS = {}
   local n0 = #frames
   for _, f in ipairs({ "Notes.lua", "Share.lua", "Hooks.lua", "UI.lua" }) do
     assert(loadfile("addons/IdiotFilter_Notes/" .. f))("IdiotFilter_Notes", nns)
@@ -64,17 +65,24 @@ nns.Cat(sucks).hide = true
 nns.SetEntry("Wary One", "caution", "")
 check("Caution never hides", IdiotFilterNotes.GetFilterAction("wary one") == nil)
 
--- CHAT ICONS next to the name (start of message)
-local hidden, msg = RunChain("CHAT_MSG_SAY", "hey all", "Rude Dude")
-check("icon right after name in /say", not hidden and msg:find("^|TInterface\\TargetingFrame\\UI%-RaidTargetingIcon_8:0|t hey all$") ~= nil, msg)
-local _, gm = RunChain("CHAT_MSG_GUILD", "gz", "Kind Soul")
+-- CHAT ICONS next to the name
+local rn = ShownName("CHAT_MSG_SAY", "hey all", "Rude Dude")
+check("icon with the name in /say", rn == "Rude Dude |TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:0|t", rn)
+local _, msg = RunChain("CHAT_MSG_SAY", "hey all", "Rude Dude")
+check("the message itself isn't changed", msg == "hey all", msg)
+check("class colored names keep their color", plain(ShownName("CHAT_MSG_SAY", "x", "Rude Dude", "|cffff0000Rude Dude|r")) == "Rude Dude <icon>")
+check("dashed names match too", plain(ShownName("CHAT_MSG_SAY", "x", "Rude-Dude")) == "Rude-Dude <icon>")
+check("icon on whispers you send", plain(ShownName("CHAT_MSG_WHISPER_INFORM", "x", "Rude Dude")) == "Rude Dude <icon>")
+check("same first name, other player: no icon", ShownName("CHAT_MSG_SAY", "x", "Rude Awakening") == "Rude Awakening")
+check("not on other events", ShownName("CHAT_MSG_SYSTEM", "x", "Rude Dude") == "Rude Dude")
+check("secret names are left alone", ShownName("CHAT_MSG_SAY", "x", "SECRET") == "SECRET")
+local gm = ShownName("CHAT_MSG_GUILD", "gz", "Kind Soul")
 check("good players get an icon too", gm:find("ReadyCheck%-Ready") ~= nil, gm)
 IdiotFilterNotesDB.settings.chatName = true
-local _, nm = RunChain("CHAT_MSG_PARTY", "pull?", "Wary One")
-check("optional category name after icon", plain(nm) == "<icon>Caution pull?", plain(nm))
+local nm = ShownName("CHAT_MSG_PARTY", "pull?", "Wary One")
+check("optional category name after icon", plain(nm) == "Wary One <icon>Caution", plain(nm))
 IdiotFilterNotesDB.settings.chatName = false
-local _, un = RunChain("CHAT_MSG_SAY", "hi", "Stranger Person")
-check("untagged players untouched", un == "hi")
+check("untagged players untouched", ShownName("CHAT_MSG_SAY", "hi", "Stranger Person") == "Stranger Person")
 local h2 = RunChain("CHAT_MSG_CHANNEL", "WTS stuff", "Spam Guy", "", "2. Trade", "", "", 2, 2, "Trade", 7, 99010, "G-s")
 check("full chain: Spammer hidden in Trade", h2 == true)
 
@@ -149,7 +157,7 @@ check("import works", src == "RealMaeel" and cnt == 5, tostring(src) .. " " .. t
 local ge, gsrc = nns.Lookup("gold bot")
 check("missing category created on import", ge and nns.Cat(ge.tag) and nns.Cat(ge.tag).name == "Gold Seller" and nns.Cat(ge.tag).imported, ge and ge.tag)
 check("imported entries never hide", IdiotFilterNotes.GetFilterAction("gold bot") == nil)
-local _, im = RunChain("CHAT_MSG_SAY", "hi", "Gold Bot")
+local im = ShownName("CHAT_MSG_SAY", "hi", "Gold Bot")
 check("imported players get a marked icon", im:find("%*") ~= nil, im)
 -- v1 strings still import
 local okV1 = nns.Share.Import("IFN1;Old%20Friend;Grief Er^avoid^trains mobs")
@@ -177,7 +185,7 @@ nns.Hooks.CheckGroup()
 -- MENU lists every category
 local okM, errM = pcall(function()
   local root = Magic()
-  MENUS["MENU_UNIT_PLAYER"](nil, root, { name = "New", server = "Guy" })
+  MENUS["MENU_UNIT_PLAYER"](nil, root, { name = "New", surname = "Guy" })
   local sub = root._items[1]
   local found
   for _, it in ipairs(sub._items) do if plain(it._label):find("Gold Seller") then found = it end end
@@ -185,6 +193,38 @@ local okM, errM = pcall(function()
   found._fn()
 end)
 check("menu quick tag with custom category", okM and IdiotFilterNotes.GetOwnTag("new guy") == spamCat, errM)
+
+-- FIRST AND LAST NAMES: menus opened from chat pass the full name; old first-name notes are never guessed at
+local function PlayerMenu(ctx)
+  local root = Magic()
+  MENUS["MENU_UNIT_PLAYER"](nil, root, ctx)
+  local items = {}
+  for _, it in ipairs(root._items and root._items[1]._items or {}) do items[plain(it._label)] = it end
+  return items, root._items
+end
+local db = IdiotFilterNotesDB
+PlayerMenu({ name = "Chatty Person" })["<icon> Caution"]._fn()
+check("menu from chat saves the full name", db.players["chatty person"] and db.players["chatty person"].name == "Chatty Person")
+local _, none = PlayerMenu({ name = "Hidden", surname = "SECRET" })
+check("hidden last name: no note on the first name alone", none == nil)
+db.players["olden"] = { name = "Olden", tag = "avoid", note = "from before", added = 1, updated = 1 }
+check("old first-name note isn't guessed onto anyone", ShownName("CHAT_MSG_SAY", "x", "Olden Times") == "Olden Times")
+local items = PlayerMenu({ name = "Olden", surname = "Times" })
+check("menu offers the old note", items['Use Your Old "Olden" Note'] ~= nil)
+items['Use Your Old "Olden" Note']._fn()
+check("old note moves to the full name", not db.players["olden"] and db.players["olden times"].note == "from before"
+  and db.players["olden times"].name == "Olden Times")
+check("and gets its chat icon", plain(ShownName("CHAT_MSG_SAY", "x", "Olden Times")) == "Olden Times <icon>")
+db.players["olden"] = { name = "Olden", tag = "avoid", note = "another", added = 1, updated = 1 }
+nns.UI.Edit("Olden")
+local oe = IdiotFilterNotesEditor
+oe.name:SetText("Olden Times"); oe.save._OnClick()
+check("editing never overwrites another player's note", db.players["olden"] and db.players["olden times"].note == "from before")
+oe.name:SetText("Olden Days"); oe.save._OnClick()
+check("adding the last name in the editor renames the note", not db.players["olden"] and db.players["olden days"].note == "another")
+printed = {}
+SlashCmdList.IDIOTFILTERNOTES("add Solo avoid")
+check("first name alone gets a hint", printed[#printed]:find("first and last name") ~= nil, printed[#printed])
 
 -- UI
 ROWS_BUILT = 0

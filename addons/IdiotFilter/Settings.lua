@@ -206,12 +206,12 @@ local function InstallMenu()
   local function add(_, root, ctx)
     if not ctx or type(ctx.name) ~= "string" then return end
     if issecretvalue and issecretvalue(ctx.name) then return end
-    -- Forever may put the surname where the realm used to go
+    -- a player in the world: first name and surname come apart. From chat, name is already the full name
     local name = ctx.name
-    local server = ctx.server
-    if issecretvalue and server ~= nil and issecretvalue(server) then server = nil end
-    if type(server) == "string" and server ~= "" and not name:find("[%s%-]") then
-      name = name .. " " .. server
+    local surname = ctx.surname
+    if issecretvalue and surname ~= nil and issecretvalue(surname) then return end
+    if type(surname) == "string" and surname ~= "" and not name:find("[%s%-]") then
+      name = name .. " " .. surname
     end
     local key = ns.FindSender(name)
     local lineID = ctx.lineID
