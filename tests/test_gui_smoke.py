@@ -281,3 +281,63 @@ def test_app_controller(qt, data_dir, fake_wow):
     ctl._check_updates()                          # offline here: must stay quiet
     ctl.quit()
     InstanceLock(str(data_dir)).acquire().release()   # lock released on quit
+
+
+def test_last_simmed_text(qt):
+    import time
+
+    from idiot_suite.gui import gear_tab as GT
+
+    def saved(seconds_ago):
+        return time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - seconds_ago))
+
+    # saved times are to the minute, so stay away from the edges
+    r = {"spec_name": "Arms Warrior", "level": 60, "generated": saved(3 * 3600 + 1800)}
+    stamp = time.strftime("%b %d %H:%M", time.strptime(r["generated"], "%Y-%m-%d %H:%M"))
+    assert GT.row_text("Testy", r) == "Testy: Arms Warrior, level 60 - last simmed 3 h ago"
+    assert GT.last_simmed(r, exact=True) == f"3 h ago ({stamp})"
+    assert GT.last_simmed(dict(r, generated=saved(0))) in ("just now", "1 min ago")
+    # after a day: the date, once
+    old = dict(r, generated="2026-01-05 13:20")
+    assert GT.last_simmed(old) == GT.last_simmed(old, exact=True) == "Jan 05 13:20"
+    # never simmed (the skip date is saved too), or no usable date
+    healer = {"spec_name": "", "level": 60, "generated": saved(60), "note": "x"}
+    assert GT.row_text("Healy", healer) == "Healy: not simmed, level 60"
+    assert GT.row_text("Newy", {}) == "Newy: not simmed"
+    for bad in (None, "", "soon"):
+        assert GT.row_text("Testy", dict(r, generated=bad)) == "Testy: Arms Warrior, level 60"
+
+
+def test_gear_list_updates_and_keeps_selection(qt, data_dir, fake_wow):
+    if qt != "real":
+        pytest.skip("stand-in widgets don't hold list rows")
+    from idiot_suite.core import atomic
+    from idiot_suite.engine import Engine
+    from idiot_suite.gui import common, main_window
+
+    eng = Engine(str(data_dir))
+    eng.settings.data["wow_dir"] = str(fake_wow)
+    path = eng.ctx.states["gear"].file("results.json")
+
+    def char(date):
+        return {"spec_name": "Arms Warrior", "level": 60, "generated": date, "base_dps": 100,
+                "scale": {"Strength": 1.0}, "pawn": "tag"}
+
+    res = {"Bob": char("2026-01-05 13:20"), "Cid": char("2026-01-06 13:20")}
+    atomic.write_json(path, res)
+    tab = main_window.MainWindow(eng, common.Bridge(), Ctl()).gear
+    tab.refresh()
+    tab.chars.setCurrentRow(1)
+    # simmed again: same characters, new time
+    res["Cid"] = char("2026-01-07 09:00")
+    atomic.write_json(path, res)
+    tab.refresh()
+    assert tab.chars.item(1).text().endswith("last simmed Jan 07 09:00")
+    assert tab.chars.currentRow() == 1
+    assert "Last simmed: Jan 07 09:00" in tab.detail.toPlainText().splitlines()
+    # a new character sorts first: Cid stays selected
+    res["Ann"] = char("2026-01-08 09:00")
+    atomic.write_json(path, res)
+    tab.refresh()
+    assert tab.chars.count() == 3
+    assert tab.chars.currentItem().text().startswith("Cid:")
