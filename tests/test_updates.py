@@ -48,26 +48,29 @@ def github(tmp_path):
     srv.shutdown()
 
 
-def test_check_finds_newer_and_remembers(github):
-    st = {}
-    newer, url = U.check(st, force=True)
-    assert newer == "v9.9.9" and url.endswith("/rel")
-    assert st["release"]["setup_url"].endswith("/setup") and st["release"]["sums_url"].endswith("/sums")
-    assert U.check(st) == ("v9.9.9", url)  # within a day: the remembered answer
+def test_check_finds_newer(github):
+    rel = U.check()
+    assert rel["version"] == "v9.9.9" and rel["url"].endswith("/rel")
+    assert rel["setup_url"].endswith("/setup") and rel["sums_url"].endswith("/sums")
+
+
+def test_no_offer_of_the_version_you_have(github, monkeypatch):
+    assert U.check()
+    monkeypatch.setattr(U, "VERSION", "9.9.9")  # updated and started again right after
+    assert U.check() is None
 
 
 def test_download_checks_the_sum(github, tmp_path):
     state, body = github
-    st = {}
-    U.check(st, force=True)
-    path = U.download_installer(st["release"], str(tmp_path))
+    rel = U.check()
+    path = U.download_installer(rel, str(tmp_path))
     assert open(path, "rb").read() == body
     state["sums"] = "0" * 64 + "  IdiotSuiteCompanion-Setup-9.9.9.exe\n"
     with pytest.raises(U.UpdateError):
-        U.download_installer(st["release"], str(tmp_path / "b"))
+        U.download_installer(rel, str(tmp_path / "b"))
     state["sums"] = ""
     with pytest.raises(U.UpdateError):
-        U.download_installer(st["release"], str(tmp_path / "c"))
+        U.download_installer(rel, str(tmp_path / "c"))
 
 
 def test_no_checksums_no_download(tmp_path):

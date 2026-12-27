@@ -283,7 +283,7 @@ class SettingsTab(QWidget):
         self.autostart.setEnabled(os.name == "nt")
         self.autostart.toggled.connect(self._autostart)
         v.addWidget(self.autostart)
-        self.updates = QCheckBox("Check GitHub for a newer version once a day (only tells you)")
+        self.updates = QCheckBox("Check GitHub for a newer version when the companion starts (only tells you)")
         self.updates.setChecked(bool(s.get("check_updates", True)))
         self.updates.toggled.connect(lambda val: self._set("check_updates", val))
         self.close_quits = QCheckBox("Closing the window quits the companion and stops Ollama "

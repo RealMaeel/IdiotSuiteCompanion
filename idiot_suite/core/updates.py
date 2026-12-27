@@ -1,6 +1,6 @@
 """Updates from the companion's own GitHub releases.
 
-check(): at start (at most once a day, if turned on) and whenever you press "Check for updates", asks GitHub
+check(): each time the companion starts (if turned on) and whenever you press "Check for updates", asks GitHub
 for the newest release. Nothing is downloaded unless you press "Update now"; then the release's installer is
 downloaded, checked against the SHA-256 in that release's SHA256SUMS.txt (no checksum, no install), and run.
 It updates the installed app in place and starts it again. A portable copy just gets the release page."""
@@ -10,12 +10,10 @@ import os
 import re
 import subprocess
 import sys
-import time
 import urllib.request
 
 from .. import REPO, VERSION
 
-DAY = 24 * 3600
 UA = {"Accept": "application/vnd.github+json", "User-Agent": "IdiotSuiteCompanion"}
 
 
@@ -43,17 +41,10 @@ def latest(timeout=8):
     return out
 
 
-def check(state, force=False, timeout=8):
-    """Returns (newer_version or None, release page url). state: a dict-like that keeps the last answer."""
-    if not force and time.time() - float(state.get("last_check", 0) or 0) < DAY:
-        return state.get("newer"), state.get("newer_url", "")
+def check(timeout=8):
+    """The newest release (see latest()) if it's newer than this copy, else None."""
     rel = latest(timeout)
-    newer = rel["version"] if _ver(rel["version"]) > _ver(VERSION) else None
-    state["last_check"] = time.time()
-    state["newer"] = newer
-    state["newer_url"] = rel["url"]
-    state["release"] = rel if newer else {}
-    return newer, rel["url"]
+    return rel if _ver(rel["version"]) > _ver(VERSION) else None
 
 
 def is_installed():
