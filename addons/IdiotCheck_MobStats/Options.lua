@@ -26,9 +26,11 @@ local function RegisterSettings()
   end
   Check("enabled", "Enable Mob Stats", "Turn the whole addon on or off.")
   Check("barText", "HP and Mana Numbers on the Target Frame", "Current / max on the target's health and mana bars.")
+  Check("replaceOthers", "Hide Other HP and Mana Numbers", "While Idiot Check's numbers are on the target frame, hide the game's own Status Text and other addons' numbers on the same bars, so they don't overlap. No game setting is changed: they come back when you turn Idiot Check's numbers off. With this off, Idiot Check stays off a bar that already has numbers.")
   Check("infoLine", "Info Line Above the Target Frame", "Level, elite/rare, creature type and mob ID.")
   Check("icons", "Resist Icons Beside the Portrait", "School icons for what this mob resists, learned from your fights. Hover for numbers.")
-  Check("abilities", "Ability Icons (Fear, Stun, Sleep...)", "A column beside the resist icons for the dangerous things this mob has been seen doing: fear, stun, sleep, charm, silence, heals, runs away... Hover for every spell it used.")
+  Check("abilities", "Ability Icons (Enrage, Fear, Stun...)", "A column beside the resist icons for the dangerous things this mob has been seen doing: enrage, fear, stun, sleep, charm, extra attacks, heals, runs away... Hover for every spell it used.")
+  Check("enragedNow", "Show ENRAGED While It Is", "A red ENRAGED above the target frame while your target has an enrage on it, or just after it says so.")
   Check("showGuesses", "Show Name-Based Guesses", "Faded icons guessed from a mob's name and type (like fire elementals) until real data exists.")
   Slider("minSamples", "Attempts Before Showing an Icon", "How many of your attacks of a school it needs to see before judging.", 2, 15, 1)
   Slider("iconSize", "Icon Size", "Size of the resist icons.", 14, 36, 1)
@@ -69,6 +71,7 @@ local function Status()
   local f = IdiotCheckMobStats_Learned
   ns.Print("companion data: " .. (type(f) == "table" and (tostring(f.generated or "loaded") .. ", " .. tostring(f.count or "?") .. " mobs")
     or "none yet (run companion\\mobstats_learner.py)"))
+  ns.Print("target frame numbers: " .. ns.Overlap.Describe())
   local n = 0
   for _ in pairs(ns.db.mobs) do n = n + 1 end
   ns.Print("mobs seen in game: " .. n)

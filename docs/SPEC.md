@@ -24,8 +24,10 @@ Written December 19, 2026, by Ed (the plan as reviewed before building).
   in Pawn. All classes' damage specs sim: specs without a `defaults.siml` are assembled from WoWSims' rotation
   files and builds; Retribution uses its APL. Items the sim doesn't know are left out. Tank and healer specs keep
   Pawn's scales. No built-in default weight table: without the companion, Pawn's own scales apply.
-- **Mob Stats:** learns mob abilities (fear, stun, sleep, charm, heals, flees and more) and shows them as icons;
-  says "no resists" for learned mobs that resist nothing.
+- **Mob Stats:** learns mob abilities (enrage, fear, stun, sleep, charm, extra attacks, heals, flees and more) and
+  shows them as icons; says "no resists" for learned mobs that resist nothing. Shows ENRAGED while the target is.
+- **Mob Stats, one set of numbers:** Idiot Check's HP and mana numbers win on the target frame. The game's and other
+  addons' numbers on those bars are made invisible while ours show; no game setting is changed.
 - **Idiot Filter:** guild-recruitment topic and a limit on repeated ads.
 - **Idiot Filter Notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.
