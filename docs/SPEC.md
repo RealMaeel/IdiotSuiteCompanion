@@ -44,7 +44,7 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   putting a key in an open source project; guide sites, because of the no-scraping rule.
 - **The LLM in Gear** (optional): writes a plan (what to go for first and why) from the simmed upgrades and
   understands questions asked in the player's own words. It picks from numbered items only, and any text with a
-  number or item name that isn't in its facts is dropped. Without it, the upgrades and the Ask box still work.
+  number or item name that isn't in its facts is dropped. The plan is written once per sim, never while WoW is open. Without it, the upgrades and the Ask box still work.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

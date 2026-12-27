@@ -171,6 +171,24 @@ def test_llm_trouble_leaves_the_upgrades(data_dir, fake_wow, fake_cli, monkeypat
     assert r["advice"]["picks"] and not r.get("plan")
 
 
+def test_plan_waits_until_wow_is_closed(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
+    from idiot_suite.core import wowproc
+    eng = gear_engine(data_dir, fake_wow, fake_cli)
+    put_lists(data_dir)
+    calls = with_llm(eng, monkeypatch, lambda s, u: {"steps": [{"item": 1, "why": ""}], "summary": ""})
+    m = eng.module("gear")
+    wowproc.set_override(lambda d: True)
+    assert "gear" in eng.runner.step()                                # simmed at character select...
+    assert m.results(eng.ctx)["Testy Shaman"]["advice"]["picks"] and not calls   # ...without the LLM
+    assert eng.runner.step() == {}
+    wowproc.set_override(lambda d: False)
+    assert "gear" in eng.runner.step()
+    assert len(calls) == 1 and m.results(eng.ctx)["Testy Shaman"]["plan"]["steps"]
+    assert not m.needs_run(eng.ctx)                                   # once for each sim
+    eng.runner.run_modules(force=True)
+    assert len(calls) == 1
+
+
 def test_chat_only_talks_to_this_pc():
     with pytest.raises(ValueError):
         A.chat({"url": "http://192.168.1.9:11434"}, "s", "u", {})

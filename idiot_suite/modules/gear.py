@@ -13,7 +13,7 @@ import os
 import re
 import time
 
-from ..core import atomic, paths, wowsims
+from ..core import atomic, paths, wowproc, wowsims
 from ..core.module import Module, RunResult
 from ..vendor.trainer_core import LuaReader, as_list
 from . import gear_advice as A
@@ -485,6 +485,8 @@ class Gear(Module):
         due, _ = self._due(ctx)
         if due or self.update_due(ctx):
             return True
+        if self._plans_due(ctx, self.results(ctx)):
+            return True
         # survival weights changed: just rewrite GearWeights.lua (no sims)
         return bool(self.results(ctx)) and self.state(ctx).get("survival_hash") != self._survival_hash(ctx)
 
@@ -501,7 +503,7 @@ class Gear(Module):
         results = self.results(ctx)
         workdir = st.file("work")
         os.makedirs(workdir, exist_ok=True)
-        simmed, problems, fresh = 0, [], []
+        simmed, problems = 0, []
         setups = {}
         for name, snap in due.items():
             key = (snap.get("class"), snap.get("tree"))
@@ -550,9 +552,8 @@ class Gear(Module):
                                  "class": snap.get("class", ""), "tree": snap.get("tree", 0),
                                  "generated": time.strftime("%Y-%m-%d %H:%M"), "base_dps": round(base, 1),
                                  "raw": raw, "scale": scale, "note": note,
-                                 "seconds": round(time.time() - t0, 1)}
+                                 "seconds": round(time.time() - t0, 1), "plan_due": True}
                 simmed += 1
-                fresh.append(name)
                 say(f"{name}: done in {time.time() - t0:.0f} s, {base:.1f} DPS as geared. "
                     f"Top stats: {', '.join(k for k, _ in sorted(scale.items(), key=lambda kv: -kv[1])[:3])}.")
                 results[name]["advice"] = self._advise(ctx, name, snap, cli, tag, setups[spec_dir], request, base,
@@ -564,7 +565,7 @@ class Gear(Module):
         for name in list(results):
             if name not in snaps:
                 del results[name]
-        self._write_plans(ctx, [n for n in fresh if n in results], results, tag)
+        self._write_plans(ctx, self._plans_due(ctx, results), results, tag)
         if not problems:
             wowsims.drop_old_specs(ctx.data_dir, tag)
         survival = survival_weights(cfg)
@@ -632,11 +633,19 @@ class Gear(Module):
             st.set("gear_sets", seen)
         return {"changes": old.get("changes") or [], "changed_on": old.get("changed_on", "")}
 
-    def _write_plans(self, ctx, names, results, tag):
-        """With the local LLM on: a written plan for each character simmed in this run."""
+    def _plans_due(self, ctx, results):
+        """Characters simmed since their last written plan. None while the LLM is off or WoW is open: the sims may
+        run at character select, but the model would take the graphics card from the game."""
         if not ctx.llm_on:
-            return
+            return []
+        names = [n for n, r in results.items() if r.get("plan_due")]
+        return names if names and not wowproc.forever_running(ctx.wow_dir) else []
+
+    def _write_plans(self, ctx, names, results, tag):
+        """A written plan from the local LLM, once for each sim."""
         say, items = ctx.say(self.id), ()
+        for name in names:
+            results[name]["plan_due"] = False  # one try for each sim, whatever comes of it
         for name in names:
             r = results[name]
             if len((r.get("advice") or {}).get("picks") or []) < 2:
