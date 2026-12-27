@@ -73,6 +73,7 @@ function ns.Rescue(item)
       item.ch or "?", who, who, item.msg))
   end
   local top = item.reasons and item.reasons[1] and item.reasons[1][1]
+  if type(top) == "string" and top:find("^known:") then top = nil end
   UI.Feedback(format("Rescued%s. Its words now lean toward normal chat. FP rate: %s",
     top and (": " .. ns.Model.Explain({ item.reasons[1] }) .. " weakened") or "", fpText()))
 end
@@ -107,7 +108,7 @@ end
 function ns.AssignTopic(item, id)
   local e = ns.EntryFromHistory(item)
   local n = ns.Topics.Assign(id, e)
-  item.topic = id
+  item.topic, item.settled, item.ai = id, true, nil
   ns.MarkReviewed()
   local t = ns.db.topics[id]
   UI.Feedback(format("Added %d word%s to %s%s.", n, n == 1 and "" or "s", t and t.name or id,
@@ -118,6 +119,7 @@ function ns.NotTopic(item, id)
   local e = ns.EntryFromHistory(item)
   local n = ns.Topics.Unassign(id, e)
   if item.topic == id then item.topic = nil end
+  item.settled, item.ai = true, nil
   ns.MarkReviewed()
   local t = ns.db.topics[id]
   UI.Feedback(format("%d word%s now count against %s.", n, n == 1 and "" or "s", t and t.name or id))
@@ -339,7 +341,7 @@ local function RefreshReview(page)
   local you, companion = ns.UnreviewedCount()
   page.empty:SetText(state.reviewFilter == "needs" and #list > 0
     and "Nothing needs you.\nEverything it decided is under All." or "No messages to review yet.\nChat activity will appear here.")
-  page.unreviewed:SetText("Needs you: " .. you .. (companion > 0 and "   Waiting for companion: " .. companion or ""))
+  page.unreviewed:SetText("Needs you: " .. you .. (companion > 0 and " (+" .. companion .. " waiting)" or ""))
   for _, b in ipairs(page.pills) do
     if b.key == state.reviewFilter then b:LockHighlight() else b:UnlockHighlight() end
   end

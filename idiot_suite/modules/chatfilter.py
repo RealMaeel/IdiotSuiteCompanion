@@ -31,7 +31,7 @@ def open_db(path):
         con.execute("ALTER TABLE lines ADD COLUMN topic TEXT")
     # what the LLM decided about messages in the addon's Review list; item = "<number>:<time>" there
     con.execute("""CREATE TABLE IF NOT EXISTS reviews (
-        id INTEGER PRIMARY KEY, item TEXT UNIQUE, k TEXT, decision TEXT, always INTEGER)""")
+        id INTEGER PRIMARY KEY, item TEXT UNIQUE, k TEXT, decision TEXT)""")
     return con
 
 
@@ -43,8 +43,7 @@ LLM_TIMEOUT = 300  # seconds per batch
 WARM_TIMEOUT = 600  # loading a model from disk can take minutes on a slower PC
 MIN_BATCH = 5
 CONTEXT_BEFORE, CONTEXT_AFTER = 10, 4  # lines of the same channel around each batch
-REVIEW_BATCH = 6                       # flagged messages per call, each with its own conversation
-REVIEW_BEFORE, REVIEW_AFTER = 8, 4     # chat lines around each of them
+REVIEW_BEFORE, REVIEW_AFTER = 8, 4     # chat lines around each flagged message
 REVIEW_WINDOW = 600                    # seconds: older or newer lines are another conversation
 
 
@@ -126,12 +125,22 @@ def open_items(dbs):
     return out
 
 
-def stamp_seconds(stamp, year):
-    """'12/19 20:01:02.123' (or with a year) as seconds, comparable within one year. None if unreadable."""
+def unasked(con, dbs):
+    done = {row[0] for row in con.execute("SELECT item FROM reviews")}
+    return [it for it in open_items(dbs) if item_key(it) not in done]
+
+
+def stamp_seconds(stamp, now):
+    """'12/19 20:01:02.123' (or with a year) as local seconds. Without a year: the last such day before now.
+    None if unreadable."""
     try:
         day, clock = stamp.split(" ", 1)
         parts = [int(x) for x in day.split("/")]
-        return timegm((year, parts[0], parts[1], 0, 0, 0)) + T.log_seconds(clock)
+        year = parts[2] if len(parts) > 2 else time.gmtime(now).tm_year
+        t = timegm((year, parts[0], parts[1], 0, 0, 0)) + T.log_seconds(clock)
+        if len(parts) < 3 and t > now + 86400:
+            t = timegm((year - 1, parts[0], parts[1], 0, 0, 0)) + T.log_seconds(clock)
+        return t
     except (ValueError, IndexError):
         return None
 
@@ -141,10 +150,10 @@ class Conversations:
 
     def __init__(self, con, limit=20000):
         self.by_channel = {}
-        self.year = time.localtime().tm_year
+        now = timegm(time.localtime())
         rows = con.execute("SELECT stamp, ch, sender, msg FROM lines ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         for stamp, ch, sender, msg in rows:
-            t = stamp_seconds(stamp, self.year)
+            t = stamp_seconds(stamp, now)
             if t is not None:
                 self.by_channel.setdefault(ch, []).append((t, {"stamp": stamp, "ch": ch, "sender": sender, "msg": msg}))
         for lines in self.by_channel.values():
@@ -152,7 +161,7 @@ class Conversations:
 
     def around(self, it):
         when = time.localtime(it.get("t") or 0)
-        at = timegm((self.year,) + tuple(when)[1:6])
+        at = timegm(when)
         lines = self.by_channel.get(it.get("ch"), [])
         me, k = T.name_key(str(it.get("sender") or "")), T.text_key(it["msg"])
         lo = bisect_left(lines, at - REVIEW_WINDOW, key=lambda x: x[0])
@@ -220,61 +229,31 @@ class ChatFilter(Module):
     # -- the LLM settles what the addon flagged ----------------------------
     def review(self, con, dbs, yours, ask, say):
         """Have the LLM decide the open items of the addon's Review list. Returns (settled, unsure, error)."""
-        done = {row[0] for row in con.execute("SELECT item FROM reviews")}
-        todo = [it for it in open_items(dbs) if item_key(it) not in done]
+        todo = unasked(con, dbs)
         if not todo:
             return 0, 0, None
-        say(f"Checking {len(todo)} messages Idiot Filter hid or grayed out.")
+        say(f"Checking {len(todo)} messages Idiot Filter hid or dimmed.")
         talk = Conversations(con)
         settled = unsure = 0
-        size = REVIEW_BATCH
-
-        def save(it, decision, always):
-            nonlocal settled, unsure
-            con.execute("INSERT OR REPLACE INTO reviews (item, k, decision, always) VALUES (?,?,?,?)",
-                        (item_key(it), T.text_key(it["msg"]), decision, int(always)))
+        for it in todo:
+            k = T.text_key(it["msg"])
+            if k in yours:
+                decision = yours[k][0]  # the player already decided on this exact message
+            else:
+                try:
+                    decision = ask(T.llm_review, talk.around(it), T.pick_examples(yours, [it["msg"]]))
+                except (urllib.error.URLError, OSError, ValueError) as ex:
+                    con.commit()
+                    return settled, unsure, ex
+            if decision is None:
+                continue  # no usable answer: asked again next run
+            con.execute("INSERT OR REPLACE INTO reviews (item, k, decision) VALUES (?,?,?)",
+                        (item_key(it), None if k in yours else k, decision))
+            con.commit()
             if decision == "unsure":
                 unsure += 1
             else:
                 settled += 1
-
-        # the player already decided on this exact message
-        rest = []
-        for it in todo:
-            mine = yours.get(T.text_key(it["msg"]))
-            if mine:
-                save(it, mine[0], False)
-            else:
-                rest.append(it)
-        while rest:
-            batch, keys = [], set()
-            for it in rest:  # copies wait: one answer may settle them all
-                k = T.text_key(it["msg"]) or item_key(it)
-                if k not in keys:
-                    keys.add(k)
-                    batch.append(it)
-                    if len(batch) == size:
-                        break
-            try:
-                got = ask(T.llm_review, [talk.around(it) for it in batch], T.pick_examples(yours, [it["msg"] for it in batch]))
-            except (urllib.error.URLError, OSError, ValueError) as ex:
-                if is_timeout(ex) and size > 1:
-                    size = max(1, size // 2)
-                    continue
-                con.commit()
-                return settled, unsure, ex
-            gone = {item_key(it) for it in batch}  # left out of the answer: asked again next run
-            for i, (decision, always) in got.items():
-                save(batch[i], decision, always)
-                k = T.text_key(batch[i]["msg"])
-                if always and k and decision != "unsure":
-                    for it in rest:
-                        if item_key(it) not in gone and T.text_key(it["msg"]) == k:
-                            save(it, decision, always)
-                            gone.add(item_key(it))
-            rest = [it for it in rest if item_key(it) not in gone]
-            con.commit()
-        con.commit()
         return settled, unsure, None
 
     # -- work ------------------------------------------------------------
@@ -339,13 +318,13 @@ class ChatFilter(Module):
         labeled = 0
         model, url, keep = llm.get("model", "phi4-mini"), llm.get("url"), llm.get("keep_alive", "1m")
         # a batch that timed out before is split; the size that worked is remembered (never above your setting)
-        batch_n = max(1, min(int(cfg.get("batch", 25)), int(st.get("auto_batch") or 10 ** 6)))
+        batch_n = max(1, min(int(cfg.get("batch", 10)), int(st.get("auto_batch") or 10 ** 6)))
         failed = False
 
         def ask(fn, items, examples, **kw):
             return fn(items, model=model, url=url, keep_alive=keep, timeout=LLM_TIMEOUT, examples=examples, **kw)
 
-        if new_items or (cfg.get("review", True) and open_items(dbs)):
+        if new_items or (cfg.get("review", True) and unasked(con, dbs)):
             try:
                 say("Loading the model...")
                 warm_up(url, model, keep)
@@ -379,8 +358,9 @@ class ChatFilter(Module):
                 break
             for i, b in enumerate(batch):
                 lab, top = labels.get(i, (None, None))
-                con.execute("INSERT OR IGNORE INTO lines (stamp, ch, sender, msg, feats, label, topic) "
-                            "VALUES (?,?,?,?,?,?,?)",
+                con.execute("INSERT INTO lines (stamp, ch, sender, msg, feats, label, topic) "
+                            "VALUES (?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET label=excluded.label, "
+                            "topic=excluded.topic WHERE label IS NULL",
                             (b["stamp"], b["ch"], b["sender"], b["msg"], json.dumps(b["feats"]), lab, top))
                 labeled += 1 if lab else 0
             con.commit()
@@ -416,7 +396,7 @@ class ChatFilter(Module):
         with contextlib.redirect_stdout(out):
             junk, fine, nj, nf, topics = T.train(con, cfg.get("chatter", "skip"),
                                                  int(cfg.get("max_features", 25000)), yours)
-            known = T.known_texts(con, yours)
+            known = T.known_texts(con, yours, use_reviews=bool(cfg.get("review", True)))
             reviews = None
             if cfg.get("review", True):
                 listed = {item_key(it) for db in dbs for it in T.as_list(db.get("history")) if isinstance(it, dict)}

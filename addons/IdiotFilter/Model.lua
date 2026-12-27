@@ -98,7 +98,9 @@ function M.TextKey(msg)
   local n
   repeat s, n = s:gsub("(%l)%1%1", "%1%1") until n == 0
   s = s:gsub("^ ", ""):gsub(" $", "")
-  if #s > 200 or not s:find("[%a\128-\255]") then return nil end
+  local real = false -- only links or numbers: which item it was is gone
+  for w in s:gmatch("%S+") do if w ~= "itemlink" and w ~= "#" then real = true; break end end
+  if not real or #s > 200 or not s:find("[%a\128-\255]") then return nil end
   return s
 end
 
@@ -427,7 +429,7 @@ function M.Explain(reasons)
     elseif f == "known:you" then
       out[#out + 1] = "you decided this message before"
     elseif f == "known:llm" then
-      out[#out + 1] = "the companion's LLM already settled this message"
+      out[#out + 1] = "the LLM settled this message before"
     elseif f == "rep" then
       out[#out + 1] = c > 0 and "sender flagged before" or "sender trusted"
     elseif f == "wave" then
