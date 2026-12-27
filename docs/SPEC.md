@@ -1,0 +1,266 @@
+# Idiot Suite Companion spec
+
+Written December 19, 2026, by Ed (the plan as reviewed before building).
+
+> **Read this first.** This is the original plan. Where it disagrees with the list below or with `AGENTS.md`,
+> the list and `AGENTS.md` are current. Later changes go in this list (newest last); the plan below stays as written.
+
+## What changed since this was written
+
+- **Addons ship inside the companion** (was: separate downloads). Setup installs them; the Addons tab and each
+  start update the ones a player has, never overwriting what the companion learned.
+- **Updates:** "Check for updates" and a once-a-day check; **Update now** downloads the installer, checks it
+  against the release's SHA-256 list, installs and restarts (only when the player presses it). Releases are
+  published automatically when `VERSION` changes on `main`.
+- **Ollama can be installed by the companion**, only with the player's permission ("Let the companion download
+  and install Ollama and AI models", off by default; asks before each download). Official GitHub release only,
+  checksum and signature checked. The companion starts Ollama when it starts (setting, on), and "Closing the
+  window quits the companion and stops Ollama" is an option (off).
+- **Chat Filter:** loads the model before labeling, splits batches that time out (down to 5), remembers the size;
+  never writes an empty model over a learned one.
+- **Gear:** runs as soon as the player logs out to character select (Wow.exe keeps running). Simmed weights are
+  merged into Pawn's own starter scale for the spec (stats the sim doesn't measure keep Pawn's values; hit and
+  expertise below 60 too), with no normalization. **Set bonuses** are scored and added to the Idiot Check score
+  in Pawn. All classes' damage specs sim: specs without a `defaults.siml` are assembled from WoWSims' rotation
+  files and builds; Retribution uses its APL. Items the sim doesn't know are left out. Tank and healer specs keep
+  Pawn's scales. No built-in default weight table: without the companion, Pawn's own scales apply.
+- **Mob Stats:** learns mob abilities (fear, stun, sleep, charm, heals, flees and more) and shows them as icons;
+  says "no resists" for learned mobs that resist nothing.
+- **Idiot Filter:** guild-recruitment topic and a limit on repeated ads.
+- **Idiot Filter Notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
+  label), a switch for friendly nameplates, icons next to names in chat.
+- **Idiot Suite minimap button** shared by all the addons, with an option to hide it.
+- **Working on it:** the repo is set up for Claude Code (builds) and Gemini through the Antigravity CLI (design
+  and review); see `AGENTS.md`.
+
+## Overview
+
+Idiot Suite Companion is one free, local Windows app that replaces the separate companion scripts and adds a new Gear module. It does the heavy work for the Idiot Suite addons outside the game, by default after the player logs out, and hands the results back at the next login.
+
+It serves these addons:
+
+| Addon | What the companion does for it | Status |
+| --- | --- | --- |
+| Idiot Filter | Labels logged chat with an optional local LLM and writes the learned model | Exists as idiot\_filter\_trainer.py |
+| Idiot Check - Mob Stats | Reads the combat log and writes learned resist and avoidance data | Exists as mobstats\_learner.py |
+| Idiot Check - Gear (new) | Runs stat-weight sims and ranks upgrades for the player’s own gear | New |
+| Idiot Filter Notes, Idiot Check - Range | Nothing yet; listed so the app shows them as installed | No companion work |
+
+**Goals for version 1:**
+
+- One app with a tray icon and a window, instead of scripts and command-line flags.
+- The two existing companions move in unchanged in behavior.
+- Gear module v1: upgrade % in item tooltips, based on weights simmed from the player’s current gear.
+- Runs well on low-end PCs, and every feature works without an LLM.
+
+**Not in version 1:** leveling help (talent reminders, gear to hunt), LLM explanations of gear choices, and a guide-notes library. These are planned for later phases.
+
+## Ground rules
+
+Every design choice below follows these rules; a feature that breaks one is cut or changed.
+
+1. **Local only.** Nothing leaves the player’s PC. No cloud LLM, no telemetry, no account. Other players’ chat never goes anywhere.
+2. **LLM always optional.** Every feature works with the LLM switched off. The LLM only adds explanations and nicer answers on top of results that code already produced.
+3. **Low-end PCs first.** The default is to work after the player logs out, so the companion never competes with the game. A slow PC just takes longer; nobody is waiting.
+4. **Free and open source.** No ads, no paywall, no donation asks inside the game, unobfuscated addon code, in line with Blizzard’s UI Add-On Development Policy. Source on GitHub.
+5. **Advice, never automation.** The companion reads files the game writes and writes Lua data files the addons load. It never touches the game process, its memory or its input.
+6. **No scraping.** No bots crawling Wowhead, Icy Veins or Blizzard sites. Game data comes from the client itself (through the addons) and from openly licensed projects. Guide notes, when added later, are pages the player saves for personal use and are never shipped with the app.
+7. **Credit what we use.** WoWSims Forever is MIT licensed and asks projects that use it to keep a visible link back to it; the app’s About page and the Gear tab carry that link.
+
+## Architecture
+
+The addons and the companion never talk directly: the game writes logs and SavedVariables, the companion reads them, and it writes Lua files the addons load at the next login or `/reload`.
+
+*(A diagram in the original doc; its labels follow.)*
+
+In game (addons)\
+Files on disk\
+Idiot Suite Companion\
+Idiot Filter · chat filtering\
+Mob Stats · resist icons, HP and mana\
+Gear (new) · tooltip upgrade %\
+Chat and combat logs · game writes as you play\
+SavedVariables · addons write on logout\
+companion reads after logout\
+Learned Lua files · companion writes them\
+addons load them at login\
+Window and tray · settings and status only\
+Engine · Chat trainer · Mob learner, Gear sim\
+WoWSims Forever · stat-weight sims\
+Local LLM (optional) · Ollama on this PC\
+writes\
+saves
+
+The window sits on top of the engine and only shows status and settings; the engine runs the same with or without it. The dashed LLM is optional.
+
+**Engine and GUI are separate.** The engine is a plain Python package with one module per addon. Each module declares its inputs (files it watches), its outputs (files it writes), and a `run()` step. The GUI only starts runs, shows status and edits settings, so the engine also runs from the command line and in tests.
+
+**Module contract**
+
+- `needs_run()`: true when any input changed since the last successful run.
+- `run(settings, llm or None)`: does the work; must succeed with no LLM unless the module is LLM-only.
+- `status()`: a short summary for the Home card and the Activity log.
+- State (read positions, caches) lives in the app’s own data folder, not in the WoW folder.
+
+**Detecting logout:** the app checks for a running WoW process, as the log cleanup already does. When it can’t tell, it assumes WoW is running and waits. After the process exits it waits about 3 seconds before reading, so Windows finishes writing the files. WoW Forever runs as Wow.exe (confirmed on Ed’s PC, client 1.60.1.71542). Retail WoW uses the same name, so the check also looks at the process’s folder and only waits for a Wow.exe running from \_forever\_.
+
+**Settings** are one JSON file in the app’s data folder, with sensible defaults so the app works after first-run setup with no further changes. Settings and state files are written to a temporary file and swapped in with os.replace, like the Lua outputs, so a crash or power cut can’t wipe saved read positions.
+
+## App shell
+
+The window is a settings-and-status panel; most of the time the app sits in the tray and works on its own.
+
+**Tray icon**
+
+- Icon shows the state: idle, waiting for WoW to close, working, or needs attention.
+- Right-click menu: Open, Run now, Pause until restart, Quit.
+- Optional start with Windows (off by default). Only one copy runs: starting the .exe again opens the existing window instead of a second copy that would fight over state files.
+
+**First-run setup**
+
+1. Find the WoW install. Check the usual paths, then let the player browse. Confirm it holds `_forever_`.
+2. Pick the account folder under `WTF\Account` (most players have one).
+3. Show which Idiot Suite addons are installed and turn on the matching modules.
+4. Ask whether to use a local LLM. Default is off; turning it on checks for Ollama and lists installed models.
+
+**Window tabs**
+
+| Tab | Holds |
+| --- | --- |
+| Home | One status card per module: on/off, last run, what changed, any problem |
+| Chat Filter | Trainer settings (channels, batch size, model), last labels, link to the report |
+| Mob Stats | Mobs known, last log read, settings |
+| Gear | Characters seen, last sim, current weights, speed vs. accuracy |
+| Settings | When to run, log cleanup limits, LLM on/off and model, folders |
+| Activity | Plain-language log of what the app did, newest first |
+| About | Version, licenses, credits and links (including WoWSims Forever) |
+
+**When to run** (Settings tab, applies to all modules)
+
+- *After logout* (default): wait until no WoW process is running, then run every module that has new input.
+- *While playing*: run on a timer or every N new lines, as the scripts do today. Results show after `/reload`.
+- *Manual*: only when the player clicks Run now.
+
+A module only runs when its input changed since its last run (new log lines, new gear export). Unchanged input means no work.
+
+## Existing modules
+
+Both scripts move into the app with their behavior unchanged; their command-line flags become settings, and their current tests keep passing.
+
+|  | Chat Filter trainer | Mob Stats learner |
+| --- | --- | --- |
+| Today | idiot\_filter\_trainer.py | mobstats\_learner.py |
+| Reads | WoWChatLog.txt, IdiotFilter SavedVariables | WoWCombatLog.txt |
+| Writes | IdiotFilter\\LearnedModel.lua, report | IdiotCheck\_MobStats\\MobStatsLearned.lua, mobstats\_data.json |
+| Needs the LLM | Yes, for labeling (see below) | No |
+| Log cleanup default | 10 MB | 50 MB |
+
+**Chat Filter without the LLM.** The addon already learns in game from the player’s own hide and rescue clicks, so it stays useful with no companion. With the LLM off, the trainer tab says labeling is off and the module does nothing else. No separate no-LLM trainer: the addon already keeps its learned adjustments across sessions in SavedVariables, so one would only duplicate it.
+
+**Carried over unchanged:**
+
+- Resume from the saved read position; never re-read old lines.
+- Log cleanup only when the log is fully read, over its size limit, and WoW is closed.
+- Trade-channel guard: ads in Trade are not labeled as spam.
+- New in the app: output files are written whole to a temporary name, then swapped in, so the game never loads half a file. Also new: WoW Forever writes one combat log per session (WoWCombatLog-121926\_202228.txt), which the old learner never found; Mob Stats now reads every WoWCombatLog\*.txt with its own position, and the size limit applies to all of them together, deleting fully read files oldest first.
+
+**Migration for current users:** the first run finds the old state files beside the old scripts and imports them, so nothing learned is lost. The old scripts keep working for anyone who prefers them.
+
+## Gear module (new)
+
+Version 1 shows an upgrade % in item tooltips, computed from stat weights simmed on the player’s current gear, talents and spec.
+
+**Pieces**
+
+1. **Idiot Check - Gear addon** (new, small). Out of combat, it saves the character’s class, spec, talents, equipped gear and bag items to its SavedVariables. Stats are secret values in combat on Forever, so it snapshots only when out of combat, and on logout.
+2. **Sim step in the companion.** Converts that snapshot into WoWSims Forever’s input format, runs the sim for stat weights, and caches the result per character and spec.
+3. **Weights file.** The companion writes `GearWeights.lua` into the addon folder: weights per character and spec, plus a timestamp and the gear it was simmed on.
+4. **Tooltip display.** Decided in Phase 3: Pawn does the tooltips. Idiot Check - Gear registers the simmed weights as a Pawn plugin scale (“Idiot Suite”) with PawnAddPluginScaleProvider and PawnAddPluginScale, so Pawn’s tooltip reading, upgrade arrows and comparisons use them after /reload. Built and tested December 20, 2026 (Gear v1): the snapshot reuses WowSimsExporter’s MIT-licensed Forever talent code, the companion sims each damage spec with WoWSims’ own defaults.siml setup (Ed’s level 22 Enhancement Shaman: 14 sims in 7 s, 295 DPS as geared), and weights for Pawn’s Forever stat keys, weapon DPS included. In the sim, hit had no effect below level 60, so leveling characters get no Hit weight.
+
+**Sim engine**
+
+- SimulationCraft and Raidbots do not support WoW Forever. WoWSims Forever is the open-source engine built for it (MIT license, Go).
+- Its repository has a `wowsimcli` command and prebuilt Windows releases. From its docs (checked December 19, 2026): the release build makes the CLI for Windows alongside the GUI sim; the sim command runs one sim from a RaidSimRequest JSON file and prints the result (DPS and details). The docs don’t mention stat weights for the CLI, so v1 plans on the fallback below.
+- **Feasibility check before any Gear code:** run `wowsimcli` headless on Ed’s PC with one character, confirm stat weights come out, and time one run.
+- Feasibility test results on Ed’s PC (Ryzen 7 7445HS, Linux sandbox with 4 cores):
+
+  | Test | Result |
+  | --- | --- |
+  | CLI download | wowsimcli.exe and wowsimcli, standalone, about 10 MB zipped each |
+  | Input | RaidSimRequest JSON built by the companion; the CLI’s SIML route needs preset files it doesn’t ship |
+  | Stat weights in the CLI | None exposed; the engine has them internally but the sim command takes only a RaidSimRequest |
+  | Bonus stats | A player’s bonusStats field changes DPS, so weights can be derived from extra runs |
+  | Speed | 1,000 fights in about 1.5 s; 5,000 fights in about 7 s, using about 80 MB of memory |
+  | Estimate per spec | About 10 s at 1,000 fights per run, about 1 minute at 5,000, for a baseline plus 6 stat runs |
+
+  Realistic test: Ed’s level 22 Enhancement Shaman from a WoWSims Exporter export (/wse) converted cleanly. A full weights run (baseline plus 8 stats, 5,000 fights each) took 37 s. The weights it produced (Intellect highest, Hit zero) mostly reflect the test rotation, which spams Earth Shock until out of mana: weights are only as good as the rotation, which makes the rotation decision the main open item for Gear.
+
+  **Rotations:** the CLI does not include the spec rotations the site uses. The app needs a rotation per spec, downloaded from the WoWSims project (MIT) together with the CLI, pinned to the same release tag so the two always match. Decided in review: the app does not write its own rotations, since WoWSims updates them for Forever’s mechanics far faster than one developer could. Rotations already in .siml are converted to JSON with the CLI’s own siml parse -json, so the format migration is no obstacle.
+
+  **Updates:** the CLI has its own update command. The app never runs it on its own; it asks first, like every other download.
+- Planned method (unless the CLI turns out to have stat weights after all): sim the character’s DPS, then again with a small amount of each stat added, and derive weights from the differences. This costs more sim runs.
+
+Pawn export: the Gear tab also shows each character’s weights as a Pawn scale tag, ( Pawn: v1: “Name”: Key=Value, ... ), with a Copy button. Pawn supports WoW Forever. Stat keys are checked against Pawn’s own source before release (Pawn uses internal names such as Ap for attack power), and zero or negative weights are left out. **Speed vs. accuracy setting:** fewer iterations for weak PCs, more for strong ones. Default picked after the timing test.
+
+**Re-sim only when needed:** when equipped gear, talents or spec changed since the cached result. Bag items alone don’t trigger a re-sim; they are scored with the current weights.
+
+**Without the companion** the addon still works with a built-in default weight set per spec, clearly labeled as defaults. The defaults come from simming a reference character per spec with a script, re-run after balance patches; no guides involved.
+
+**Later phases (not v1):** talent reminders from a build the player picks, a ranked list of upgrades available at their level, LLM explanations of why an item scores higher, and a local guide-notes library the LLM can search.
+
+## Optional LLM layer
+
+The LLM is a shared service the modules may call; it is off by default and no feature depends on it.
+
+- **Runtime:** Ollama, already used by the trainer. The app checks that it answers on `127.0.0.1:11434` and warns if it is reachable from other machines. It checks both the OLLAMA\_HOST setting and the address port 11434 is actually listening on, flagging 0.0.0.0 or a network address; both checks stay on this PC.
+- **Models:** phi4-mini default, ministral-3 3B as the alternative (Microsoft and Mistral models preferred). The model picker lists only models already installed; the app never downloads one without asking.
+- **Resources:** `keep_alive` stays short so the model unloads after a run, and LLM work runs after logout by default like everything else.
+- **v1 uses:** Chat Filter labeling only.
+- **Later uses:** plain-language reasons for Gear scores (“this ring wins because Haste is your top stat right now”), summaries in session reports, answers from the player’s own guide notes.
+- **Rule for later uses:** the LLM explains numbers that code produced; it never invents stats, weights or item names.
+
+## Packaging and distribution
+
+Players download one Windows .exe and need nothing else installed, except Ollama if they want the LLM.
+
+- **Language and GUI:** Python with PySide6 (Qt, LGPL). Native Windows look, reliable tray icon, modest memory use. Electron is ruled out as too heavy for low-end PCs.
+- **Build:** PyInstaller, one-folder build zipped for release (one-file builds unpack to a temp folder at each start and trip antivirus more often).
+- **WoWSims Forever:** the app downloads the official release on first use of the Gear tab, after asking. The base download stays small for players who skip Gear, and WoWSims updates don’t wait on an Idiot Suite release. Its license and link show on the About page.
+- **Trust:** source on GitHub (RealMaeel); releases built by GitHub Actions from tagged commits so anyone can trace an .exe to its source; checksums published with each release. Unsigned builds will show a SmartScreen warning; the download page explains it. A code-signing certificate is a later option, since it costs money every year.
+- **Updates:** the app checks GitHub for a newer release at most once a day and only tells the player; it never updates itself silently. The check can be turned off.
+- **Addons** stay separate downloads from the app. The app works with whichever ones are installed.
+
+## Phases and testing
+
+Each phase ends with something Ed can install and use; nothing in a later phase starts before the earlier one works on his PC.
+
+1. **Feasibility check (no app code).** Run WoWSims Forever’s CLI headless with one character; confirm stat weights and time a run. Decides the Gear design and the bundling question.
+2. **App shell with the two existing modules.** Tray, first-run setup, Home, Chat Filter, Mob Stats, Settings, Activity, About. Import of old state files. The .exe build in GitHub Actions.
+3. **Gear v1.** Idiot Check - Gear addon (snapshot + tooltips), sim step, weights file, Gear tab.
+4. **Later.** Leveling help, LLM explanations, guide-notes library, session reports. First test for leveling: sim a low-level character with an endgame rotation and check that unlearned spells are skipped (the level 22 test already picked low spell ranks on its own).
+
+**Testing**
+
+- The engine code stays separate from the window, so it runs and is tested without a GUI. The existing Python tests and Lua mock-API tests keep passing.
+- New tests: WoW running or not, a module skipping work when its input didn’t change, atomic file writes, import of old state, snapshot-to-sim conversion with sample characters.
+- Each phase gets a test on Ed’s real install before release, as with the current addons.
+
+## Review decisions
+
+Settled in Gemini’s review (December 19, 2026):
+
+| Question | Decision |
+| --- | --- |
+| GUI framework | PySide6: native tray, current Windows look, one language |
+| WoWSims Forever | Download on first use of Gear, after asking |
+| Default Gear weights | Sim a reference character per spec with a script; ship the table |
+| No-LLM Chat Filter trainer | Skip; the addon already keeps its learning |
+| Logout detection | Process check plus a 3-second settle delay; no marker file |
+| Tooltip comparison | Equipped items only; weaker ring or trinket; 2H vs. MH+OH summed |
+| Gear addon name | Idiot Check - Gear; leveling help later as Idiot Check - Leveling |
+| Added from review | Single-instance lock, Ollama bind check, atomic writes for settings and state |
+
+Still open:
+
+- [ ] Done: the WoW Forever process is Wow.exe, the same name as retail, so the check also matches the \_forever\_ folder.
+- [ ] Done (December 19, 2026, wowsimcli v1.0.104): the CLI ships as its own download for Windows and Linux; a RaidSimRequest JSON built by the companion sims fine; bonus stats on the player change the result, so the stat-weight method works. A real character exported with /wse also converts and sims (37 s for a full weights run). Rotations: download WoWSims’ own, pinned to the CLI release. Phase 1 is complete.
