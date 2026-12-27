@@ -15,7 +15,18 @@ permissions:
   contents: write
 
 jobs:
+  addons:
+    # the WoW addons' own tests (Lua, with a mock WoW API), against the copies in addons/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.3
+      - name: Addon tests
+        run: bash addon-tests/run.sh
+
   windows:
+    needs: addons
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
