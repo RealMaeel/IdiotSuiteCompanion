@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
+from ..modules.play import show_name
 from .common import ago
 
 HONEST = "Combat logs don't show key presses, your current target, or why a cast was stopped."
@@ -187,7 +188,7 @@ class PlayTab(QWidget):
             self.who.blockSignals(True)
             self.who.clear()
             for _, name in chars:
-                self.who.addItem(name.split("-")[0])
+                self.who.addItem(show_name(name))
             if guids:
                 self.who.setCurrentIndex(guids.index(self.guid))
             self.who.blockSignals(False)

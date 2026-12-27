@@ -130,6 +130,15 @@ def test_run_reads_new_lines_once_and_finds_macros(eng, fake_wow):
     assert [x["id"] for x in play.tips(ctx, ME)] == ["cursor:Flamestrike"]
 
 
+def test_macros_of_the_right_character(fake_wow):
+    base = fake_wow / "WTF" / "Account" / "TESTACCT" / "4321"
+    for who in ("Ann-Oak", "Ann-Elm"):
+        (base / who).mkdir(parents=True)
+        (base / who / "macros-cache.txt").write_text(f'VER 3 01 "x" "1"\n/say {who}\nEND\n')
+    assert P.macro_bodies(str(fake_wow), "TESTACCT", "Ann-Elm-Realm-US") == ["/say Ann-Elm\n"]
+    assert P.show_name("Ann-Elm-Realm-US") == "Ann Elm" and P.show_name("Ann-Realm") == "Ann"
+
+
 def test_reads_logs_before_mob_stats_deletes_them(eng, fake_wow):
     log = fake_wow / "Logs" / "WoWCombatLog-121926_202228.txt"
     write_lines(log, MAGE + [cast("Blizzard")] * 5)

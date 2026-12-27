@@ -146,14 +146,20 @@ def totals(ch):
     return out
 
 
+def show_name(name):
+    """"First-Last-Realm-US" from the log -> "First Last"."""
+    parts = (name or "").split("-")
+    return " ".join(parts[:2]) if len(parts) > 3 else parts[0]
+
+
 # ---------------------------------------------------------------- your macros
 def macro_bodies(wow_dir, account, name):
     """Text of the account's macros and this character's own ones, from the game's macro files."""
     base = os.path.join(wow_dir or "", "WTF", "Account", account or "*")
-    first = re.split(r"[-\s]", (name or "").strip())[0].lower()  # the log adds the realm: "Name-Realm-US"
+    who = (name or "").lower() + "-"  # the log says "First-Last-Realm-US", the folder "First-Last"
     files = glob.glob(os.path.join(base, "macros-cache.txt"))
     files += [p for p in glob.glob(os.path.join(base, "*", "*", "macros-cache.txt"))
-              if re.split(r"[-\s]", os.path.basename(os.path.dirname(p)))[0].lower() == first]
+              if who.startswith(os.path.basename(os.path.dirname(p)).lower() + "-")]
     out = []
     for p in files:
         try:
