@@ -23,6 +23,7 @@ changes in plain words, keep answers short, and ask before anything hard to undo
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
 | `tests/` | Companion tests (pytest; a stand-in Qt when PySide6 isn't installed) |
 | `installer/` | Inno Setup script (per-user install, no admin) |
+| `docs/SPEC.md` | The original plan and decisions, with a "What changed since" list at the top. Read it before changing how a feature works; add to that list when a decision changes |
 | `ci/build.yml` | The GitHub workflow. **Keep `.github/workflows/build.yml` identical to it** |
 
 ## Commands
