@@ -27,6 +27,7 @@ local function ItemSpec(slot)
     if tonumber(enchant) and tonumber(enchant) ~= 0 then spec.enchant = tonumber(enchant) end
     if tonumber(suffix) and tonumber(suffix) ~= 0 then spec.random_suffix = tonumber(suffix) end
     if not spec.id then return false end
+    spec.name = link:match("%[(.-)%]") -- the sim's item list doesn't know every item by name
     return spec
 end
 
@@ -115,12 +116,16 @@ f:SetScript("OnEvent", function(self, event, arg1)
     if event == "PLAYER_ENTERING_WORLD" and ns.OnEnteringWorld then ns.OnEnteringWorld() end
 end)
 
--- /icgear: what the addon has saved and which weights are loaded
+-- /icgear: what the addon has saved and which weights are loaded; /icgear next: what to get next
 SLASH_IDIOTCHECKGEAR1 = "/icgear"
 SlashCmdList.IDIOTCHECKGEAR = function(msg)
     msg = strlower(strtrim(msg or ""))
     if msg == "options" or msg == "config" then
         if ns.OpenOptions then ns.OpenOptions() end
+        return
+    end
+    if msg == "next" then
+        ns.PrintPicks()
         return
     end
     if msg == "sets" then

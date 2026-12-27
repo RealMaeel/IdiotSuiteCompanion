@@ -3,6 +3,8 @@
 Input: IdiotCheck_Gear's SavedVariables (gear, talents, level saved out of combat).
 Work: WoWSims Forever sims the character with its spec's standard setup, once as is and once per stat
 with a little extra of that stat; the DPS differences are the weights.
+Then it looks for upgrades: WoWSims' current recommended gear and item list, each simmed on the character
+(gear_picks.py), and, if the local LLM is on, a written plan (gear_advice.py).
 Output: IdiotCheck_Gear\\GearWeights.lua, which the addon hands to Pawn, plus a Pawn scale tag to copy.
 """
 import hashlib
@@ -14,6 +16,8 @@ import time
 from ..core import atomic, paths, wowsims
 from ..core.module import Module, RunResult
 from ..vendor.trainer_core import LuaReader, as_list
+from . import gear_advice as A
+from . import gear_picks as P
 
 N_STATS, N_PSEUDO = 40, 40
 
@@ -214,7 +218,7 @@ def final_scale(result, survival):
     merged = dict(result["scale"])
     merged.update(survival)
     return merged
-METHOD = "5"  # bump when the stats measured change, so every character is simmed again
+METHOD = "6"  # bump when the stats measured change, so every character is simmed again
 
 
 def race_enum(token):
@@ -292,6 +296,7 @@ def build_request(setup, snap, iterations):
     return {"raid": raid, "encounter": encounter, "simOptions": {"iterations": iterations, "randomSeed": 1}}
 
 
+UNKNOWN_SUFFIX = re.compile(r"No random suffix with id:?\s*(\d+)", re.I)
 UNKNOWN_ITEM = re.compile(r"No item with id:?\s*(\d+)", re.I)
 
 
@@ -301,10 +306,16 @@ def sim_known_items(cli, request, workdir):
     is changed in place so the stat runs use the same gear."""
     skipped = []
     items = request["raid"]["parties"][0]["players"][0].get("equipment", {}).get("items", [])
-    for _ in range(len(items) + 1):
+    for _ in range(2 * len(items) + 1):
         try:
             return wowsims.run_sim(cli, request, workdir, "base"), skipped
         except ValueError as ex:
+            m = UNKNOWN_SUFFIX.search(str(ex))
+            worn = [it for it in items if m and int(it.get("random_suffix") or 0) == int(m.group(1))]
+            if worn:  # keep the item, without its "of the ..." stats
+                for it in worn:
+                    del it["random_suffix"]
+                continue
             m = UNKNOWN_ITEM.search(str(ex))
             if not m:
                 raise
@@ -379,6 +390,28 @@ def lua_weights(results):
     return "\n".join(lines)
 
 
+def lua_picks(results):
+    """The upgrades found, for item tooltips and /icgear next."""
+    from ..vendor.trainer_core import lua_str
+    lines = ["IdiotCheckGear_Picks = {"]
+    for name in sorted(results):
+        picks = (results[name].get("advice") or {}).get("picks") or []
+        if not picks:
+            continue
+        lines.append(f"  [{lua_str(name)}] = {{")
+        for p in picks:
+            gain = f"gain = {p['gain']:g}, " if p.get("gain") is not None else ""
+            lines.append(f"    {{ id = {int(p['id'])}, name = {lua_str(p['name'])}, slot = {lua_str(p['slot'])}, "
+                         f"{gain}stage = {lua_str(p.get('stage', ''))}, from = {lua_str(p['from'])} }},")
+        lines.append("  },")
+    lines += ["}", ""]
+    return "\n".join(lines)
+
+
+UPDATE_EVERY = 7 * 86400    # auto_update asks GitHub this often
+RETRY_ADVICE = 86400        # gear lists couldn't be read (offline?): try again after this long
+
+
 class Gear(Module):
     id = "gear"
     name = "Gear"
@@ -399,14 +432,49 @@ class Gear(Module):
     def results(self, ctx):
         return atomic.read_json(self.state(ctx).file("results.json"))
 
+    def engine_tag(self, ctx):
+        """The installed engine's version; only asks the engine again when its file changed."""
+        cli = self.cli(ctx)
+        if not cli:
+            return ""
+        st, info = self.state(ctx), os.stat(cli)
+        stamp = f"{cli}|{info.st_mtime_ns}|{info.st_size}"
+        if st.get("cli_stamp") != stamp or not st.get("cli_version"):
+            st.set("cli_version", wowsims.cli_version(cli) or "master")
+            st.set("cli_stamp", stamp)
+            st.save()
+        return st.get("cli_version")
+
+    def update_due(self, ctx):
+        cfg = self.cfg(ctx)
+        if not (cfg.get("auto_update") and cfg.get("downloads_ok")) or cfg.get("cli_path"):
+            return False
+        return time.time() - float(self.state(ctx).get("engine_checked") or 0) > UPDATE_EVERY
+
+    def _update_engine(self, ctx, say):
+        """Get the newest engine; its rotations, item list and recommended gear come with it."""
+        have = self.engine_tag(ctx)
+        self.state(ctx).set("engine_checked", time.time())
+        try:
+            _, tag = wowsims.download_latest(ctx.data_dir, say, have)
+        except Exception as ex:
+            say(f"Couldn't check for a newer sim engine ({ex}). Carrying on with {have}.")
+            return
+        if tag != have:
+            say(f"Sim engine and gear lists updated from {have} to {tag}; simming your characters again.")
+
+    def _fp_extra(self, ctx):
+        return ":".join((self.cfg(ctx).get("accuracy", "normal"), METHOD, self.engine_tag(ctx)))
+
     def _due(self, ctx):
         snaps = read_snapshots(ctx.wow_dir, ctx.settings.get("account"))
         done = self.results(ctx)
-        extra = self.cfg(ctx).get("accuracy", "normal") + ":" + METHOD
+        extra = self._fp_extra(ctx)
         due = {}
         for name, snap in snaps.items():
             prev = done.get(name, {})
-            if prev.get("fingerprint") != fingerprint(snap, extra):
+            retry = (prev.get("advice") or {}).get("retry_at")
+            if prev.get("fingerprint") != fingerprint(snap, extra) or (retry and time.time() > retry):
                 due[name] = snap
         return due, snaps
 
@@ -415,7 +483,7 @@ class Gear(Module):
 
     def needs_run(self, ctx, playing=False):
         due, _ = self._due(ctx)
-        if due:
+        if due or self.update_due(ctx):
             return True
         # survival weights changed: just rewrite GearWeights.lua (no sims)
         return bool(self.results(ctx)) and self.state(ctx).get("survival_hash") != self._survival_hash(ctx)
@@ -424,20 +492,21 @@ class Gear(Module):
         say = ctx.say(self.id)
         cfg = self.cfg(ctx)
         st = self.state(ctx)
-        cli = self.cli(ctx)
-        tag = wowsims.cli_version(cli) or "master"
-        st.set("cli_version", tag)
+        if self.update_due(ctx):
+            self._update_engine(ctx, say)
+        cli, tag = self.cli(ctx), self.engine_tag(ctx)
+        fp_extra = self._fp_extra(ctx)
         iterations = ACCURACY.get(cfg.get("accuracy", "normal"), 3000)
         due, snaps = self._due(ctx)
         results = self.results(ctx)
         workdir = st.file("work")
         os.makedirs(workdir, exist_ok=True)
-        simmed, problems = 0, []
+        simmed, problems, fresh = 0, [], []
         setups = {}
         for name, snap in due.items():
             key = (snap.get("class"), snap.get("tree"))
             spec = SPECS.get(key)
-            fp = fingerprint(snap, cfg.get("accuracy", "normal") + ":" + METHOD)
+            fp = fingerprint(snap, fp_extra)
             if not any(isinstance(g, dict) and g.get("id") for g in snap["gear"]):
                 results[name] = {"fingerprint": fp, "spec_name": "", "level": snap["level"], "scale": {},
                                  "generated": time.strftime("%Y-%m-%d %H:%M"), "raw": {},
@@ -447,6 +516,7 @@ class Gear(Module):
             if not spec:
                 results[name] = {"fingerprint": fp, "spec_name": "", "level": snap["level"], "scale": {},
                                  "generated": time.strftime("%Y-%m-%d %H:%M"), "note": NOT_SIMMED, "raw": {}}
+                results[name]["advice"] = self._advise(ctx, name, snap, cli, tag, None, None, 0, {}, workdir)
                 say(f"{name}: {NOT_SIMMED}")
                 continue
             spec_dir, spec_name, stats = spec
@@ -482,8 +552,11 @@ class Gear(Module):
                                  "raw": raw, "scale": scale, "note": note,
                                  "seconds": round(time.time() - t0, 1)}
                 simmed += 1
+                fresh.append(name)
                 say(f"{name}: done in {time.time() - t0:.0f} s, {base:.1f} DPS as geared. "
                     f"Top stats: {', '.join(k for k, _ in sorted(scale.items(), key=lambda kv: -kv[1])[:3])}.")
+                results[name]["advice"] = self._advise(ctx, name, snap, cli, tag, setups[spec_dir], request, base,
+                                                       raw, workdir)
             except Exception as ex:
                 problems.append(f"{name}: {ex}")
                 say(f"{name}: {ex}", "error")
@@ -491,6 +564,9 @@ class Gear(Module):
         for name in list(results):
             if name not in snaps:
                 del results[name]
+        self._write_plans(ctx, [n for n in fresh if n in results], results, tag)
+        if not problems:
+            wowsims.drop_old_specs(ctx.data_dir, tag)
         survival = survival_weights(cfg)
         out = {}
         for name, r in results.items():
@@ -500,7 +576,7 @@ class Gear(Module):
                 out[name] = dict(r, scale=final, survival_out=survival)
         atomic.write_json(st.file("results.json"), results)
         atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), "GearWeights.lua"),
-                          lua_weights(out))
+                          lua_weights(out) + lua_picks(results))
         if st.get("survival_hash") != self._survival_hash(ctx) and not simmed:
             say("Updated GearWeights.lua with your survival weights. /reload to use them in Pawn.")
         st.set("survival_hash", self._survival_hash(ctx))
@@ -510,6 +586,120 @@ class Gear(Module):
         if problems:
             return RunResult(False, "; ".join(problems)[:300])
         return RunResult(True, f"Simmed {simmed} character(s)." if simmed else "Weights file updated.")
+
+    # -- upgrades --------------------------------------------------------
+    def _advise(self, ctx, name, snap, cli, tag, setup, request, base, raw, workdir):
+        """What to get next for one character. Never raises: the weights stand without it."""
+        say, key = ctx.say(self.id), (snap.get("class"), snap.get("tree"))
+        if key not in P.PICKS:
+            return {}
+        try:
+            allow = bool(self.cfg(ctx).get("downloads_ok"))
+            db = P.load_db(ctx.data_dir, tag, allow, say)
+            sets = P.load_sets(cli, ctx.data_dir, tag, key, setup, allow, say)
+            advice = {"tag": tag, "spec": P.PICKS[key][1], "progress": P.progress(snap, sets),
+                      "simmed": request is not None,
+                      "phase": max([db.items[i].get("phase") or 1 for s in sets for i in s["ids"] if i in db.items]
+                                   or [1])}
+            advice.update(self._changes(ctx, key, tag, sets, db))
+            if request is None:
+                advice["picks"] = P.unsimmed_picks(snap, sets, db)
+            else:
+                rows = P.candidates(snap, raw, sets, db)
+                if rows:
+                    say(f"{name}: simming {len(rows)} possible upgrades...")
+                advice["picks"] = P.sim_picks(cli, request, base, rows, snap, db, workdir)
+                if advice["picks"]:
+                    best = advice["picks"][0]
+                    say(f"{name}: best upgrade found is {best['name']} (+{best['gain']:g} DPS), {best['from']}.")
+            return advice
+        except Exception as ex:
+            say(f"{name}: couldn't look for upgrades: {ex}", "error")
+            return {"error": f"Couldn't look for upgrades: {ex}", "retry_at": time.time() + RETRY_ADVICE}
+
+    def _changes(self, ctx, key, tag, sets, db):
+        """How the recommended gear moved since the last engine version, remembered until it moves again."""
+        st = self.state(ctx)
+        seen = dict(st.get("gear_sets") or {})
+        k = f"{key[0]}:{key[1]}"
+        old = seen.get(k) or {}
+        if old.get("tag") != tag:
+            changes = P.set_changes(old.get("sets"), sets, db)
+            keep = {"changes": changes, "changed_on": time.strftime("%b %d")} if changes else \
+                {"changes": old.get("changes") or [], "changed_on": old.get("changed_on", "")}
+            old = dict(keep, tag=tag, sets=sets)
+            seen[k] = old
+            st.set("gear_sets", seen)
+        return {"changes": old.get("changes") or [], "changed_on": old.get("changed_on", "")}
+
+    def _write_plans(self, ctx, names, results, tag):
+        """With the local LLM on: a written plan for each character simmed in this run."""
+        if not ctx.llm_on:
+            return
+        say, items = ctx.say(self.id), ()
+        for name in names:
+            r = results[name]
+            if len((r.get("advice") or {}).get("picks") or []) < 2:
+                continue
+            try:
+                items = items or [i["name"] for i in
+                                  P.load_db(ctx.data_dir, tag, False).items.values()]
+                r["plan"] = A.make_plan(ctx.settings.llm, name, r, items)
+                if r["plan"]:
+                    say(f"{name}: wrote a gear plan (Gear tab).")
+            except Exception as ex:
+                from .chatfilter import llm_error_reason
+                say(f"No written gear plan: {llm_error_reason(ex, ctx.settings.llm.get('model'))}", "error")
+                return  # the picks are there without it
+
+    def ask(self, ctx, name, question):
+        """Answer a question about a character's gear by simming what it's about. The LLM, if on, works out what
+        the question means and explains the result; without it the simmed numbers are the answer."""
+        cfg, cli, tag = self.cfg(ctx), self.cli(ctx), self.engine_tag(ctx)
+        snap = read_snapshots(ctx.wow_dir, ctx.settings.get("account")).get(name)
+        r = self.results(ctx).get(name) or {}
+        spec = SPECS.get(((snap or {}).get("class"), (snap or {}).get("tree")))
+        if not cli or not snap or not spec or not r.get("raw"):
+            return "This character hasn't been simmed yet, so there's nothing to compare with."
+        allow, quiet = bool(cfg.get("downloads_ok")), lambda *a: None
+        db = P.load_db(ctx.data_dir, tag, allow, quiet)
+        read, trouble = None, ""
+        if ctx.llm_on:
+            try:
+                read = A.read_question(ctx.settings.llm, question)
+            except Exception as ex:
+                from .chatfilter import llm_error_reason
+                trouble = f"(The LLM didn't answer: {llm_error_reason(ex, ctx.settings.llm.get('model'))})"
+        ids = A.find_items(question, snap, r["raw"], db, read, (r.get("advice") or {}).get("phase") or 1)
+        picks = []
+        if ids:
+            workdir = self.state(ctx).file("ask")
+            os.makedirs(workdir, exist_ok=True)
+            setup = load_setup(spec[0], cli, ctx.data_dir, tag, allow, quiet)
+            request = build_request(setup, snap, ACCURACY.get(cfg.get("accuracy", "normal"), 3000))
+            base, _ = sim_known_items(cli, request, workdir)
+            sets = P.load_sets(cli, ctx.data_dir, tag, (snap["class"], snap["tree"]), setup, allow, quiet)
+            picks = P.sim_picks(cli, request, base, P.candidates(snap, r["raw"], sets, db, ids), snap, db, workdir,
+                                keep_all=True)
+        lines = []
+        if ctx.llm_on and not trouble:
+            worn = ", ".join(f"{P.SLOT_NAMES[i]}: {w}" for i, w in enumerate(P.worn_names(snap, db)) if w)
+            try:
+                text = A.answer(ctx.settings.llm, question, name, r, picks, worn,
+                                [i["name"] for i in db.items.values()])
+                if text:
+                    lines += [text, ""]
+            except Exception as ex:
+                from .chatfilter import llm_error_reason
+                trouble = f"(The LLM didn't answer: {llm_error_reason(ex, ctx.settings.llm.get('model'))})"
+        if picks:
+            lines += ["Simmed on your character:"] + [P.pick_line(p) for p in picks]
+        elif ids:
+            lines.append("You already wear that, or it can't go in any of your slots.")
+        elif not lines:
+            lines.append("I couldn't tell which items you mean. Use an item's full name, a dungeon or a gear slot."
+                         + ("" if ctx.llm_on else " With the local LLM on (Settings), you can ask in your own words."))
+        return "\n".join(lines + ([trouble] if trouble else []))
 
     def status(self, ctx):
         res = self.results(ctx)

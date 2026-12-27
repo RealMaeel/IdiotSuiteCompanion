@@ -4,6 +4,7 @@ The command-line sim (wowsimcli) and each spec's standard setup (ui/specs/<class
 rotation, buffs, consumables, target) are downloaded only after the player agrees, and the setups are
 pinned to the same release as the engine so the two always match.
 """
+import hashlib
 import json
 import os
 import re
@@ -36,7 +37,9 @@ def find_cli(data_dir, configured=""):
 
 
 def _run(args, cwd=None, timeout=600):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+    # DO_NOT_TRACK: the engine otherwise sends crash reports (gear, talents) and timings to its developers;
+    # nothing about the player leaves this PC
+    return subprocess.run(args, cwd=cwd, env=dict(os.environ, DO_NOT_TRACK="1"), capture_output=True, text=True, timeout=timeout,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
@@ -71,18 +74,25 @@ def _get(url, timeout=60):
         return r.read()
 
 
-def download_latest(data_dir, say=print):
-    """Download the newest wowsimcli release for this OS. Returns (cli_path, tag)."""
+def download_latest(data_dir, say=print, have=""):
+    """Download the newest wowsimcli release for this OS. Returns (cli_path, tag). If `have` is already the
+    newest version, downloads nothing."""
     rel = json.loads(_get(f"https://api.github.com/repos/{REPO}/releases/latest").decode("utf-8"))
     tag = rel.get("tag_name", "")
+    if have and have == tag:
+        return find_cli(data_dir), tag
     plat = "windows_amd64" if os.name == "nt" else "linux_amd64"
     asset = next((a for a in rel.get("assets", []) if a.get("name") == f"wowsimcli_{plat}.zip"), None)
     if not asset:
         raise ValueError(f"Release {tag} has no wowsimcli_{plat}.zip.")
     say(f"Downloading the WoWSims sim engine {tag} ({asset.get('size', 0) // 1048576} MB)...")
+    blob = _get(asset["browser_download_url"], timeout=300)
+    digest = str(asset.get("digest") or "")  # GitHub's own checksum of the file
+    if digest.startswith("sha256:") and hashlib.sha256(blob).hexdigest() != digest[7:].lower():
+        raise ValueError("The downloaded sim engine doesn't match its checksum, so it wasn't installed.")
     zpath = os.path.join(engine_dir(data_dir), asset["name"])
     with open(zpath, "wb") as f:
-        f.write(_get(asset["browser_download_url"], timeout=300))
+        f.write(blob)
     cli = install_from_zip(zpath, data_dir)
     os.remove(zpath)
     say(f"Installed the sim engine {tag}.")
@@ -134,6 +144,41 @@ def ensure_file(data_dir, tag, rel, allow_download, say=print):
             if ex.code != 404:
                 raise
     raise FileNotFoundError(f"WoWSims has no setup for {spec_dir} ({last}).")
+
+
+def list_gear_sets(data_dir, tag, allow_download):
+    """Repo paths of every gear set WoWSims recommends in this release (one GitHub request, then kept)."""
+    cache = os.path.join(specs_root(data_dir, tag), "gear_sets.json")
+    try:
+        with open(cache, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        pass
+    if not allow_download:
+        raise FileNotFoundError("No gear lists yet, and downloads are off (Gear tab).")
+    try:
+        raw = _get(f"https://api.github.com/repos/{REPO}/git/trees/{tag or 'master'}?recursive=1")
+    except urllib.error.HTTPError as ex:
+        if ex.code != 404:
+            raise
+        raw = _get(f"https://api.github.com/repos/{REPO}/git/trees/master?recursive=1")
+    paths = [t.get("path", "") for t in json.loads(raw.decode("utf-8")).get("tree", [])]
+    paths = sorted(p for p in paths if re.match(r"ui/specs/.+/gear_sets/.+\.gear\.(json|siml)$", p))
+    if not paths:
+        raise ValueError("WoWSims' list of gear sets came back empty.")
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    with open(cache + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(paths, f)
+    os.replace(cache + ".tmp", cache)
+    return paths
+
+
+def drop_old_specs(data_dir, tag):
+    """Delete the setups and lists kept for engine versions that aren't installed any more."""
+    folder = os.path.dirname(specs_root(data_dir, tag))
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        if name not in (tag, "master") and re.fullmatch(r"v\d+\.\d+\.\d+", name):
+            shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
 
 
 def _fetch_tree(root, ref, rel, seen):

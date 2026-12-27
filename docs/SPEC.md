@@ -34,6 +34,18 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   and review); see `AGENTS.md`.
 - **Update check:** runs every time the companion starts (was: at most once a day), plus "Check for updates" on the
   About tab. Installing still takes a press of **Update now** (RealMaeel, December 27, 2026).
+- **Gear follows what's current** (RealMaeel, December 27, 2026): after the weights, the companion looks for upgrades in
+  WoWSims Forever's recommended gear sets for the spec (pre-raid, raid) and its item list, and sims each one on the
+  character; leveling characters get the best items for their level. Shown on the Gear tab, in item tooltips and with
+  `/icgear next`. Healers and tanks get the recommended list without gains. The lists come with the engine's
+  release, so "Keep the sim engine and gear lists up to date" (off by default, about once a week) keeps rotations,
+  weights and lists current together, and a new engine sims everyone again. Changes in the lists are shown.
+  Not used: Warcraft Logs, because its API terms don't allow showing its data in add-ons or keeping copies, or
+  putting a key in an open source project; guide sites, because of the no-scraping rule.
+- **The LLM in Gear** (optional): writes a plan (what to go for first and why) from the simmed upgrades and
+  understands questions asked in the player's own words. It picks from numbered items only, and any text with a
+  number or item name that isn't in its facts is dropped. Without it, the upgrades and the Ask box still work.
+- **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview
 

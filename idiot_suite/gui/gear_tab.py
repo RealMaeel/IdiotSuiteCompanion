@@ -1,15 +1,18 @@
-"""Gear tab: the sim engine, accuracy, and each character's simmed weights with a Pawn copy button."""
+"""Gear tab: the sim engine, accuracy, what each character should get next, questions about gear, and the simmed
+weights with a Pawn copy button."""
 import threading
 import time
 
 from PySide6.QtCore import Qt, QObject, Signal
-from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
-                               QGroupBox, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPlainTextEdit,
-                               QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
+                               QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPlainTextEdit,
+                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from .. import APP_NAME
 from ..core import wowsims
 from ..modules import gear as G
+from ..modules import gear_advice as A
+from ..modules import gear_picks as P
 from .common import ago
 
 SURVIVAL_LABELS = {
@@ -45,8 +48,23 @@ def row_text(name, r):
     return f"{text} - last simmed {when}" if when else text
 
 
+def next_text(r):
+    """What to get next, for one character: the LLM's plan first if there is one, then every upgrade found."""
+    advice = r.get("advice") or {}
+    if not advice:
+        return "Upgrades show here after this character's next sim."
+    lines = []
+    if r.get("plan"):
+        lines += ["Plan (written by your local LLM from the sims below):"] + A.plan_lines(r["plan"]) + [""]
+    healer = advice.get("simmed") is False
+    lines.append("Recommended gear you don't wear yet (healer and tank gear isn't simmed):" if healer
+                 else "Upgrades, each simmed on this character:")
+    return "\n".join(lines + P.advice_lines(advice))
+
+
 class _Done(QObject):
     finished = Signal(str, bool)
+    answered = Signal(str)
 
 
 class GearTab(QWidget):
@@ -57,7 +75,15 @@ class GearTab(QWidget):
         self.cfg = self.eng.settings.module("gear")
         self.done = _Done()
         self.done.finished.connect(self._download_finished)
-        lay = QVBoxLayout(self)
+        self.done.answered.connect(self._answered)
+        # scrolls, so the window can stay smaller than everything in here
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll, page = QScrollArea(), QWidget()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(page)
+        outer.addWidget(scroll)
+        lay = QVBoxLayout(page)
 
         g = QGroupBox("Sim engine (WoWSims Forever)")
         v = QVBoxLayout(g)
@@ -65,7 +91,7 @@ class GearTab(QWidget):
         self.engine.setWordWrap(True)
         v.addWidget(self.engine)
         row = QHBoxLayout()
-        self.dl = QPushButton("Download sim engine...")
+        self.dl = QPushButton("Download or update sim engine...")
         self.dl.clicked.connect(self._download)
         row.addWidget(self.dl)
         z = QPushButton("Use a zip I downloaded...")
@@ -83,6 +109,10 @@ class GearTab(QWidget):
         self.acc.currentIndexChanged.connect(self._accuracy)
         form.addRow("Accuracy:", self.acc)
         v.addLayout(form)
+        self.auto = QCheckBox("Keep the sim engine and gear lists up to date (checks GitHub about once a week)")
+        self.auto.setChecked(bool(self.cfg.get("auto_update")))
+        self.auto.toggled.connect(self._auto)
+        v.addWidget(self.auto)
         credit = QLabel(f"{wowsims.CREDIT} Downloads come only from github.com/wowsims/forever, and only "
                         "after you agree.")
         credit.setWordWrap(True)
@@ -92,8 +122,29 @@ class GearTab(QWidget):
         g = QGroupBox("Your characters")
         v = QVBoxLayout(g)
         self.chars = QListWidget()
+        self.chars.setMaximumHeight(130)
         self.chars.currentRowChanged.connect(self._show_char)
         v.addWidget(self.chars)
+        v.addWidget(QLabel("What to get next:"))
+        self.next = QPlainTextEdit()
+        self.next.setReadOnly(True)
+        self.next.setMinimumHeight(200)
+        v.addWidget(self.next)
+        row = QHBoxLayout()
+        self.question = QLineEdit()
+        self.question.setPlaceholderText("Ask about gear: an item's name, a dungeon or a slot")
+        self.question.returnPressed.connect(self._ask)
+        row.addWidget(self.question, 1)
+        self.ask_btn = QPushButton("Ask")
+        self.ask_btn.clicked.connect(self._ask)
+        row.addWidget(self.ask_btn)
+        v.addLayout(row)
+        self.reply = QPlainTextEdit()
+        self.reply.setReadOnly(True)
+        self.reply.setMinimumHeight(150)
+        self.reply.setVisible(False)  # until something is asked
+        v.addWidget(self.reply)
+        v.addWidget(QLabel("Stat weights:"))
         self.detail = QPlainTextEdit()
         self.detail.setReadOnly(True)
         self.detail.setMaximumHeight(150)
@@ -147,7 +198,7 @@ class GearTab(QWidget):
         if QMessageBox.question(
                 self, APP_NAME,
                 "Download the WoWSims Forever sim engine (about 10 MB) from github.com/wowsims/forever, and "
-                "each spec's standard setup when it's first needed?\n\nIt's free and open source (MIT). "
+                "each spec's standard setup, recommended gear and item list when they're first needed?\n\nIt's free and open source (MIT). "
                 "Nothing else is downloaded.") != QMessageBox.StandardButton.Yes:
             return
         self.cfg["downloads_ok"] = True
@@ -170,6 +221,35 @@ class GearTab(QWidget):
         if not ok:
             QMessageBox.warning(self, APP_NAME, f"Download failed: {err}")
         self.win.changed()
+
+    def _auto(self, on):
+        self.cfg["auto_update"] = bool(on)
+        if on:
+            self.cfg["downloads_ok"] = True  # the box says what it downloads and from where
+        self.eng.settings.save()
+        self.win.changed()
+
+    def _ask(self):
+        row, text = int(self.chars.currentRow()), self.question.text().strip()
+        if not text or not 0 <= row < len(self.names) or not self.ask_btn.isEnabled():
+            return
+        name, ctx = self.names[row], self.eng.ctx
+        self.ask_btn.setEnabled(False)
+        self.reply.setVisible(True)
+        self.reply.setPlainText(f"Checking for {name}...")
+
+        def work():
+            try:
+                out = self.mod.ask(ctx, name, text)
+            except Exception as ex:
+                out = f"Couldn't check that: {ex}"
+            self.done.answered.emit(out)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _answered(self, text):
+        self.ask_btn.setEnabled(True)
+        self.reply.setPlainText(text)
 
     def _from_zip(self):
         path, _ = QFileDialog.getOpenFileName(self, "WoWSims sim engine zip", "",
@@ -226,9 +306,11 @@ class GearTab(QWidget):
         row = int(row)
         if row < 0 or row >= len(self.names):
             self.detail.setPlainText("")
+            self._show_next("")
             self.copy.setEnabled(False)
             return
         r = res.get(self.names[row], {})
+        self._show_next(next_text(r))
         lines = []
         surv = G.survival_weights(self.cfg)
         final = G.final_scale(r, surv)
@@ -246,6 +328,10 @@ class GearTab(QWidget):
             lines.append(r["note"])
         self.detail.setPlainText("\n".join(lines))
         self.copy.setEnabled(bool(r.get("pawn")))
+
+    def _show_next(self, text):
+        if self.next.toPlainText() != text:  # refreshes run often: don't jump back to the top while reading
+            self.next.setPlainText(text)
 
     def _copy(self):
         row = int(self.chars.currentRow())
