@@ -28,6 +28,12 @@ The five addons (Idiot Filter, Idiot Filter Notes, Idiot Check - Range, Mob Stat
 
 From the command line: `python -m idiot_suite addons` lists them, `addons --install` installs or updates them.
 
+## Working on it with Claude Code and Gemini
+
+`AGENTS.md` is the project guide both AI tools read (Claude Code through `CLAUDE.md`, Gemini CLI through
+`GEMINI.md` and `.gemini/settings.json`). In Claude Code, `/gemini-design <feature>` asks Gemini for the
+player-facing design first, and `/gemini-review` has Gemini review the current changes.
+
 ## Make a release
 
 1. Put this folder on GitHub as `RealMaeel/IdiotSuiteCompanion`, with `ci\build.yml` copied to `.github\workflows\build.yml`.
