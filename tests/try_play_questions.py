@@ -37,18 +37,41 @@ CASES = [  # question, spell, topics that count as right
     ("how do I beat the last boss in Zul'Farrak", "", ("other",)),
     ("who did the most damage in my group", "", ("other",)),
 ]
+UNSEEN = [  # written after the wording was tuned on CASES; don't tune on these
+    ("my polymorph never goes off, whats wrong", "Polymorph", ("failed", "stopped")),
+    ("how come frost nova didnt work", "Frost Nova", ("failed",)),
+    ("am I casting out of range a lot?", "", ("failed",)),
+    ("do I cancel my casts too often", "", ("stopped",)),
+    ("how many arcane misiles did I do", "Arcane Missiles", ("used",)),
+    ("what is my favourite spell", "", ("used",)),
+    ("number of blinks this week?", "Blink", ("used",)),
+    ("can I put counterspell on a mouseover", "Counterspell", ("macro",)),
+    ("write me something I can bind for flamestrike", "Flamestrike", ("macro",)),
+    ("any tips for me?", "", ("improve",)),
+    ("what am I doing wrong", "", ("improve", "failed", "stopped")),
+    ("is intellect better than spell power", "", ("other",)),
+    ("where do I find a better wand", "", ("other",)),
+    ("how much health does Onyxia have", "", ("other",)),
+    ("is my friend a good healer", "", ("other",)),
+]
 
 
 def main():
     model = sys.argv[1] if len(sys.argv) > 1 else "phi4-mini"
+    for title, cases in (("Tuned on these", CASES), ("Unseen", UNSEEN)):
+        print(title)
+        score(cases, model)
+
+
+def score(cases, model):
     right, t0 = 0, time.time()
-    for q, spell, topics in CASES:
+    for q, spell, topics in cases:
         got = read_question(q, SPELLS, "http://127.0.0.1:11434", model)
         ok = got[0] == spell and got[1] in topics
         right += ok
         print(f"{'ok   ' if ok else 'WRONG'} {q} -> {got}" + ("" if ok else f"  (wanted {spell or 'no spell'}, "
                                                                           f"{' or '.join(topics)})"))
-    print(f"{right}/{len(CASES)} right with {model}, {time.time() - t0:.0f} s")
+    print(f"{right}/{len(cases)} right with {model}, {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ or the current target, so no tip claims to know those.
 """
 import csv
 import datetime
+import difflib
 import glob
 import json
 import os
@@ -16,7 +17,7 @@ import re
 import time
 import urllib.request
 
-from ..core import atomic, llm, logs, paths
+from ..core import atomic, llm, logs, paths, wowproc
 from ..core.module import Module, RunResult
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags, seconds
 from .mobstats import LOG_GLOB
@@ -293,26 +294,39 @@ def mage_tips(t, bodies, failed, every):
 # ---------------------------------------------------------------- questions (optional LLM)
 TOPICS = {
     "stopped": "casts that were interrupted, cancelled or didn't finish",
-    "failed": "casts that failed, gave an error or didn't go off",
+    "failed": "casts that failed, gave an error, weren't ready, were out of range or didn't go off",
     "used": "how often a spell was cast, or which spells are used most",
     "macro": "asking for a macro or a keybind trick",
-    "improve": "what to do better, general advice",
-    "other": "anything else: damage, gear, talents, bosses, other players, how the game works",
+    "improve": "what to do better with the spells they cast, general advice on their play",
+    "other": "anything else: damage numbers, gear, talents, leveling, bosses, other players, how the game works",
 }
 
 
+def named_spell(question, spells):
+    """The spell a question names ('' if none), allowing plurals and small typos. Done here and not by the
+    LLM, because phi4-mini names spells the player never mentioned."""
+    words = re.findall(r"[a-z']+", question.lower())
+    best, score = "", 0.86
+    for s in sorted(spells, key=lambda x: (-len(x), x)):  # the longest name wins a tie
+        n = len(s.split())
+        for i in range(len(words) - n + 1):
+            said = " ".join(words[i:i + n])
+            r = 1.0 if said in (s.lower(), s.lower() + "s") else difflib.SequenceMatcher(None, said, s.lower()).ratio()
+            if r > score:
+                best, score = s, r
+    return best
+
+
 def read_question(question, spells, url, model, keep_alive="1m", timeout=60):
-    """Ask the local LLM which spell and topic a question is about. Returns (spell or '', topic).
-    It only picks from fixed choices: phi4-mini makes things up when it writes the answer itself."""
+    """Which spell and topic a question is about: (spell or '', topic). The local LLM only picks the topic,
+    from fixed choices: phi4-mini makes things up when it writes the answer itself."""
     if not llm.is_local_url(url):
         raise ValueError("The companion only talks to an Ollama on this PC.")
-    schema = {"type": "object", "required": ["spell", "topic"], "properties": {
-        "spell": {"type": "string", "enum": list(spells) + ["none"]},
+    schema = {"type": "object", "required": ["topic"], "properties": {
         "topic": {"type": "string", "enum": list(TOPICS)}}}
     system = ("You sort a World of Warcraft player's question about their own play. Reply with JSON only.\n"
-              "spell: the spell the question names, spelled as in the list, or none if it names no spell.\n"
               "topic: one of these:\n" + "\n".join(f"- {k}: {v}" for k, v in TOPICS.items())
-              + "\nSpells: " + ", ".join(spells))
+)
     body = {"model": model, "stream": False, "format": schema, "keep_alive": keep_alive,
             "options": {"temperature": 0, "num_ctx": 4096},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": question[:500]}]}
@@ -320,8 +334,8 @@ def read_question(question, spells, url, model, keep_alive="1m", timeout=60):
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         got = json.loads(json.loads(r.read().decode("utf-8"))["message"]["content"])
-    spell, topic = got.get("spell"), got.get("topic")
-    return (spell if spell in spells else ""), (topic if topic in TOPICS else "other")
+    topic = got.get("topic")
+    return named_spell(question, spells), (topic if topic in TOPICS else "other")
 
 
 def answer(t, found, spell, topic):
@@ -461,6 +475,7 @@ class Play(Module):
         t = self.totals(ctx, guid)
         seen = set(t["cast"]) | set(t["failed"])
         cfg = ctx.settings.llm
+        keep = "10s" if wowproc.forever_running(ctx.wow_dir) else cfg.get("keep_alive", "1m")  # give WoW its memory back
         spell, topic = read_question(question, sorted(seen), cfg.get("url", ""), cfg.get("model", "phi4-mini"),
-                                     cfg.get("keep_alive", "1m"))
+                                     keep)
         return answer(t, self.tips(ctx, guid), spell, topic)

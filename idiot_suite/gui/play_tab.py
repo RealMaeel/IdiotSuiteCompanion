@@ -227,6 +227,9 @@ class PlayTab(QWidget):
         def work():
             try:
                 self.answer.ready.emit(self.mod.ask(self.eng.ctx, guid, q), True)
+            except OSError:
+                self.answer.ready.emit("The local LLM isn't answering. Check that Ollama is running (Settings, Check "
+                                       "Ollama), then ask again.", False)
             except Exception as ex:  # shown to the player, never crashes the app
                 self.answer.ready.emit(f"Couldn't get an answer from the local LLM: {ex}", False)
 

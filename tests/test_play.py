@@ -185,8 +185,16 @@ def test_question_stays_local_and_in_the_choices(monkeypatch):
             sent.update(json.loads(req.data))
             return R(got)
         monkeypatch.setattr(P.urllib.request, "urlopen", go)
-        return P.read_question("why?", ["Fireball"], "http://127.0.0.1:11434", "m")
+        return P.read_question("why does fireball stop?", ["Fireball"], "http://127.0.0.1:11434", "m")
 
-    assert fake({"spell": "Fireball", "topic": "stopped"}) == ("Fireball", "stopped")
-    assert sent["format"]["properties"]["spell"]["enum"] == ["Fireball", "none"]
-    assert fake({"spell": "Pyroblast", "topic": "dps"}) == ("", "other")
+    assert fake({"topic": "stopped"}) == ("Fireball", "stopped")
+    assert list(sent["format"]["properties"]) == ["topic"]
+    assert fake({"topic": "dps"})[1] == "other"
+
+
+def test_spell_named_in_a_question():
+    spells = ["Arcane Blast", "Arcane Missiles", "Blizzard", "Fire Blast", "Shoot", "Blink"]
+    for q, want in (("why do my arcane blasts stop?", "Arcane Blast"), ("arcane misiles not ready", "Arcane Missiles"),
+                    ("fire blast!", "Fire Blast"), ("what errors do I get the most?", ""), ("blizard macro", "Blizzard"),
+                    ("is there a macro that would help me?", ""), ("what should I do", ""), ("", "")):
+        assert P.named_spell(q, spells) == want, q
