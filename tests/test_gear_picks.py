@@ -1,4 +1,4 @@
-"""What to get next: current gear lists, simmed upgrades, the LLM plan and questions, and engine updates."""
+"""What to get next: current gear lists, simmed upgrades, questions, and engine updates."""
 import hashlib
 import io
 import json
@@ -112,7 +112,8 @@ def test_run_finds_simmed_upgrades_without_the_llm(data_dir, fake_wow, fake_cli)
     picks = {p["name"]: p for p in r["advice"]["picks"]}
     assert picks["Mighty Helm"]["gain"] == pytest.approx(20) and picks["Mighty Helm"]["stage"] == "pre-raid"
     assert picks["Handy Belt"]["from"] == "quest: Belts (Shadowfang Keep)"
-    assert "plan" not in r                                            # the LLM is off
+    assert r["advice"]["trips"][0]["place"] == "Shadowfang Keep"
+    assert r["advice"]["trips"][0]["gain"] == pytest.approx(30)       # helm and belt simmed together
     lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_Gear" / "GearWeights.lua").read_text()
     assert "IdiotCheckGear_Picks" in lua and 'name = "Mighty Helm", slot = "Head", gain = 20' in lua
     assert not eng.module("gear").needs_run(eng.ctx)
@@ -132,66 +133,65 @@ def test_missing_lists_keep_the_weights_and_retry_later(data_dir, fake_wow, fake
     assert m.needs_run(eng.ctx)
 
 
-# ---------------------------------------------------------------- the LLM part
+def test_trips_group_by_place_and_put_random_drops_last():
+    def pick(name, slot, gain, kind, place):
+        return {"id": 1, "name": name, "slot": slot, "gain": gain, "kind": kind, "place": place}
+    out = P.trips([pick("Earthshaker", "Main hand", 30, "random", ""), pick("Hat", "Head", 8, "dungeon", "Stratholme"),
+                   pick("Boots", "Feet", 7, "dungeon", "Stratholme"), pick("Hat 2", "Head", 6, "dungeon", "Stratholme"),
+                   pick("Belt", "Waist", 9, "crafted", "Tailoring"), pick("Bad", "Legs", -2, "quest", "Azshara")])
+    assert [t["place"] for t in out] == ["Tailoring", "Stratholme", ""]
+    assert [i["name"] for i in out[1]["items"]] == ["Hat", "Boots"]
+    assert P.trip_line(out[1]) == "Stratholme: Hat + Boots (+8 DPS together)"
+    assert P.trip_line(out[2]).startswith("Random drops")
+
+
+# ---------------------------------------------------------------- questions, with and without the LLM
 def with_llm(eng, monkeypatch, reply):
     eng.settings.llm.update(enabled=True)
     calls = []
 
     def chat(llm, system, user, schema, timeout=0):
-        calls.append((system, user))
-        out = reply(system, user)
-        if isinstance(out, Exception):
-            raise out
-        return out
+        calls.append(user)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
     monkeypatch.setattr(A, "chat", chat)
     return calls
-
-
-def test_plan_uses_only_listed_items_and_true_numbers(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
-    eng = gear_engine(data_dir, fake_wow, fake_cli)
-    put_lists(data_dir)
-    calls = with_llm(eng, monkeypatch, lambda s, u: {
-        "steps": [{"item": 2, "why": "It comes from a quest."}, {"item": 1, "why": "It gives +999 DPS."},
-                  {"item": 1, "why": "again"}, {"item": 77, "why": "made up"}, {"item": 0, "why": "none"}],
-        "summary": "Go get the Raid Helm first."})
-    eng.runner.run_modules()
-    plan = eng.module("gear").results(eng.ctx)["Testy Shaman"]["plan"]
-    assert len(calls) == 1 and "1. " in calls[0][1]
-    assert len(plan["steps"]) == 2 and plan["steps"][0]["why"] == "It comes from a quest."
-    assert plan["steps"][1]["why"] == ""        # 999 isn't in the facts
-    assert plan["summary"] == ""                # Raid Helm is a real item, but not one it was given
-
-
-def test_llm_trouble_leaves_the_upgrades(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
-    eng = gear_engine(data_dir, fake_wow, fake_cli)
-    put_lists(data_dir)
-    with_llm(eng, monkeypatch, lambda s, u: ConnectionRefusedError("connection refused"))
-    assert eng.runner.run_modules()["gear"].ok
-    r = eng.module("gear").results(eng.ctx)["Testy Shaman"]
-    assert r["advice"]["picks"] and not r.get("plan")
-
-
-def test_plan_waits_until_wow_is_closed(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
-    from idiot_suite.core import wowproc
-    eng = gear_engine(data_dir, fake_wow, fake_cli)
-    put_lists(data_dir)
-    calls = with_llm(eng, monkeypatch, lambda s, u: {"steps": [{"item": 1, "why": ""}], "summary": ""})
-    m = eng.module("gear")
-    wowproc.set_override(lambda d: True)
-    assert "gear" in eng.runner.step()                                # simmed at character select...
-    assert m.results(eng.ctx)["Testy Shaman"]["advice"]["picks"] and not calls   # ...without the LLM
-    assert eng.runner.step() == {}
-    wowproc.set_override(lambda d: False)
-    assert "gear" in eng.runner.step()
-    assert len(calls) == 1 and m.results(eng.ctx)["Testy Shaman"]["plan"]["steps"]
-    assert not m.needs_run(eng.ctx)                                   # once for each sim
-    eng.runner.run_modules(force=True)
-    assert len(calls) == 1
 
 
 def test_chat_only_talks_to_this_pc():
     with pytest.raises(ValueError):
         A.chat({"url": "http://192.168.1.9:11434"}, "s", "u", {})
+
+
+def test_llm_choices_are_limited_to_the_lists(monkeypatch):
+    monkeypatch.setattr(A, "chat", lambda *a, **k: {"slots": ["feet", "tail"], "skip": ["raid", "raid", "fun"],
+                                                    "only": ["raid", "quest"]})
+    assert A.read_question({}, "x") == {"slots": ["feet"], "skip": ["raid"], "only": ["quest"]}
+
+
+def test_understanding_names_without_the_llm():
+    db = P.ItemDb(dict(DB, items=ITEMS + [
+        item(9100, "Reef Axe", 13), item(9101, "Encarmine Boots", 10, src={"quest": {"name": "Q", "zoneId": 15}}),
+        item(9102, "Defias Boots", 10, src={"drop": {"npcId": 7, "zoneId": 1581}})],
+        zones=DB["zones"] + [{"id": 15, "name": "Dustwallow Marsh"}, {"id": 1581, "name": "The Deadmines"}]))
+    see = lambda q, read=None: A.understand(q, db, read)
+    # the questions a small model got wrong on real characters
+    assert see("is teh reef ax any good")["items"] == [9100]
+    w = see("are there good boots from deadmines")
+    assert w["items"] == [] and w["places"] == ["The Deadmines"] and w["slots"] == [10]
+    w = see("whats the best thing for me in SFK")
+    assert w["places"] == ["Shadowfang Keep"] and not w["items"] and not w["slots"]
+    assert see("should i get a new belt")["slots"] == [8]
+    w = see("what should I do first")
+    assert not w["items"] and not w["places"] and not w["slots"] and w["kinds"] is None
+    assert see("how good is Encarmine")["items"] == [9101]             # part of a name
+    # what the LLM adds
+    read = {"slots": ["feet"], "skip": ["raid"], "only": []}
+    w = see("something for my toes but I can't raid", read)
+    assert w["slots"] == [10] and w["kinds"] == set(P.KINDS) - {"raid"}
+    assert A.scope(w) == "feet, without raids"
+    assert see("reef axe", read)["kinds"] is None                     # a named item is just that item
 
 
 def test_questions(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
@@ -200,22 +200,29 @@ def test_questions(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
     eng.runner.run_modules()
     m = eng.module("gear")
     ask = lambda q: m.ask(eng.ctx, "Testy Shaman", q)
-    # without the LLM: item names, dungeon short names and slots
-    assert "Mighty Helm  +20 DPS" in ask("is Mighty Helm good?")
-    assert "Handy Belt" in ask("any belt for me?") and "Mighty Helm" not in ask("any belt for me?")
-    assert "Mighty Helm" in ask("what should I get in SFK") and "Handy Belt" in ask("what should I get in SFK")
-    assert "couldn't tell" in ask("hello there")
+    assert ask("is Mighty Helm good?").startswith("Yes, Mighty Helm is an upgrade: +20 DPS")
+    assert ask("is mihgty helm good?").startswith("Yes, Mighty Helm")
+    assert ask("any belt for me?").startswith("Best for you (waist): Handy Belt, +10 DPS")
+    out = ask("what should I get in SFK")
+    assert out.startswith("Best for you (from Shadowfang Keep): Mighty Helm") and "Handy Belt" in out
+    assert "Shadowfang Keep: Mighty Helm" in ask("what should I do first")
+    assert "needs about level 60" in ask("is Raid Helm good")
     assert "hasn't been simmed" in m.ask(eng.ctx, "Nobody", "helm?")
-    # with it: typos are understood, and the answer comes with the numbers under it
-    with_llm(eng, monkeypatch, lambda s, u: {"items": ["Mihgty Helm"], "places": [], "slots": []}
-             if s == A.READ_SYSTEM else {"answer": "Yes, it is worth 20 DPS."})
-    out = ask("is teh mihgty hlem any good")
-    assert out.startswith("Yes, it is worth 20 DPS.") and "Mighty Helm  +20 DPS" in out
-    # an answer that strays from the sims is dropped; the numbers stay
-    with_llm(eng, monkeypatch, lambda s, u: {"items": ["Mighty Helm"]} if s == A.READ_SYSTEM
-             else {"answer": "It gives 500 DPS."})
-    out = ask("mighty helm?")
-    assert "500" not in out and "Mighty Helm  +20 DPS" in out
+    # with it: conditions in your own words
+    calls = with_llm(eng, monkeypatch, {"slots": [], "skip": [], "only": ["vendor"]})
+    out = ask("what can I just buy")
+    assert out.startswith("Best for you (only vendors): Horde Gloves, +5 DPS") and "Mighty Helm" not in out
+    assert len(calls) == 1
+    with_llm(eng, monkeypatch, ConnectionRefusedError("connection refused"))
+    out = ask("any belt for me?")
+    assert "Handy Belt, +10 DPS" in out and "The LLM didn't answer" in out
+
+
+def test_no_llm_calls_during_a_run(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
+    eng = gear_engine(data_dir, fake_wow, fake_cli)
+    put_lists(data_dir)
+    calls = with_llm(eng, monkeypatch, {})
+    assert eng.runner.run_modules()["gear"].ok and calls == []
 
 
 # ---------------------------------------------------------------- staying current

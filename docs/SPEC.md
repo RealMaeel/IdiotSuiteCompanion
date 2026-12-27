@@ -42,9 +42,11 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   weights and lists current together, and a new engine sims everyone again. Changes in the lists are shown.
   Not used: Warcraft Logs, because its API terms don't allow showing its data in add-ons or keeping copies, or
   putting a key in an open source project; guide sites, because of the no-scraping rule.
-- **The LLM in Gear** (optional): writes a plan (what to go for first and why) from the simmed upgrades and
-  understands questions asked in the player's own words. It picks from numbered items only, and any text with a
-  number or item name that isn't in its facts is dropped. The plan is written once per sim, never while WoW is open. Without it, the upgrades and the Ask box still work.
+- **Upgrades are grouped by where to go**, each group simmed together, with random world drops last. No LLM needed.
+- **The LLM in Gear** (optional) only works out what a question in the Ask box means, choosing from fixed lists (slots,
+  and ways of getting gear to skip or keep, like "I can't raid"). The sims give the answer and the code words it.
+  Letting phi4-mini write plans and answers was tried on RealMaeel's characters on December 27, 2026 and dropped: it
+  named wrong items and made up reasons. Without the LLM, item names, places and slots still work, typos included.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

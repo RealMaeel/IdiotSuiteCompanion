@@ -4,7 +4,7 @@ Input: IdiotCheck_Gear's SavedVariables (gear, talents, level saved out of comba
 Work: WoWSims Forever sims the character with its spec's standard setup, once as is and once per stat
 with a little extra of that stat; the DPS differences are the weights.
 Then it looks for upgrades: WoWSims' current recommended gear and item list, each simmed on the character
-(gear_picks.py), and, if the local LLM is on, a written plan (gear_advice.py).
+(gear_picks.py). Questions about gear are answered the same way (gear_advice.py).
 Output: IdiotCheck_Gear\\GearWeights.lua, which the addon hands to Pawn, plus a Pawn scale tag to copy.
 """
 import hashlib
@@ -13,7 +13,7 @@ import os
 import re
 import time
 
-from ..core import atomic, paths, wowproc, wowsims
+from ..core import atomic, paths, wowsims
 from ..core.module import Module, RunResult
 from ..vendor.trainer_core import LuaReader, as_list
 from . import gear_advice as A
@@ -485,8 +485,6 @@ class Gear(Module):
         due, _ = self._due(ctx)
         if due or self.update_due(ctx):
             return True
-        if self._plans_due(ctx, self.results(ctx)):
-            return True
         # survival weights changed: just rewrite GearWeights.lua (no sims)
         return bool(self.results(ctx)) and self.state(ctx).get("survival_hash") != self._survival_hash(ctx)
 
@@ -552,7 +550,7 @@ class Gear(Module):
                                  "class": snap.get("class", ""), "tree": snap.get("tree", 0),
                                  "generated": time.strftime("%Y-%m-%d %H:%M"), "base_dps": round(base, 1),
                                  "raw": raw, "scale": scale, "note": note,
-                                 "seconds": round(time.time() - t0, 1), "plan_due": True}
+                                 "seconds": round(time.time() - t0, 1)}
                 simmed += 1
                 say(f"{name}: done in {time.time() - t0:.0f} s, {base:.1f} DPS as geared. "
                     f"Top stats: {', '.join(k for k, _ in sorted(scale.items(), key=lambda kv: -kv[1])[:3])}.")
@@ -565,7 +563,6 @@ class Gear(Module):
         for name in list(results):
             if name not in snaps:
                 del results[name]
-        self._write_plans(ctx, self._plans_due(ctx, results), results, tag)
         if not problems:
             wowsims.drop_old_specs(ctx.data_dir, tag)
         survival = survival_weights(cfg)
@@ -610,6 +607,7 @@ class Gear(Module):
                 if rows:
                     say(f"{name}: simming {len(rows)} possible upgrades...")
                 advice["picks"] = P.sim_picks(cli, request, base, rows, snap, db, workdir)
+                advice["trips"] = P.trips(advice["picks"], cli, request, base, db, workdir)
                 if advice["picks"]:
                     best = advice["picks"][0]
                     say(f"{name}: best upgrade found is {best['name']} (+{best['gain']:g} DPS), {best['from']}.")
@@ -633,82 +631,57 @@ class Gear(Module):
             st.set("gear_sets", seen)
         return {"changes": old.get("changes") or [], "changed_on": old.get("changed_on", "")}
 
-    def _plans_due(self, ctx, results):
-        """Characters simmed since their last written plan. None while the LLM is off or WoW is open: the sims may
-        run at character select, but the model would take the graphics card from the game."""
-        if not ctx.llm_on:
-            return []
-        names = [n for n, r in results.items() if r.get("plan_due")]
-        return names if names and not wowproc.forever_running(ctx.wow_dir) else []
-
-    def _write_plans(self, ctx, names, results, tag):
-        """A written plan from the local LLM, once for each sim."""
-        say, items = ctx.say(self.id), ()
-        for name in names:
-            results[name]["plan_due"] = False  # one try for each sim, whatever comes of it
-        for name in names:
-            r = results[name]
-            if len((r.get("advice") or {}).get("picks") or []) < 2:
-                continue
-            try:
-                items = items or [i["name"] for i in
-                                  P.load_db(ctx.data_dir, tag, False).items.values()]
-                r["plan"] = A.make_plan(ctx.settings.llm, name, r, items)
-                if r["plan"]:
-                    say(f"{name}: wrote a gear plan (Gear tab).")
-            except Exception as ex:
-                from .chatfilter import llm_error_reason
-                say(f"No written gear plan: {llm_error_reason(ex, ctx.settings.llm.get('model'))}", "error")
-                return  # the picks are there without it
-
     def ask(self, ctx, name, question):
-        """Answer a question about a character's gear by simming what it's about. The LLM, if on, works out what
-        the question means and explains the result; without it the simmed numbers are the answer."""
+        """Answer a question about a character's gear by simming what it's about. The LLM, if on, only works out
+        what the question means; the answer comes from the sims either way."""
         cfg, cli, tag = self.cfg(ctx), self.cli(ctx), self.engine_tag(ctx)
         snap = read_snapshots(ctx.wow_dir, ctx.settings.get("account")).get(name)
         r = self.results(ctx).get(name) or {}
         spec = SPECS.get(((snap or {}).get("class"), (snap or {}).get("tree")))
         if not cli or not snap or not spec or not r.get("raw"):
             return "This character hasn't been simmed yet, so there's nothing to compare with."
-        allow, quiet = bool(cfg.get("downloads_ok")), lambda *a: None
+        allow, quiet, advice = bool(cfg.get("downloads_ok")), lambda *a: None, r.get("advice") or {}
         db = P.load_db(ctx.data_dir, tag, allow, quiet)
-        read, trouble = None, ""
+        read, trouble = None, []
         if ctx.llm_on:
             try:
                 read = A.read_question(ctx.settings.llm, question)
             except Exception as ex:
                 from .chatfilter import llm_error_reason
-                trouble = f"(The LLM didn't answer: {llm_error_reason(ex, ctx.settings.llm.get('model'))})"
-        ids = A.find_items(question, snap, r["raw"], db, read, (r.get("advice") or {}).get("phase") or 1)
-        picks = []
-        if ids:
-            workdir = self.state(ctx).file("ask")
-            os.makedirs(workdir, exist_ok=True)
-            setup = load_setup(spec[0], cli, ctx.data_dir, tag, allow, quiet)
-            request = build_request(setup, snap, ACCURACY.get(cfg.get("accuracy", "normal"), 3000))
-            base, _ = sim_known_items(cli, request, workdir)
-            sets = P.load_sets(cli, ctx.data_dir, tag, (snap["class"], snap["tree"]), setup, allow, quiet)
-            picks = P.sim_picks(cli, request, base, P.candidates(snap, r["raw"], sets, db, ids), snap, db, workdir,
-                                keep_all=True)
-        lines = []
-        if ctx.llm_on and not trouble:
-            worn = ", ".join(f"{P.SLOT_NAMES[i]}: {w}" for i, w in enumerate(P.worn_names(snap, db)) if w)
-            try:
-                text = A.answer(ctx.settings.llm, question, name, r, picks, worn,
-                                [i["name"] for i in db.items.values()])
-                if text:
-                    lines += [text, ""]
-            except Exception as ex:
-                from .chatfilter import llm_error_reason
-                trouble = f"(The LLM didn't answer: {llm_error_reason(ex, ctx.settings.llm.get('model'))})"
-        if picks:
-            lines += ["Simmed on your character:"] + [P.pick_line(p) for p in picks]
-        elif ids:
-            lines.append("You already wear that, or it can't go in any of your slots.")
-        elif not lines:
-            lines.append("I couldn't tell which items you mean. Use an item's full name, a dungeon or a gear slot."
-                         + ("" if ctx.llm_on else " With the local LLM on (Settings), you can ask in your own words."))
-        return "\n".join(lines + ([trouble] if trouble else []))
+                trouble = [f"(The LLM didn't answer: {llm_error_reason(ex, ctx.settings.llm.get('model'))})"]
+        want = A.understand(question, db, read)
+        if not (want["items"] or want["places"] or want["slots"] or want["kinds"] is not None):
+            lines = P.advice_lines({"trips": advice.get("trips")})[:7] if advice.get("trips") else \
+                ["Nothing better found right now."]
+            lines.insert(0, "I didn't spot an item, place or slot in that, so here's the overall picture.")
+            hint = "Ask about an item, a dungeon or a slot" + (
+                ", or say what you don't want to do." if ctx.llm_on else
+                ". With the local LLM on (Settings), you can also say things like \"I can't raid\".")
+            return "\n".join(lines + ["", hint] + trouble)
+        ids = A.find_items(want, snap, r["raw"], db, advice.get("phase") or 1)
+        workdir = self.state(ctx).file("ask")
+        os.makedirs(workdir, exist_ok=True)
+        setup = load_setup(spec[0], cli, ctx.data_dir, tag, allow, quiet)
+        request = build_request(setup, snap, ACCURACY.get(cfg.get("accuracy", "normal"), 3000))
+        base, _ = sim_known_items(cli, request, workdir)
+        sets = P.load_sets(cli, ctx.data_dir, tag, (snap["class"], snap["tree"]), setup, allow, quiet)
+        rows = P.candidates(snap, r["raw"], sets, db, ids)
+        if want["items"] and not rows:
+            worn = [db.name(i) for i in ids if i in P.worn_ids(snap)]
+            return (f"You already wear {worn[0]}." if worn else
+                    f"{db.name(ids[0])} can't go in any of your slots with what you wear now.")
+        picks = P.sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=True, kinds=want["kinds"])
+        lines = [A.verdict(want, picks, base)]
+        late = [i for i in want["items"] if not P.allowed(db.items[i], snap, db)]
+        if late:
+            level = db.level(db.items[late[0]])
+            lines.insert(0, f"This character can't wear {db.name(late[0])}"
+                         + (f" yet: it needs about level {level}. If they could:" if level > snap["level"] else
+                            " (wrong class or side). If they could:"))
+        shown = picks if want["items"] else [p for p in picks if p["gain"] > 0]
+        if len(shown) > 1:
+            lines += ["", "Simmed on your character:"] + [P.pick_line(p) for p in shown[:10]]
+        return "\n".join(lines + trouble)
 
     def status(self, ctx):
         res = self.results(ctx)

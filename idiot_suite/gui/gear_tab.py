@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
 from .. import APP_NAME
 from ..core import wowsims
 from ..modules import gear as G
-from ..modules import gear_advice as A
 from ..modules import gear_picks as P
 from .common import ago
 
@@ -49,16 +48,12 @@ def row_text(name, r):
 
 
 def next_text(r):
-    """What to get next, for one character: the LLM's plan first if there is one, then every upgrade found."""
+    """What to get next, for one character."""
     advice = r.get("advice") or {}
     if not advice:
         return "Upgrades show here after this character's next sim."
-    lines = []
-    if r.get("plan"):
-        lines += ["Plan (written by your local LLM from the sims below):"] + A.plan_lines(r["plan"]) + [""]
-    healer = advice.get("simmed") is False
-    lines.append("Recommended gear you don't wear yet (healer and tank gear isn't simmed):" if healer
-                 else "Upgrades, each simmed on this character:")
+    lines = ["Recommended gear you don't wear yet (healer and tank gear isn't simmed):"] \
+        if advice.get("simmed") is False else []
     return "\n".join(lines + P.advice_lines(advice))
 
 
@@ -132,7 +127,7 @@ class GearTab(QWidget):
         v.addWidget(self.next)
         row = QHBoxLayout()
         self.question = QLineEdit()
-        self.question.setPlaceholderText("Ask about gear: an item's name, a dungeon or a slot")
+        self.question.setPlaceholderText("Ask: \"is Reef Axe good\", \"boots from Deadmines\", or with the LLM on, \"I can't raid, what next?\"")
         self.question.returnPressed.connect(self._ask)
         row.addWidget(self.question, 1)
         self.ask_btn = QPushButton("Ask")

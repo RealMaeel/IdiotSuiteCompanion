@@ -73,6 +73,18 @@ RANGED = {"WARRIOR": {1, 2, 3, 4}, "ROGUE": {1, 2, 3, 4}, "HUNTER": {1, 2, 3}, "
 HORDE = {"Orc", "Troll", "Tauren", "Scourge", "BloodElf"}
 PROFESSIONS = {1: "Alchemy", 2: "Blacksmithing", 3: "Enchanting", 4: "Engineering", 5: "Herbalism",
                6: "Inscription", 8: "Leatherworking", 9: "Mining", 10: "Skinning", 11: "Tailoring"}
+RAIDS = {"Hyjal Summit", "The Barrow Deeps", "Onyxia's Lair", "Molten Core", "Blackwing Lair", "Zul'Gurub",
+         "Ahn'Qiraj", "Ruins of Ahn'Qiraj", "Naxxramas"}
+DUNGEONS = {"Ragefire Chasm", "Wailing Caverns", "The Deadmines", "Shadowfang Keep", "Blackfathom Deeps",
+            "The Stockade", "Gnomeregan", "Razorfen Kraul", "Scarlet Monastery", "Razorfen Downs", "Uldaman",
+            "Zul'Farrak", "Maraudon", "The Temple of Atal'Hakkar", "Blackrock Depths", "Blackrock Spire", "Dire Maul",
+            "Scholomance", "Stratholme", "The Shaper's Terrace", "City of Dalaran", "The Drowned City",
+            "Blackmaw Hold", "Ruins of Lordaeron", "Krol'dok Stronghold", "Alcaz Prison", "The Hall of Thanes",
+            "Excavation Site: Wetlands"}
+# ways to get gear, and how to say them
+KINDS = {"raid": "raids", "dungeon": "dungeons", "outdoor": "outdoor bosses and drops", "quest": "quests",
+         "crafted": "crafting", "vendor": "vendors", "reputation": "reputation", "pvp": "PvP",
+         "random": "random world drops"}
 # rating points per 1% on Forever (the simmed weights for these four are per 1%)
 PER_PERCENT = {"HitRating": 10.0, "CritRating": 14.0, "HasteRating": 10.0, "ExpertiseRating": 10.0}
 
@@ -104,42 +116,46 @@ class ItemDb:
             need = max(need, min(60, int(self.stats(item).get("ilvl") or 0) - 5))
         return max(1, need)
 
-    def zone_ids(self, item):
-        out = set()
-        for s in item.get("sources") or []:
-            for src in s.values():
-                if isinstance(src, dict) and src.get("zoneId"):
-                    out.add(src["zoneId"])
-        return out
+    def place_names(self, item):
+        return {o[1] for o in self.origins(item) if o[1] and o[0] != "crafted"}
 
-    def source(self, item, horde=None):
-        """Where it comes from, in plain words; '' if the item list doesn't say (or it's the other side's)."""
+    def origins(self, item, horde=None):
+        """[(kind, place, words)]: every way this side can get it, surest first. kind is one of KINDS."""
+        out = []
         for s in item.get("sources") or []:
-            kind, src = next(iter(s.items()), ("", {}))
+            how, src = next(iter(s.items()), ("", {}))
             src = src or {}
             side = src.get("faction") or src.get("factionId") or 0
             if horde is not None and side and side != (2 if horde else 1):
                 continue
             zone = self.zones.get(src.get("zoneId"), "")
+            inside = "raid" if zone in RAIDS else "dungeon" if zone in DUNGEONS else ""
             at = f" ({zone})" if zone else ""
-            if kind == "drop":
+            if how == "drop":
                 who = self.npcs.get(src.get("npcId")) or src.get("otherName") or ""
-                if who and zone:
-                    return f"{who} in {zone}"
-                if who == "World Drop":
-                    return "random world drop" + (", also on the auction house" if item.get("bindType") == 2 else "")
-                return who or (f"drops in {zone}" if zone else "drop")
-            if kind == "quest":
-                return f"quest: {src.get('name') or '?'}{at}"
-            if kind == "crafted":
-                return f"crafted: {PROFESSIONS.get(src.get('profession'), 'a profession')}"
-            if kind == "soldBy":
-                return f"sold by {src.get('npcName') or 'a vendor'}{at}"
-            if kind == "rep":
-                return f"reputation: {self.factions.get(src.get('repFactionId'), 'a faction')}"
-            if kind == "pvp":
-                return "PvP reward"
-        return ""
+                if not zone and who in ("", "World Drop"):
+                    out.append(("random", "", "random world drop"
+                                + (", also on the auction house" if item.get("bindType") == 2 else "")))
+                else:
+                    out.append((inside or "outdoor", zone, f"{who} in {zone}" if who and zone
+                                else who or f"drops in {zone}"))
+            elif how == "quest":
+                out.append((inside or "quest", zone, f"quest: {src.get('name') or '?'}{at}"))
+            elif how == "crafted":
+                trade = PROFESSIONS.get(src.get("profession"), "a profession")
+                out.append(("crafted", trade, f"crafted: {trade}"))
+            elif how == "soldBy":
+                out.append(("vendor", zone, f"sold by {src.get('npcName') or 'a vendor'}{at}"))
+            elif how == "rep":
+                who = self.factions.get(src.get("repFactionId"), "a faction")
+                out.append(("reputation", who, f"reputation: {who}"))
+            elif how == "pvp":
+                out.append(("pvp", "", "PvP reward"))
+        return sorted(out, key=lambda o: o[0] == "random")
+
+    def source(self, item, horde=None):
+        """Where it comes from, in plain words; '' if the item list doesn't say (or it's the other side's)."""
+        return next((o[2] for o in self.origins(item, horde)), "")
 
 
 def load_db(data_dir, tag, allow_download, say=print):
@@ -355,9 +371,9 @@ def swapped(request, slot, item):
     return req
 
 
-def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False):
+def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False, kinds=None):
     """Sim each (slot, id, stage) row on the character. Returns picks, best first; without keep_all, only real
-    upgrades and at most two for each slot."""
+    upgrades and at most two for each slot. kinds: the ways to get gear that count (None = all)."""
     names, horde, out = worn_names(snap, db), snap.get("race") in HORDE, []
     for slot, item_id, st in rows:
         item = db.items[item_id]
@@ -365,7 +381,7 @@ def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False):
             gain = wowsims.run_sim(cli, swapped(request, slot, item), workdir, "swap") - base
         except ValueError:
             continue  # the sim can't use it
-        pick = make_pick(slot, item, st, names, horde, db)
+        pick = make_pick(slot, item, st, names, horde, db, kinds)
         pick["gain"] = round(gain, 1)
         pick["percent"] = round(100 * gain / base, 1) if base else 0.0
         if keep_all or gain > base * MIN_GAIN:
@@ -381,12 +397,52 @@ def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False):
     return best[:MAX_PICKS]
 
 
-def make_pick(slot, item, st, names, horde, db):
+def make_pick(slot, item, st, names, horde, db, kinds=None):
     replaces = names[slot] or "nothing"
     if slot == MAIN and item.get("handType") == TWOHAND and names[OFF]:
         replaces += f" and {names[OFF]}"
+    ways = db.origins(item, horde)
+    kind, place, words = next((o for o in ways if kinds is None or o[0] in kinds),
+                              ways[0] if ways else ("", "", "source not listed"))
     return {"id": int(item["id"]), "name": item.get("name", ""), "slot": SLOT_NAMES[slot], "stage": st,
-            "from": db.source(item, horde) or "source not listed", "level": db.level(item), "replaces": replaces}
+            "kind": kind, "place": place, "from": words, "level": db.level(item), "replaces": replaces}
+
+
+def trips(picks, cli=None, request=None, base=0, db=None, workdir=""):
+    """The upgrades grouped by where to go: [{place, kind, items, gain}], best first, random drops last. With the
+    engine, what each trip's items add together is simmed too; two items for one slot count once."""
+    groups = {}
+    for p in picks:
+        if p.get("gain") is None or p["gain"] <= 0:
+            continue
+        g = groups.setdefault((p["kind"], p["place"]), {"kind": p["kind"], "place": p["place"], "items": []})
+        if all(p["slot"] != o["slot"] for o in g["items"]):
+            g["items"].append(p)
+    for g in groups.values():
+        g["gain"] = g["items"][0]["gain"]
+        if len(g["items"]) > 1 and request is not None and g["kind"] != "random":
+            req = request
+            for p in sorted(g["items"], key=lambda p: p["slot"] == SLOT_NAMES[MAIN]):  # a two-hander clears the off hand
+                req = swapped(req, SLOT_NAMES.index(p["slot"]), db.items[p["id"]])
+            try:
+                g["gain"] = max(g["gain"], round(wowsims.run_sim(cli, req, workdir, "trip") - base, 1))
+            except ValueError:
+                pass
+        g["items"] = [{"name": p["name"], "slot": p["slot"], "gain": p["gain"]} for p in g["items"]]
+    return sorted(groups.values(), key=lambda g: (g["kind"] == "random", -g["gain"]))
+
+
+def trip_line(t):
+    if t["kind"] == "random":
+        return "Random drops, if you see them for sale: " + ", ".join(
+            f"{i['name']} (+{i['gain']:g} DPS)" for i in t["items"][:4])
+    where = t["place"] or KINDS.get(t["kind"], "elsewhere")
+    if t["kind"] in ("vendor", "outdoor", "quest"):
+        where = f"{where} ({KINDS[t['kind']]})" if t["place"] else where
+    if t["kind"] == "crafted":
+        where = f"Crafted ({t['place']})"
+    together = " together" if len(t["items"]) > 1 else ""
+    return f"{where[:1].upper()}{where[1:]}: {' + '.join(i['name'] for i in t['items'])} (+{t['gain']:g} DPS{together})"
 
 
 def unsimmed_picks(snap, sets, db):
@@ -428,6 +484,9 @@ def advice_lines(advice):
     out = []
     if advice.get("error"):
         return [advice["error"]]
+    if advice.get("trips"):
+        out += ["Where to go first:"] + [f"{i}. {trip_line(t)}" for i, t in enumerate(advice["trips"][:6], 1)]
+        out += ["", "Every upgrade, simmed on this character:"]
     if advice.get("picks"):
         out += [pick_line(p) for p in advice["picks"]]
     elif not advice.get("progress") and advice.get("simmed") is False:

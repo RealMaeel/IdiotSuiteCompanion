@@ -51,7 +51,7 @@ GitHub Actions tests it, builds the app and the installer, and, because that ver
 
 ## The LLM is optional
 
-Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. In Gear, it adds a written plan (what to go for first and why) and lets you ask questions in your own words. To use it, turn it on in the setup wizard or in Settings.
+Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. In Gear, it lets you ask in your own words, like "something for my feet, but I can't raid"; the answer always comes from the sims. To use it, turn it on in the setup wizard or in Settings.
 
 **The companion can install it for you, only if you allow it.** "Let the companion download and install Ollama and AI models" is off until you tick it, and even then each download asks first (the setup wizard's tick counts as that yes). Ollama's Windows installer comes from the latest official release of [github.com/ollama/ollama](https://github.com/ollama/ollama/releases); before it runs, it must match the release's SHA-256 checksum and carry a valid signature from Ollama, or nothing is installed. It installs silently for your Windows user (no admin) and, like any Ollama install, starts with Windows. The model is downloaded by Ollama itself.
 

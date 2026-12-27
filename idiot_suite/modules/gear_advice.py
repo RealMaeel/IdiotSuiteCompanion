@@ -1,12 +1,12 @@
-"""The optional LLM part of the gear check (Ollama on this PC only).
+"""Questions about gear, answered with sims.
 
-The code finds and sims the items (gear_picks.py); the LLM does what code is bad at:
-  * a written plan: what to go for first and why, grouped by where things come from
-  * understanding a question in the player's own words ("anything good for me in SM?", typos and all), which the
-    code then answers with sims, and the LLM explains
+A small local LLM is good at one part of this: working out what a sentence means ("something for my feet, but I
+can't raid and I hate pugs"). It is not good at facts: tried on real characters, it named the wrong items and made
+up reasons. So the optional LLM (Ollama on this PC only) turns the question into choices from fixed lists, the code
+finds the items and sims them, and the code words the answer from the results. The answer says how the question was
+understood, so a wrong reading is easy to spot.
 
-It can't invent gear: it chooses from numbered items, and any text with a number or an item name that isn't in the
-facts it was given is thrown away.
+Without the LLM, item names, places and slots are still understood, typos included.
 """
 import difflib
 import json
@@ -16,50 +16,48 @@ import urllib.request
 from ..core import llm as llmcheck
 from . import gear_picks as P
 
-TIMEOUT = 240
+TIMEOUT = 120
 SHORT_ZONES = {"sm": "Scarlet Monastery", "brd": "Blackrock Depths", "wc": "Wailing Caverns", "sfk": "Shadowfang Keep",
                "bfd": "Blackfathom Deeps", "rfc": "Ragefire Chasm", "rfk": "Razorfen Kraul", "rfd": "Razorfen Downs",
-               "dm": "Dire Maul", "zf": "Zul'Farrak", "strat": "Stratholme", "scholo": "Scholomance",
-               "ubrs": "Blackrock Spire", "lbrs": "Blackrock Spire", "brs": "Blackrock Spire",
-               "ony": "Onyxia's Lair", "gnomer": "Gnomeregan", "ulda": "Uldaman", "mara": "Maraudon",
-               "st": "The Temple of Atal'Hakkar"}
-SLOT_WORDS = {"helm": 1, "head": 1, "neck": 2, "necklace": 2, "shoulder": 3, "shoulders": 3, "cloak": 4, "back": 4,
-              "chest": 5, "robe": 5, "wrist": 6, "bracer": 6, "bracers": 6, "gloves": 7, "hands": 7, "belt": 8,
-              "waist": 8, "legs": 9, "pants": 9, "boots": 10, "feet": 10, "ring": 11, "rings": 11, "trinket": 12,
-              "trinkets": 12, "weapon": 13, "sword": 13, "axe": 13, "mace": 13, "staff": 13, "dagger": 13,
-              "bow": 14, "gun": 14, "wand": 14, "ranged": 14}
+               "dm": "Dire Maul", "vc": "The Deadmines", "zf": "Zul'Farrak", "strat": "Stratholme",
+               "scholo": "Scholomance", "ubrs": "Blackrock Spire", "lbrs": "Blackrock Spire",
+               "brs": "Blackrock Spire", "ony": "Onyxia's Lair", "onyxia": "Onyxia's Lair", "gnomer": "Gnomeregan",
+               "ulda": "Uldaman", "mara": "Maraudon", "st": "The Temple of Atal'Hakkar",
+               "sunken temple": "The Temple of Atal'Hakkar", "stocks": "The Stockade", "stockades": "The Stockade",
+               "hyjal": "Hyjal Summit", "bwl": "Blackwing Lair", "mc": "Molten Core", "zg": "Zul'Gurub"}
+SLOTS = {"head": 1, "neck": 2, "shoulders": 3, "back": 4, "chest": 5, "wrists": 6, "hands": 7, "waist": 8, "legs": 9,
+         "feet": 10, "ring": 11, "trinket": 12, "weapon": 13, "ranged": 14}
+SLOT_WORDS = dict(SLOTS, helm=1, helmet=1, hat=1, necklace=2, amulet=2, shoulder=3, cloak=4, cape=4, robe=5,
+                  chestpiece=5, wrist=6, bracer=6, bracers=6, gloves=7, glove=7, gauntlets=7, belt=8, leggings=9,
+                  pants=9, boots=10, boot=10, shoes=10, rings=11, trinkets=12, weapons=13, sword=13, axe=13, mace=13,
+                  staff=13, dagger=13, bow=14, gun=14, wand=14)
+SLOT_LABELS = {1: "head", 2: "neck", 3: "shoulders", 4: "back", 5: "chest", 6: "wrists", 7: "hands", 8: "waist",
+               9: "legs", 10: "feet", 11: "rings", 12: "trinkets", 13: "weapons", 14: "ranged"}
+FILLER = {"a", "an", "the", "of", "in", "on", "for", "me", "my", "i", "is", "it", "to", "any", "some", "good", "best",
+          "from", "get", "should", "what", "whats", "do", "new", "and", "or", "teh", "there", "are", "that", "this",
+          "thing", "first", "next", "with", "at", "than", "better", "gear", "item", "upgrade", "upgrades", "can",
+          "im", "you", "not", "dont", "now", "want", "have", "need", "worth", "about", "just", "will", "go"}
 
-PLAN_SYSTEM = (
-    "You help a World of Warcraft player decide which gear to get next. You get facts: their character, and a "
-    "numbered list of upgrades already simulated on it. Choose the 3 to 5 best next steps, in the order to do them. "
-    "Weigh the gain against the effort: things that come from the same place belong together, vendors, crafting and "
-    "quests are surer than rare drops, and raid items come after what can be had outside raids. For each step give the "
-    "item's number and one short, plain sentence on why it's next. Use only the facts. Never mention an item, "
-    "place or number that isn't in them. Then write a summary of one or two sentences.")
-READ_SYSTEM = (
-    "A World of Warcraft player asks about gear. Pull out what they mention: item names, places (dungeons, raids, "
-    "zones; write abbreviations out in full) and gear slots. Fix obvious typos. Leave a list empty if there's nothing.")
-ANSWER_SYSTEM = (
-    "You answer a World of Warcraft player's gear question in 1 to 4 short, plain sentences, starting with the "
-    "answer itself. Every gain in the facts was simulated on this player's own character: positive is an "
-    "upgrade, negative is a downgrade. Use only the facts. Never mention an item, place or number that isn't in "
-    "them. If the facts don't answer the question, say so.")
-
-
-def _strings():
-    return {"type": "array", "items": {"type": "string"}, "maxItems": 5}
-
-
-READ_SCHEMA = {"type": "object", "properties": {"items": _strings(), "places": _strings(), "slots": _strings()},
-               "required": ["items", "places", "slots"]}
-ANSWER_SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
+READ_SYSTEM = """You sort a World of Warcraft player's gear question into fields. Leave a field empty unless the player clearly means it.
+slots: the body slots they ask about.
+skip: ways of getting gear they do NOT want or can't do.
+only: if they accept nothing but certain ways, those ways.
+Ways: raid (big groups), dungeon (groups of five, pugs), outdoor (bosses and mobs in the open world), quest, crafted (professions), vendor (bought for money), reputation, pvp (battlegrounds, honor), random (world drops, auction house).
+Examples:
+"something for my feet but I can't raid" -> {"slots":["feet"],"skip":["raid"],"only":[]}
+"I hate pugs, what should I go for" -> {"slots":[],"skip":["dungeon","raid"],"only":[]}
+"which quests give me a better cape" -> {"slots":["back"],"skip":[],"only":["quest"]}
+"what can I just buy" -> {"slots":[],"skip":[],"only":["vendor","random"]}
+"is Reef Axe good" -> {"slots":[],"skip":[],"only":[]}
+"whats best for me in Shadowfang Keep" -> {"slots":[],"skip":[],"only":[]}"""
 
 
-def plan_schema(n):
-    step = {"type": "object", "properties": {"item": {"type": "integer", "enum": list(range(1, n + 1))},
-                                             "why": {"type": "string"}}, "required": ["item", "why"]}
-    return {"type": "object", "properties": {"steps": {"type": "array", "items": step, "maxItems": 5},
-                                             "summary": {"type": "string"}}, "required": ["steps", "summary"]}
+def _choices(values):
+    return {"type": "array", "items": {"type": "string", "enum": list(values)}, "maxItems": 6}
+
+
+READ_SCHEMA = {"type": "object", "properties": {"slots": _choices(SLOTS), "skip": _choices(P.KINDS),
+                                                "only": _choices(P.KINDS)}, "required": ["slots", "skip", "only"]}
 
 
 def chat(llm, system, user, schema, timeout=TIMEOUT):
@@ -68,7 +66,7 @@ def chat(llm, system, user, schema, timeout=TIMEOUT):
     if not llmcheck.is_local_url(url):
         raise ValueError("The Ollama address is not on this PC.")
     body = {"model": llm.get("model", "phi4-mini"), "stream": False, "format": schema,
-            "keep_alive": llm.get("keep_alive", "1m"), "options": {"temperature": 0, "num_ctx": 8192},
+            "keep_alive": llm.get("keep_alive", "1m"), "options": {"temperature": 0, "num_predict": 200},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     req = urllib.request.Request(url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})
@@ -80,127 +78,139 @@ def chat(llm, system, user, schema, timeout=TIMEOUT):
     return out
 
 
-NUM = re.compile(r"\d+(?:[.,]\d+)?")
+def read_question(llm, question):
+    """{slots, skip, only} as the LLM understands the question; anything not on the lists is dropped."""
+    raw = chat(llm, READ_SYSTEM, question, READ_SCHEMA)
+    pick = lambda key, valid: [v for v in dict.fromkeys(raw.get(key) or []) if v in valid]
+    skip, only = pick("skip", P.KINDS), pick("only", P.KINDS)
+    if set(P.KINDS) <= set(skip):
+        skip = []
+    return {"slots": pick("slots", SLOTS), "skip": skip, "only": [k for k in only if k not in skip]}
 
 
-def grounded(text, facts, names=()):
-    """True if every number in the text is in the facts, and so is every known item name it mentions."""
-    known = {n.replace(",", ".") for n in NUM.findall(facts)}
-    known |= {n.split(".")[0] for n in known}
-    if any(n.replace(",", ".") not in known for n in NUM.findall(text)):
-        return False
-    low, fact_low = text.lower(), facts.lower()
-    return not any(n.lower() in low and n.lower() not in fact_low for n in names if len(n) > 7 and " " in n)
+# ---------------------------------------------------------------- names in the question (no LLM)
+def _words(text):
+    return re.findall(r"[a-z0-9']+", text.lower().replace("\u2019", "'"))
 
 
-def character_facts(name, r):
-    top = ", ".join(k for k, _ in sorted((r.get("scale") or {}).items(), key=lambda kv: -kv[1])[:4])
-    out = f"Character: level {r.get('level')} {r.get('spec_name') or (r.get('advice') or {}).get('spec', '')}."
-    if r.get("base_dps"):
-        out += f" {r['base_dps']} DPS as geared."
-    return out + (f" Stats that help most: {top}." if top else "")
+def _plain(name):
+    return " ".join(w for w in _words(name) if w not in ("the", "of"))
 
 
-def make_plan(llm, name, r, names=()):
-    """{"steps": [{"id", "name", "why"}], "summary"} from the simmed picks, or None if there's nothing to plan."""
-    picks = (r.get("advice") or {}).get("picks") or []
-    if len(picks) < 2:
-        return None
-    facts = character_facts(name, r) + "\nUpgrades:\n" + "\n".join(
-        f"{i}. {P.pick_line(p)}" for i, p in enumerate(picks, 1))
-    for c in (r["advice"].get("changes") or []):
-        facts += (f"\nRecently changed in the community's {c['set']} set: added {', '.join(c['added']) or 'nothing'}, "
-                  f"dropped {', '.join(c['removed']) or 'nothing'}.")
-    out = chat(llm, PLAN_SYSTEM, facts, plan_schema(len(picks)))
-    steps, seen = [], set()
-    for s in out.get("steps") or []:
-        try:
-            p = picks[int(s.get("item")) - 1]
-        except (AttributeError, IndexError, TypeError, ValueError):
-            continue
-        if int(s["item"]) < 1 or p["id"] in seen:
-            continue
-        seen.add(p["id"])
-        why = str(s.get("why") or "").strip()
-        steps.append({"id": p["id"], "name": p["name"], "slot": p["slot"], "from": p["from"], "gain": p.get("gain"),
-                      "why": why if grounded(why, facts, names) else ""})
-    if not steps:
-        return None
-    summary = str(out.get("summary") or "").strip()
-    return {"steps": steps, "summary": summary if grounded(summary, facts, names) else ""}
-
-
-def plan_lines(plan):
-    if not plan:
-        return []
-    out = [plan["summary"]] if plan.get("summary") else []
-    for i, s in enumerate(plan["steps"], 1):
-        gain = f", +{s['gain']:g} DPS" if s.get("gain") else ""
-        out.append(f"{i}. {s['name']} ({s['slot']}{gain}; {s['from']})" + (f": {s['why']}" if s.get("why") else ""))
-    return out
-
-
-# ---------------------------------------------------------------- questions
-def _match(word, names):
-    """The names a phrase means: exact, contained, or a close typo."""
-    w = word.strip().lower()
-    if len(w) < 3:
-        return []
-    low = {}
+def _find_names(words, names, cutoff):
+    """Names from the list that the words spell out, allowing for typos: longest match first."""
+    plain = {}
     for n in names:
-        low.setdefault(n.lower(), n)
-    if w in low:
-        return [low[w]]
-    inside = [n for k, n in low.items() if w in k]
-    if inside and len(w) > 4:
-        return inside[:6]
-    return [low[k] for k in difflib.get_close_matches(w, list(low), n=2, cutoff=0.8)]
+        plain.setdefault(_plain(n), []).append(n)
+    plain.pop("", None)
+    by_size = {}
+    for k in plain:
+        by_size.setdefault(k.count(" ") + 1, []).append(k)
+    words = [w for w in words if w not in ("the", "of")]
+    for size in sorted(by_size, reverse=True):
+        found = []
+        for i in range(len(words) - size + 1):
+            part = words[i:i + size]
+            text = " ".join(part)
+            if text in plain and (size > 1 or len(text) > 4):
+                found.append((1.0, text))
+            elif len(text) > 5 and not set(part) <= FILLER and part[0] not in FILLER and part[-1] not in FILLER:
+                near = [k for k in by_size[size] if abs(len(k) - len(text)) <= 2 and k[0] == text[0]]
+                hit = difflib.get_close_matches(text, near, 1, cutoff)
+                if hit:
+                    found.append((difflib.SequenceMatcher(None, text, hit[0]).ratio(), hit[0]))
+        if found:
+            best = max(f[0] for f in found)
+            return {n for r, k in found if r >= best - 0.001 for n in plain[k]}
+    return set()
 
 
-def find_items(question, snap, raw, db, read=None, phase=1):
-    """Item ids a question is about. read: what the LLM pulled out of it ({items, places, slots}); without it only
-    names written out in full, common dungeon abbreviations and slot words are understood."""
-    names = {i["name"] for i in db.items.values()}
-    q = f" {re.sub(r'[^a-z0-9 ]+', lambda m: chr(39) if m.group(0) == chr(39) else ' ', question.lower())} "
-    wanted = {n for n in names if len(n) > 4 and f" {n.lower()} " in q}
-    zones = {z for z in db.zones.values() if len(z) > 4 and f" {z.lower()} " in q}
-    zones |= {full for short, full in SHORT_ZONES.items() if f" {short} " in q}
-    kinds = {k for w, k in SLOT_WORDS.items() if f" {w} " in q}
-    for word in (read or {}).get("items") or []:
-        wanted.update(_match(str(word), names))
-    for word in (read or {}).get("places") or []:
-        zones.update(_match(SHORT_ZONES.get(str(word).lower(), str(word)), [z for z in db.zones.values() if z]))
-    for word in (read or {}).get("slots") or []:
-        kinds |= {SLOT_WORDS[w] for w in str(word).lower().split() if w in SLOT_WORDS}
-    ids = [i for i, it in db.items.items() if it["name"] in wanted]
-    if ids:
-        return ids[:12]
-    if not zones and not kinds:
+def understand(question, db, read=None):
+    """{items: ids, places: zone names, slots: item types, kinds: allowed ways or None}"""
+    words = _words(question)
+    joined = f" {' '.join(words)} "
+    places = {full for short, full in SHORT_ZONES.items() if f" {short} " in joined}
+    if not places:
+        useful = {n for i in db.items.values() for n in db.place_names(i)}
+        places = _find_names(words, useful, 0.82)
+    slots = {SLOT_WORDS[w] for w in words if w in SLOT_WORDS}
+    names = _find_names(words, {i["name"] for i in db.items.values() if " " in i["name"] or len(i["name"]) > 6}, 0.85)
+    if not names and not places:  # part of a name: "is Thunderfury good"
+        for w in (w for w in words if len(w) >= 7 and w not in FILLER and w not in SLOT_WORDS):
+            part = {i["name"] for i in db.items.values() if w in _words(i["name"])}
+            if 0 < len(part) <= 3:
+                names |= part
+    if names and places and not any(f" {_plain(n)} " in f" {_plain(question)} " for n in names):
+        names = set()  # a place was named, and the "item" is only a near miss
+    kinds = None
+    if read and not names:
+        slots = slots or {SLOTS[s] for s in read["slots"]}
+        if read["only"]:
+            kinds = set(read["only"])
+        elif read["skip"]:
+            kinds = set(P.KINDS) - set(read["skip"])
+    ids = [i for i, it in db.items.items() if it["name"] in names]
+    return {"items": ids[:12], "places": sorted(places), "slots": sorted(slots), "kinds": kinds}
+
+
+def find_items(want, snap, raw, db, phase=1):
+    """The item ids to sim for an understood question, or [] if it isn't about particular items."""
+    if want["items"]:
+        return want["items"]
+    places, slots, kinds = set(want["places"]), set(want["slots"]), want["kinds"]
+    if not places and not slots and kinds is None:
         return []
-    zone_ids = {z for z, n in db.zones.items() if n in zones}
-    pool = [i for i, it in db.items.items() if P.usable(it, snap, db)
-            and (it.get("quality") or 0) in (2, 3, 4) and (it.get("phase") or 1) <= phase
-            and (not zones or db.zone_ids(it) & zone_ids) and (not kinds or it.get("type") in kinds)
-            and db.source(it, snap.get("race") in P.HORDE)]
+    horde, pool = snap.get("race") in P.HORDE, []
+    for i, it in db.items.items():
+        if (it.get("quality") or 0) not in (2, 3, 4) or (it.get("phase") or 1) > phase:
+            continue
+        if slots and it.get("type") not in slots or not P.usable(it, snap, db):
+            continue
+        if any((not places or o[1] in places) and (kinds is None or o[0] in kinds) for o in db.origins(it, horde)):
+            pool.append(i)
     out, per_type = [], {}
     for i in sorted(pool, key=lambda i: -P.score(db.items[i], raw, db)):
         kind = db.items[i].get("type")
         per_type[kind] = per_type.get(kind, 0) + 1
-        if kinds or per_type[kind] <= 2:  # a dungeon: a bit of everything, not ten weapons
+        if per_type[kind] <= (8 if slots else 2):  # no slot named: a bit of everything, not ten weapons
             out.append(i)
-    return out[:12]
+    return out[:20]
 
 
-def read_question(llm, question):
-    return chat(llm, READ_SYSTEM, question, READ_SCHEMA)
+# ---------------------------------------------------------------- the answer, from the sims
+def scope(want):
+    """How the question was understood, in words: 'feet, from The Deadmines, no raids'."""
+    parts = [", ".join(SLOT_LABELS[s] for s in want["slots"])] if want["slots"] else []
+    if want["places"]:
+        parts.append("from " + " or ".join(want["places"]))
+    if want["kinds"] is not None:
+        left_out = [k for k in P.KINDS if k not in want["kinds"]]
+        if len(left_out) <= 4:
+            parts.append("without " + " or ".join(P.KINDS[k] for k in left_out))
+        else:
+            parts.append("only " + " and ".join(P.KINDS[k] for k in P.KINDS if k in want["kinds"]))
+    return ", ".join(parts)
 
 
-def answer(llm, question, name, r, picks, worn, names=()):
-    """The LLM's answer to a question from simmed facts, or '' if it strayed from them."""
-    facts = character_facts(name, r) + f"\nWearing: {worn}\n"
-    facts += "Items the question is about:\n" + ("\n".join(P.pick_line(p) for p in picks) or "none found") + "\n"
-    best = (r.get("advice") or {}).get("picks") or []
-    facts += "Best upgrades overall:\n" + ("\n".join(P.pick_line(p) for p in best[:8]) or "none found")
-    text = str(chat(llm, ANSWER_SYSTEM, f"FACTS:\n{facts}\n\nQUESTION: {question}", ANSWER_SCHEMA)
-               .get("answer") or "").strip()
-    return text if text and grounded(text, facts + question, names) else ""
+def verdict(want, picks, base):
+    """The answer in one or two sentences, from the simmed picks (best first)."""
+    noise = (base or 0) * P.MIN_GAIN
+    what = scope(want)
+    if want["items"]:
+        out = []
+        for p in picks[:3]:
+            if p["gain"] > noise:
+                out.append(f"Yes, {p['name']} is an upgrade: +{p['gain']:g} DPS ({p['percent']:g}%) over "
+                           f"{p['replaces']}. {p['from'][:1].upper()}{p['from'][1:]}.")
+            elif p["gain"] < -noise:
+                out.append(f"No, {p['name']} is worse than {p['replaces']}: {p['gain']:g} DPS ({p['percent']:g}%).")
+            else:
+                out.append(f"{p['name']} is about the same as {p['replaces']} ({p['gain']:+g} DPS).")
+        return " ".join(out)
+    good = [p for p in picks if p["gain"] > noise]
+    if not good:
+        close = f" The closest is {picks[0]['name']} ({picks[0]['gain']:+g} DPS)." if picks else ""
+        return f"Nothing better than what you wear ({what}).{close}"
+    best = good[0]
+    return (f"Best for you ({what}): {best['name']}, +{best['gain']:g} DPS ({best['percent']:g}%) over "
+            f"{best['replaces']}. {best['from'][:1].upper()}{best['from'][1:]}.")
