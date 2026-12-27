@@ -69,7 +69,7 @@ def main():
         T.ask("Reply with JSON {}", "hi", model, URL, "5m", 600)  # load it before timing
         start = time.time()
         for want, text in CASES:
-            got = T.llm_review(chat(text), model, URL, "5m", 300)
+            got = T.settle(chat(text), model, URL, "5m", 300)
             right += got == want
             unsure += got in (None, "unsure")
             wrong_junk += got == "junk" and want == "fine"
