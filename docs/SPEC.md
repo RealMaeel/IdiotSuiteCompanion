@@ -44,7 +44,8 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   putting a key in an open source project; guide sites, because of the no-scraping rule.
 - **An ordered path of upgrades** (RealMaeel, December 27, 2026): this item in this zone next, then that one. What the
   character's level can do comes first (biggest gain first), then dungeons still too hard, then raids. Each step is
-  simmed with the earlier ones already worn. Random world drops are only in the full list. The order comes from the
+  simmed with the earlier ones already worn, and nothing is listed that is replaced right after. Random world drops
+  are mentioned under the path. The addon saves professions, so gear only its crafter can wear shows for crafters only. The order comes from the
   sims and the item list, never from the LLM; with the LLM on, "I can't raid" and the like give a path that fits.
 - **The LLM in Gear** (optional) only works out what a question in the Ask box means, choosing from fixed lists (slots,
   and ways of getting gear to skip or keep, like "I can't raid"). The sims give the answer and the code words it.

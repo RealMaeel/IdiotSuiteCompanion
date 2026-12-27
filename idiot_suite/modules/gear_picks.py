@@ -85,6 +85,9 @@ DUNGEONS = {"Ragefire Chasm", "Wailing Caverns", "The Deadmines", "Shadowfang Ke
 KINDS = {"raid": "raids", "dungeon": "dungeons", "outdoor": "outdoor bosses and drops", "quest": "quests",
          "crafted": "crafting", "vendor": "vendors", "reputation": "reputation", "pvp": "PvP",
          "random": "random world drops"}
+# the game's skill line numbers, as the addon saves a character's professions
+SKILL_LINES = {171: "Alchemy", 164: "Blacksmithing", 333: "Enchanting", 202: "Engineering", 182: "Herbalism",
+               773: "Inscription", 165: "Leatherworking", 186: "Mining", 393: "Skinning", 197: "Tailoring"}
 # rating points per 1% on Forever (the simmed weights for these four are per 1%)
 PER_PERCENT = {"HitRating": 10.0, "CritRating": 14.0, "HasteRating": 10.0, "ExpertiseRating": 10.0}
 
@@ -156,7 +159,8 @@ class ItemDb:
                 out.append((inside or "quest", zone, f"quest: {src.get('name') or '?'}{at}"))
             elif how == "crafted":
                 trade = PROFESSIONS.get(src.get("profession"), "a profession")
-                out.append(("crafted", trade, f"crafted: {trade}"))
+                own = item.get("bindType") == 1  # binds when made: only the crafter can wear it
+                out.append(("crafted", trade, f"crafted: {trade}" + (" (only if you have it yourself)" if own else "")))
             elif how == "soldBy":
                 out.append(("vendor", zone, f"sold by {src.get('npcName') or 'a vendor'}{at}"))
             elif how == "rep":
@@ -258,7 +262,21 @@ def allowed(item, snap, db):
     side = item.get("factionRestriction")
     if side and side != (2 if horde else 1):
         return False
-    return not item.get("sources") or bool(db.source(item, horde))  # not only from the other side's vendors
+    return not item.get("sources") or bool(ways(item, snap, db))  # not only from the other side's vendors
+
+
+def self_made(item):
+    return item.get("bindType") == 1 and any("crafted" in s for s in item.get("sources") or [])
+
+
+def ways(item, snap, db):
+    """The ways this character can get it: origins() without crafting that needs a profession they don't have."""
+    known = snap.get("professions")
+    out = db.origins(item, snap.get("race") in HORDE)
+    if known is None or not self_made(item):
+        return out
+    trades = {SKILL_LINES.get(n) for n in known}
+    return [o for o in out if o[0] != "crafted" or o[1] in trades]
 
 
 def usable(item, snap, db):
@@ -322,7 +340,6 @@ def slots_for(item, worn, db):
 def candidates(snap, raw, sets, db, ids=None):
     """[(slot, item id, stage)] worth simming, best first. ids: only consider these items (a player's question)."""
     worn = worn_ids(snap)
-    horde = snap.get("race") in HORDE
     worth = [score(db.items[w], raw, db, i == OFF) if w in db.items else 0.0 for i, w in enumerate(worn)]
     stages = {}
     for s in sets:
@@ -359,11 +376,13 @@ def candidates(snap, raw, sets, db, ids=None):
             continue
         if item.get("type") == 13 and covered & {MAIN, OFF}:
             continue
-        if usable(item, snap, db) and db.source(item, horde):
+        if usable(item, snap, db) and item.get("sources"):
             add(i, "")
-    per_slot, extra = {}, []
+    per_slot, extra, names = {}, [], set()
     for row in sorted(found, reverse=True):
-        if row[0] > 0 and per_slot.get(row[1], 0) < 2:
+        name = db.items[row[2]]["name"]  # some items come in several levels: the best one is enough
+        if row[0] > 0 and per_slot.get(row[1], 0) < 2 and name not in names:
+            names.add(name)
             per_slot[row[1]] = per_slot.get(row[1], 0) + 1
             extra.append(row)
     return [(slot, i, st) for _, slot, i, st in picked + extra][:MAX_SIMS]
@@ -387,14 +406,14 @@ def swapped(request, slot, item):
 def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False, kinds=None):
     """Sim each (slot, id, stage) row on the character. Returns picks, best first; without keep_all, only real
     upgrades and at most two for each slot. kinds: the ways to get gear that count (None = all)."""
-    names, horde, out = worn_names(snap, db), snap.get("race") in HORDE, []
+    names, out = worn_names(snap, db), []
     for slot, item_id, st in rows:
         item = db.items[item_id]
         try:
             gain = wowsims.run_sim(cli, swapped(request, slot, item), workdir, "swap") - base
         except ValueError:
             continue  # the sim can't use it
-        pick = make_pick(slot, item, st, names, horde, db, kinds)
+        pick = make_pick(slot, item, st, names, snap, db, kinds)
         pick["gain"] = round(gain, 1)
         pick["percent"] = round(100 * gain / base, 1) if base else 0.0
         if keep_all or gain > base * MIN_GAIN:
@@ -410,15 +429,16 @@ def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False, kinds
     return best[:MAX_PICKS]
 
 
-def make_pick(slot, item, st, names, horde, db, kinds=None):
+def make_pick(slot, item, st, names, snap, db, kinds=None):
     replaces = names[slot] or "nothing"
     if slot == MAIN and item.get("handType") == TWOHAND and names[OFF]:
         replaces += f" and {names[OFF]}"
-    ways = db.origins(item, horde)
-    kind, place, words = next((o for o in ways if kinds is None or o[0] in kinds),
-                              ways[0] if ways else ("", "", "source not listed"))
+    found = ways(item, snap, db)
+    kind, place, words = next((o for o in found if kinds is None or o[0] in kinds),
+                              found[0] if found else ("", "", "source not listed"))
     return {"id": int(item["id"]), "name": item.get("name", ""), "slot": SLOT_NAMES[slot], "stage": st,
-            "kind": kind, "place": place, "from": words, "level": db.level(item), "replaces": replaces}
+            "kind": kind, "place": place, "from": words, "level": db.level(item), "replaces": replaces,
+            "maybe": kind == "crafted" and self_made(item) and snap.get("professions") is None}
 
 
 PATH_STEPS = 8
@@ -428,19 +448,28 @@ def path(picks, level, db, cli, request, base, workdir):
     """The order to get things in: [{"when", "level", "place", "kind", "items", "gain", "dps"}].
 
     One step is one place and what to get there. What this level can do comes first, then dungeons that are still
-    too hard, then raids; inside each of those, the biggest gain first. Every step is simmed with the steps before it
-    already worn, so its gain is what it adds by then, and a step that no longer adds anything is left out. Random
-    world drops can't be planned, so they aren't in it."""
-    places = {}
+    too hard, then raids; inside each of those, the biggest gains first. Every step is simmed with the steps before it
+    already worn, so its gain is what it adds by then, and a step that no longer adds anything is left out. Nothing is
+    listed that the path itself replaces right after: each slot gets one item for each of the three, and none now if a
+    better one is at most three levels away. Random world drops can't be planned (see lucky()), and neither can
+    crafting that needs a profession we don't know the character has."""
+    best = {}
     for p in picks:
-        if p.get("gain") is None or p["gain"] <= 0 or p["kind"] == "random":
+        if p.get("gain") is None or p["gain"] <= 0 or p["kind"] == "random" or p.get("maybe"):
             continue
         need = db.place_level(p["place"], db.items[p["id"]]) if p["kind"] in ("dungeon", "raid") else p["level"]
         when = 2 if p["kind"] == "raid" else 1 if need > level + 1 else 0
+        if p["gain"] > best.get((when, p["slot"]), (0,))[0]:
+            best[(when, p["slot"])] = (p["gain"], need, p)
+    for (when, slot), (gain, _, _) in list(best.items()):
+        soon = best.get((1, slot))
+        if when == 0 and soon and soon[0] > gain and soon[1] <= level + 3:
+            del best[(when, slot)]
+    places = {}
+    for (when, _), (_, need, p) in best.items():
         g = places.setdefault((when, p["kind"], p["place"]), {"level": need, "picks": []})
         g["level"] = max(g["level"], need)
-        if all(p["slot"] != o["slot"] for o in g["picks"]):
-            g["picks"].append(p)
+        g["picks"].append(p)
     order = sorted(places.items(), key=lambda kv: (kv[0][0], kv[1]["level"] if kv[0][0] == 1 else 0,
                                                    -sum(p["gain"] for p in kv[1]["picks"])))
     steps, worn, dps, have = [], request, base, {}
@@ -468,6 +497,14 @@ def path(picks, level, db, cli, request, base, workdir):
     return steps
 
 
+def lucky(picks, steps):
+    """Random drops worth grabbing if they turn up: better than anything the path has for that slot now."""
+    ids = {i["id"] for s in steps if s["when"] == "now" for i in s["items"]}
+    have = {p["slot"]: p["gain"] for p in picks if p["id"] in ids}
+    return [{"name": p["name"], "slot": p["slot"], "gain": p["gain"], "from": p["from"]} for p in picks
+            if p["kind"] == "random" and (p.get("gain") or 0) > have.get(p["slot"], 0)][:3]
+
+
 def step_place(s):
     if s["kind"] == "crafted":
         return f"Crafted ({s['place']})"
@@ -477,8 +514,8 @@ def step_place(s):
     return where[:1].upper() + where[1:]
 
 
-def path_lines(steps):
-    heads = {"now": "Your path, best first (each step counts the ones before it):",
+def path_lines(steps, luck=()):
+    heads = {"now": "Your path, biggest gains first (each step counts the ones before it):",
              "later": "Later, when you're high enough:", "raid": "Then raids:"}
     out, last = [], None
     for n, s in enumerate(steps, 1):
@@ -492,12 +529,15 @@ def path_lines(steps):
             if s["place"]:  # the place is in the line above
                 where = where.replace(f" in {s['place']}", "").replace(f" ({s['place']})", "")
             out.append(f"     {i['slot']}: {i['name']}" + ("" if s["kind"] == "crafted" else f" - {where}"))
+    if luck:
+        out.append("Can't be planned, but grab it if you see it: "
+                   + "; ".join(f"{p['name']} (+{p['gain']:g} DPS, {p['from']})" for p in luck))
     return out
 
 
 def unsimmed_picks(snap, sets, db):
     """For tanks and healers: recommended items not worn yet, without a gain (the sim measures damage only)."""
-    worn, names, horde = worn_ids(snap), worn_names(snap, db), snap.get("race") in HORDE
+    worn, names = worn_ids(snap), worn_names(snap, db)
     order = {"pre-raid": 0, "easier pre-raid": 0, "recommended": 1, "raid": 2}
     out, seen = [], set()
     for s in sorted(sets, key=lambda s: order.get(s["stage"], 3)):
@@ -505,7 +545,7 @@ def unsimmed_picks(snap, sets, db):
             item = db.items.get(i)
             if item and i not in seen and i not in worn and allowed(item, snap, db):
                 seen.add(i)
-                out.append(make_pick(slot, item, s["stage"], names, horde, db))
+                out.append(make_pick(slot, item, s["stage"], names, snap, db))
     return out[:MAX_PICKS]
 
 
@@ -535,7 +575,7 @@ def advice_lines(advice):
     if advice.get("error"):
         return [advice["error"]]
     if advice.get("path"):
-        out += path_lines(advice["path"]) + ["", "Every upgrade, simmed on what you wear now:"]
+        out += path_lines(advice["path"], advice.get("lucky") or ()) + ["", "Every upgrade, simmed on what you wear now:"]
     if advice.get("picks"):
         out += [pick_line(p) for p in advice["picks"]]
     elif not advice.get("progress") and advice.get("simmed") is False:

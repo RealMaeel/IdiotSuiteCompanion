@@ -227,7 +227,8 @@ def race_enum(token):
 
 def fingerprint(snap, extra=""):
     key = json.dumps([snap.get("class"), snap.get("level"), snap.get("talents"), snap.get("tree"),
-                      snap.get("gear"), extra], sort_keys=True)
+                      snap.get("gear"), extra] + ([snap["professions"]] if snap.get("professions") is not None else []),
+                     sort_keys=True)
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
 
 
@@ -252,6 +253,8 @@ def read_snapshots(wow_dir, account):
             if isinstance(snap, dict):
                 snap = dict(snap)
                 snap["gear"] = as_list(snap.get("gear"))
+                if snap.get("professions") is not None:
+                    snap["professions"] = sorted(as_list(snap["professions"]))
                 snap["level"] = int(snap.get("level") or 0)
                 snap["tree"] = int(snap.get("tree") or 0)
                 out[str(name)] = snap
@@ -610,6 +613,7 @@ class Gear(Module):
                     say(f"{name}: simming {len(rows)} possible upgrades...")
                 advice["picks"] = P.sim_picks(cli, request, base, rows, snap, db, workdir)
                 advice["path"] = P.path(advice["picks"], snap["level"], db, cli, request, base, workdir)
+                advice["lucky"] = P.lucky(advice["picks"], advice["path"])
                 if advice["picks"]:
                     best = advice["picks"][0]
                     say(f"{name}: best upgrade found is {best['name']} (+{best['gain']:g} DPS), {best['from']}.")
@@ -653,9 +657,10 @@ class Gear(Module):
                 trouble = [f"(The LLM didn't answer: {llm_error_reason(ex, ctx.settings.llm.get('model'))})"]
         want = A.understand(question, db, read)
         if not (want["items"] or want["places"] or want["slots"] or want["kinds"] is not None):
-            lines = P.path_lines(advice["path"]) if advice.get("path") else \
+            lines = P.path_lines(advice["path"], advice.get("lucky")) if advice.get("path") else \
                 ["Nothing better found right now."]
-            lines.insert(0, "I didn't spot an item, place or slot in that, so here's the overall picture.")
+            if not A.is_general(question):
+                lines.insert(0, "I didn't spot an item, place or slot in that, so here's the overall picture.")
             hint = "Ask about an item, a dungeon or a slot" + (
                 ", or say what you don't want to do." if ctx.llm_on else
                 ". With the local LLM on (Settings), you can also say things like \"I can't raid\".")
@@ -683,7 +688,8 @@ class Gear(Module):
         if want["kinds"] is not None and not want["slots"] and not want["places"]:
             steps = P.path(picks, snap["level"], db, cli, request, base, workdir)
             if steps:  # "I can't raid, what next": a path that fits
-                return "\n".join(lines + [""] + P.path_lines(steps) + trouble)
+                return "\n".join([f"What fits ({A.scope(want)}):"] + P.path_lines(steps, P.lucky(picks, steps))
+                                 + trouble)
         shown = picks if want["items"] else [p for p in picks if p["gain"] > 0]
         if len(shown) > 1:
             lines += ["", "Simmed on your character:"] + [P.pick_line(p) for p in shown[:10]]

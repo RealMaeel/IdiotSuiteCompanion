@@ -38,18 +38,26 @@ FILLER = {"a", "an", "the", "of", "in", "on", "for", "me", "my", "i", "is", "it"
           "thing", "first", "next", "with", "at", "than", "better", "gear", "item", "upgrade", "upgrades", "can",
           "im", "you", "not", "dont", "now", "want", "have", "need", "worth", "about", "just", "will", "go"}
 
-READ_SYSTEM = """You sort a World of Warcraft player's gear question into fields. Leave a field empty unless the player clearly means it.
-slots: the body slots they ask about.
-skip: ways of getting gear they do NOT want or can't do.
-only: if they accept nothing but certain ways, those ways.
+READ_SYSTEM = """You sort a World of Warcraft player's gear question into three lists. Most questions leave skip and only empty.
+slots: head (hat, helm), neck (amulet, necklace), shoulders, back (cloak, cape), chest (robe), wrists (bracers), hands (gloves), waist (belt), legs (pants), feet (boots, shoes), ring (finger), trinket, weapon, ranged (wand, bow).
+skip: ways the player refuses, hates or can't do. Pugs or being alone means both dungeon and raid.
+only: the one way the player asks about by name, or says "only". Not wanting something is skip, never only. If they name no way, leave only empty. A dungeon's name is not a way.
 Ways: raid (big groups), dungeon (groups of five, pugs), outdoor (bosses and mobs in the open world), quest, crafted (professions), vendor (bought for money), reputation, pvp (battlegrounds, honor), random (world drops, auction house).
 Examples:
-"something for my feet but I can't raid" -> {"slots":["feet"],"skip":["raid"],"only":[]}
-"I hate pugs, what should I go for" -> {"slots":[],"skip":["dungeon","raid"],"only":[]}
-"which quests give me a better cape" -> {"slots":["back"],"skip":[],"only":["quest"]}
-"what can I just buy" -> {"slots":[],"skip":[],"only":["vendor","random"]}
-"is Reef Axe good" -> {"slots":[],"skip":[],"only":[]}
-"whats best for me in Shadowfang Keep" -> {"slots":[],"skip":[],"only":[]}"""
+"new gloves?" -> {"slots":["hands"],"skip":[],"only":[]}
+"my cloak is awful" -> {"slots":["back"],"skip":[],"only":[]}
+"are there decent pants in Uldaman" -> {"slots":["legs"],"skip":[],"only":[]}
+"no raids for me, which wand" -> {"slots":["ranged"],"skip":["raid"],"only":[]}
+"I won't do battlegrounds, need a robe" -> {"slots":["chest"],"skip":["pvp"],"only":[]}
+"I refuse to run dungeons, what now" -> {"slots":[],"skip":["dungeon","raid"],"only":[]}
+"I play alone, how do I get stronger" -> {"slots":[],"skip":["dungeon","raid"],"only":[]}
+"which quests give a better robe" -> {"slots":["chest"],"skip":[],"only":["quest"]}
+"honor gear only" -> {"slots":[],"skip":[],"only":["pvp"]}
+"what can a vendor sell me" -> {"slots":[],"skip":[],"only":["vendor","random"]}
+"shop stuff, I hate raiding" -> {"slots":[],"skip":["raid"],"only":["vendor","random"]}
+"anything good in Gnomeregan" -> {"slots":[],"skip":[],"only":[]}
+"is Thunderfury good" -> {"slots":[],"skip":[],"only":[]}
+"whats next for me" -> {"slots":[],"skip":[],"only":[]}"""
 
 
 def _choices(values):
@@ -85,7 +93,10 @@ def read_question(llm, question):
     skip, only = pick("skip", P.KINDS), pick("only", P.KINDS)
     if set(P.KINDS) <= set(skip):
         skip = []
-    return {"slots": pick("slots", SLOTS), "skip": skip, "only": [k for k in only if k not in skip]}
+    only = [k for k in only if k not in skip]
+    if skip and len(only) > 2:  # a small model likes to list everything that's left: "skip" already says it
+        only = []
+    return {"slots": pick("slots", SLOTS), "skip": skip, "only": only}
 
 
 # ---------------------------------------------------------------- names in the question (no LLM)
@@ -125,6 +136,15 @@ def _find_names(words, names, cutoff):
     return set()
 
 
+GENERAL = FILLER | {"so", "how", "am", "doing", "stronger", "progression", "path", "plan", "order", "steps", "step",
+                    "after", "going", "be", "which", "most", "right", "please", "show", "give", "biggest", "priority"}
+
+
+def is_general(question):
+    """True for "what should I do first" and the like: the whole path is the answer."""
+    return set(_words(question)) <= GENERAL
+
+
 def understand(question, db, read=None):
     """{items: ids, places: zone names, slots: item types, kinds: allowed ways or None}"""
     words = _words(question)
@@ -145,7 +165,7 @@ def understand(question, db, read=None):
     kinds = None
     if read and not names:
         slots = slots or {SLOTS[s] for s in read["slots"]}
-        if read["only"]:
+        if read["only"] and not places:  # naming a place already says where
             kinds = set(read["only"])
         elif read["skip"]:
             kinds = set(P.KINDS) - set(read["skip"])
@@ -160,17 +180,20 @@ def find_items(want, snap, raw, db, phase=1):
     places, slots, kinds = set(want["places"]), set(want["slots"]), want["kinds"]
     if not places and not slots and kinds is None:
         return []
-    horde, pool = snap.get("race") in P.HORDE, []
+    pool = []
     for i, it in db.items.items():
         if (it.get("quality") or 0) not in (2, 3, 4) or (it.get("phase") or 1) > phase:
             continue
         if slots and it.get("type") not in slots or not P.usable(it, snap, db):
             continue
-        if any((not places or o[1] in places) and (kinds is None or o[0] in kinds) for o in db.origins(it, horde)):
+        if any((not places or o[1] in places) and (kinds is None or o[0] in kinds) for o in P.ways(it, snap, db)):
             pool.append(i)
-    out, per_type = [], {}
+    out, per_type, names = [], {}, set()
     for i in sorted(pool, key=lambda i: -P.score(db.items[i], raw, db)):
-        kind = db.items[i].get("type")
+        kind, name = db.items[i].get("type"), db.items[i]["name"]
+        if name in names:  # the same item for several levels
+            continue
+        names.add(name)
         per_type[kind] = per_type.get(kind, 0) + 1
         if per_type[kind] <= (8 if slots else 2):  # no slot named: a bit of everything, not ten weapons
             out.append(i)

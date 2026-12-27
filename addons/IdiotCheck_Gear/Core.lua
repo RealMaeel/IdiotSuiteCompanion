@@ -41,6 +41,18 @@ local function MainTree()
     return idx, counts
 end
 
+-- Your professions as skill line numbers (165 = Leatherworking, ...), or nil if the game doesn't say. The companion
+-- uses them to leave out crafted gear only the crafter can wear.
+local function Professions()
+    if not GetProfessions or not GetProfessionInfo then return nil end
+    local out = {}
+    for _, index in pairs({ GetProfessions() }) do
+        local line = select(7, GetProfessionInfo(index))
+        if type(line) == "number" then out[#out + 1] = line end
+    end
+    return out
+end
+
 -- Returns true if it saved. An empty read never replaces a good snapshot: at logout (and for a moment
 -- after login) WoW reports no gear and no talents, so those reads are skipped and retried.
 function ns.Snapshot(reason)
@@ -64,6 +76,7 @@ function ns.Snapshot(reason)
     end
     local _, classToken = UnitClass("player")
     local _, raceToken = UnitRace("player")
+    local okProf, professions = pcall(Professions)
     IdiotCheckGearDB.chars[ns.CharKey()] = {
         name = UnitName("player"),
         class = classToken,
@@ -73,6 +86,7 @@ function ns.Snapshot(reason)
         tree = tree,
         points = counts,
         gear = gear,
+        professions = okProf and professions or nil,
         time = time(),
         reason = reason,
     }

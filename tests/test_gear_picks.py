@@ -89,7 +89,7 @@ def test_two_hander_replaces_both_hands():
     assert items[14] == {"id": 9010} and items[15] == {}
     assert P.swapped(req, 0, db.items[9001])["raid"]["parties"][0]["players"][0]["equipment"]["items"][0] == \
         {"id": 9001, "enchant": 5}
-    assert "Old Sword and Old Sword" == P.make_pick(14, db.items[9010], "", P.worn_names(s, db), True, db)["replaces"]
+    assert "Old Sword and Old Sword" == P.make_pick(14, db.items[9010], "", P.worn_names(s, db), s, db)["replaces"]
     assert P.worn_names(snap(gear=[{"id": 3, "name": "Plain Hat"}, {"id": 4}, False]), db)[:3] == \
         ["Plain Hat", "item 4", ""]
     s["gear"][14], s["gear"][15] = {"id": 9010}, False      # wearing a two-hander: no off hands offered
@@ -139,10 +139,12 @@ def test_path_is_ordered_by_what_the_level_can_do(monkeypatch):
     extra = [item(21, "Keep Hat", 1, src=at(209)), item(22, "Keep Belt", 8, src=at(209)),
              item(23, "Strat Hat", 1, src=at(1)), item(24, "Strat Boots", 10, src=at(1)),
              item(25, "Naxx Hat", 1, src=at(2)), item(26, "Vendor Hat", 1, src={"soldBy": {"npcName": "Bob"}}),
+             item(28, "Keep Boots", 10, src=at(209)),
+             item(29, "Own Legs", 9, src={"crafted": {"profession": 8}}, bindType=1),
              item(27, "Lucky Ring", 11, src={"drop": {"otherName": "World Drop"}})]
     extra += [item(100 + n, f"Strat junk {n}", 5, src=at(1), req=57) for n in range(6)]
     db = P.ItemDb({"items": extra, "zones": zones, "npcs": [{"id": 7, "name": "Boss"}]})
-    gains = {21: 20, 22: 5, 23: 30, 24: 10, 25: 60, 26: 12, 27: 90}
+    gains = {21: 20, 22: 5, 23: 30, 24: 10, 25: 60, 26: 12, 27: 90, 28: 4, 29: 8}
 
     def sim(cli, req, work, name):
         worn = req["raid"]["parties"][0]["players"][0]["equipment"]["items"]
@@ -152,15 +154,31 @@ def test_path_is_ordered_by_what_the_level_can_do(monkeypatch):
     rows = [(P.TYPE_SLOTS[db.items[i]["type"]][0], i, "") for i in gains]
     picks = P.sim_picks("", request, 100.0, rows, snap(level=22), db, "", keep_all=True)
     steps = P.path(picks, 22, db, "", request, 100.0, "")
-    # the vendor's hat is worse than the one from step 1, and the random ring can't be planned
+    # the vendor's hat is worse than the one from step 1, the random ring can't be planned, and the legs need a
+    # profession we don't know about
     assert [(s["when"], s["place"], [i["name"] for i in s["items"]], s["gain"], s["dps"]) for s in steps] == [
-        ("now", "Shadowfang Keep", ["Keep Hat", "Keep Belt"], 25, 125),
-        ("later", "Stratholme", ["Strat Hat", "Strat Boots"], 20, 145),
+        ("now", "Shadowfang Keep", ["Keep Hat", "Keep Belt", "Keep Boots"], 29, 129),
+        ("later", "Stratholme", ["Strat Hat", "Strat Boots"], 16, 145),
         ("raid", "Naxxramas", ["Naxx Hat"], 30, 175)]
     lines = P.path_lines(steps)
-    assert lines[1] == "1. Shadowfang Keep: +25 DPS, to 125" and lines[2] == "     Head: Keep Hat - Boss"
-    assert "2. Stratholme, about level 57: +20 DPS, to 145" in lines
+    assert lines[1] == "1. Shadowfang Keep: +29 DPS, to 129" and lines[2] == "     Head: Keep Hat - Boss"
+    assert "2. Stratholme, about level 57: +16 DPS, to 145" in lines
     assert P.path(picks, 60, db, "", request, 100.0, "")[0]["place"] == "Stratholme"   # high enough: best first
+    # Stratholme is three levels off: nothing for now that it replaces right after
+    near = P.path(picks, 54, db, "", request, 100.0, "")
+    assert [i["name"] for i in near[0]["items"]] == ["Keep Belt"] and near[1]["place"] == "Stratholme"
+    assert [p["name"] for p in P.lucky(picks, steps)] == ["Lucky Ring"]
+    assert P.path_lines(steps, P.lucky(picks, steps))[-1].startswith("Can't be planned, but grab it if you see it: Lucky")
+
+
+def test_gear_only_the_crafter_can_wear():
+    db = P.ItemDb({"items": [item(1, "Own Legs", 9, src={"crafted": {"profession": 8}}, bindType=1),
+                             item(2, "Sold Legs", 9, src={"crafted": {"profession": 8}}, bindType=2)]})
+    own, sold = db.items[1], db.items[2]
+    assert P.usable(own, snap(), db) and P.make_pick(8, own, "", [""] * 17, snap(), db)["maybe"]   # not known: say so
+    assert P.usable(own, snap(professions=[165]), db) and not P.usable(own, snap(professions=[197]), db)
+    assert not P.make_pick(8, own, "", [""] * 17, snap(professions=[165]), db)["maybe"]
+    assert P.usable(sold, snap(professions=[]), db)
 
 
 # ---------------------------------------------------------------- questions, with and without the LLM
@@ -185,6 +203,7 @@ def test_chat_only_talks_to_this_pc():
 def test_llm_choices_are_limited_to_the_lists(monkeypatch):
     monkeypatch.setattr(A, "chat", lambda *a, **k: {"slots": ["feet", "tail"], "skip": ["raid", "raid", "fun"],
                                                     "only": ["raid", "quest"]})
+    assert not A.is_general("is it raining") and A.is_general("What should I do first?")
     assert A.read_question({}, "x") == {"slots": ["feet"], "skip": ["raid"], "only": ["quest"]}
 
 
@@ -204,6 +223,8 @@ def test_understanding_names_without_the_llm():
     w = see("what should I do first")
     assert not w["items"] and not w["places"] and not w["slots"] and w["kinds"] is None
     assert see("how good is Encarmine")["items"] == [9101]             # part of a name
+    w = see("are there good boots from deadmines", {"slots": ["feet"], "skip": [], "only": ["vendor", "random"]})
+    assert w["kinds"] is None                                         # the place already says where
     # what the LLM adds
     read = {"slots": ["feet"], "skip": ["raid"], "only": []}
     w = see("something for my toes but I can't raid", read)
@@ -229,7 +250,7 @@ def test_questions(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
     # with it: conditions in your own words
     calls = with_llm(eng, monkeypatch, {"slots": [], "skip": [], "only": ["vendor"]})
     out = ask("what can I just buy")
-    assert out.startswith("Best for you (only vendors): Horde Gloves, +5 DPS") and "Mighty Helm" not in out
+    assert out.startswith("What fits (only vendors):") and "Horde Gloves" in out and "Mighty Helm" not in out
     assert "1. Shadowfang Keep (vendors): +5 DPS" in out                          # and a path made of just those
     assert len(calls) == 1
     with_llm(eng, monkeypatch, ConnectionRefusedError("connection refused"))

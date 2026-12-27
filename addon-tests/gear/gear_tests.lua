@@ -373,6 +373,23 @@ C_Item.IsEquippedItem = function() return false end
 ns.AddSetLines(fakeTip, tip(viper(2)))
 check(added[1] == "Idiot Check set bonuses: +8.4  (in the Idiot Check score)", "tooltip says it's counted: " .. tostring(added[1]))
 
+-- professions, for crafted gear only the crafter can wear
+do
+    local key, linkOf = ns.CharKey(), GetInventoryItemLink
+    GetInventoryItemLink = function() return "|Hitem:15222:0:0:0:0:0:0:0|h[Plain Mace]|h" end
+    GetProfessions = nil
+    check(ns.Snapshot("test") == true, "saves again")
+    check(IdiotCheckGearDB.chars[key].gear[15].name == "Plain Mace", "item names are saved")
+    check(IdiotCheckGearDB.chars[key].professions == nil, "no profession API: left out, not saved as none")
+    GetProfessions = function() return 1, nil, 5 end
+    GetProfessionInfo = function(i) return "x", 1, 1, 1, 0, 0, i == 1 and 165 or 185 end
+    ns.Snapshot("test")
+    local p = IdiotCheckGearDB.chars[key].professions
+    table.sort(p)
+    check(#p == 2 and p[1] == 165 and p[2] == 185, "professions are saved")
+    GetInventoryItemLink = linkOf
+end
+
 -- upgrades from the companion
 added = {}
 check(ns.PickText(8174) == nil, "no upgrade list yet: nothing said")
