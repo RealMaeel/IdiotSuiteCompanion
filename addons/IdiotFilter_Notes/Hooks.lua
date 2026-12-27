@@ -21,13 +21,20 @@ end
 ---------------------------------------------------------------- right-click menu
 local function MenuHook(_, root, ctx)
   if not ctx or type(ctx.name) ~= "string" or isSecret(ctx.name) then return end
-  local name = ns.JoinName(ctx.name, ctx.server)
+  local name = ns.JoinName(ctx.name, ctx.surname) -- from chat, ctx.name is already the full name
   local me = ns.JoinName(UnitName("player"))
   if not name or ns.Key(name) == ns.Key(me) then return end
   local e, src = ns.Lookup(name)
+  local old, oldKey
+  if not e or src then old, oldKey = ns.OldFirstNameEntry(name) end
   root:CreateDivider()
   local sub = root:CreateButton("Player Notes" .. (e and ("  " .. ns.TagText(e.tag, src ~= nil)) or ""))
   sub:CreateButton(e and not src and "Edit Note..." or "Add Note...", function() ns.UI.Edit(name) end)
+  if old then
+    sub:CreateButton(format("Use Your Old \"%s\" Note", old.name or oldKey), function()
+      if ns.RenameEntry(oldKey, name) then ns.Print(format("your old note is now for %s.", name)) end
+    end)
+  end
   for _, entry in ipairs(ns.SortedCats()) do
     sub:CreateButton(ns.TagText(entry.id), function()
       local cur = ns.db.players[ns.Key(name)]
@@ -112,23 +119,38 @@ local function CheckApplicants()
 end
 
 ---------------------------------------------------------------- chat icons
--- The icon goes at the very start of the message, so it sits right after the player's name:
---   [2. Trade] [Bob Stone]: (X) WTS ...
+-- The icon goes with the player's name, inside the brackets; the message itself isn't touched:
+--   [2. Trade] [Bob Stone (X)]: WTS ...
+-- Clients without sender name filters get it at the start of the message instead.
 local CHAT_EVENTS = {
-  "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_WHISPER", "CHAT_MSG_PARTY",
+  "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
+  "CHAT_MSG_PARTY",
   "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_INSTANCE_CHAT",
   "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_EMOTE",
 }
 
-local function ChatTag(frame, event, msg, author, ...)
-  if not ns.db or not ns.db.settings.chatTag then return false end
-  if isSecret(msg) or isSecret(author) or type(msg) ~= "string" or type(author) ~= "string" then return false end
+local IS_CHAT_EVENT = {}
+for _, ev in ipairs(CHAT_EVENTS) do IS_CHAT_EVENT[ev] = true end
+
+local function BadgeFor(author)
+  if not ns.db or not ns.db.settings.chatTag or isSecret(author) or type(author) ~= "string" then return nil end
   local e, src = ns.Lookup(author)
-  local badge = e and ns.ChatBadge(e.tag, src ~= nil)
+  return e and ns.ChatBadge(e.tag, src ~= nil)
+end
+
+-- shown: the name as chat will show it (maybe class colored). Returning nil leaves it alone.
+local function SenderTag(event, shown, _, author)
+  if isSecret(event) or not IS_CHAT_EVENT[event] or isSecret(shown) or type(shown) ~= "string" then return nil end
+  local badge = BadgeFor(author)
+  return badge and (shown .. " " .. badge) or nil
+end
+
+local function ChatTag(_, _, msg, author, ...)
+  if isSecret(msg) or type(msg) ~= "string" then return false end
+  local badge = BadgeFor(author)
   if not badge then return false end
   return false, badge .. " " .. msg, author, ...
 end
-H.ChatTag = ChatTag
 
 ---------------------------------------------------------------- nameplate icons
 -- The category icon floats above a tagged player's nameplate: only in your game, nobody else sees it (unlike
@@ -236,8 +258,12 @@ function H.Install()
       pcall(Menu.ModifyMenu, tag, function(...) pcall(MenuHook, ...) end)
     end
   end
-  local add = ChatFrame_AddMessageEventFilter or (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter)
-  if add then for _, ev in ipairs(CHAT_EVENTS) do add(ev, ChatTag) end end
+  if ChatFrameUtil and ChatFrameUtil.AddSenderNameFilter then
+    ChatFrameUtil.AddSenderNameFilter(SenderTag)
+  else
+    local add = ChatFrame_AddMessageEventFilter or (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter)
+    if add then for _, ev in ipairs(CHAT_EVENTS) do add(ev, ChatTag) end end
+  end
 
   local f = CreateFrame("Frame")
   f:RegisterEvent("GROUP_ROSTER_UPDATE")

@@ -94,6 +94,15 @@ function RunChain(ev, msg, author, ...)
   end
   return false, args[1]
 end
+-- the sender name as chat shows it, after the addons' name filters
+SENDER_FILTERS = {}
+ChatFrameUtil = { AddSenderNameFilter = function(fn) SENDER_FILTERS[#SENDER_FILTERS + 1] = fn end }
+function ShownName(ev, msg, author, shown)
+  shown = shown or author
+  for _, fn in ipairs(SENDER_FILTERS) do shown = fn(ev, shown, msg, author) or shown end
+  return shown
+end
+RegionalUniqueNamesEnabled = function() return true end -- Forever: first and last name, no realm
 -- extra APIs used by Idiot Filter Notes
 UNITS = {}   -- unit -> {name, surname}
 UnitIsPlayer = function(u) return UNITS[u] ~= nil end

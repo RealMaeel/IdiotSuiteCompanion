@@ -2,7 +2,7 @@
 ## Title: Idiot Filter
 ## Notes: Self-learning chat filter. Hides or dims moo jokes, meme chains, spam, trolling and topics you choose (like politics) in the channels you pick.
 ## Author: Ed Walker (RealMaeel)
-## Version: 1.4.0
+## Version: 1.4.1
 ## SavedVariables: IdiotFilterDB, IdiotSuiteButtonDB
 
 LearnedModel.lua

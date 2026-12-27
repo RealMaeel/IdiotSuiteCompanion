@@ -29,6 +29,10 @@ Written December 19, 2026, by Ed (the plan as reviewed before building).
 - **Idiot Filter:** guild-recruitment topic and a limit on repeated ads.
 - **Idiot Filter Notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.
+- **Notes use first and last names** (Ed, December 27, 2026). Forever's right-click menu gives the last name as
+  `surname`, not `server`; reading the wrong one saved first names only, so chat icons never matched. Old
+  first-name notes are kept but not guessed at: the player's menu offers "Use Your Old ... Note", or add the last
+  name with Edit. The chat icon now sits inside the name's brackets.
 - **Idiot Suite minimap button** shared by all the addons, with an option to hide it.
 - **Working on it:** the repo is set up for Claude Code (builds) and Gemini through the Antigravity CLI (design
   and review); see `AGENTS.md`.

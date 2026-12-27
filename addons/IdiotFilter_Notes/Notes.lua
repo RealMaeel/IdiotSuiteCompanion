@@ -71,10 +71,12 @@ function ns.Key(name)
   return k
 end
 
--- Forever may put the surname where the realm used to go
+-- Forever gives the surname where other clients give the realm. A hidden (secret) surname means we don't
+-- know who this is: never fall back to the first name alone, many players share it.
 function ns.JoinName(first, second)
-  if type(first) ~= "string" or first == "" or isSecret(first) then return nil end
-  if type(second) == "string" and second ~= "" and not isSecret(second) and not first:find("[%s%-]") then
+  if isSecret(first) or isSecret(second) then return nil end
+  if type(first) ~= "string" or first == "" then return nil end
+  if type(second) == "string" and second ~= "" and not first:find("[%s%-]") then
     return first .. " " .. second
   end
   return first
@@ -85,6 +87,13 @@ function ns.UnitFullName(unit)
   local ok, a, b = pcall(UnitName, unit)
   if not ok then return nil end
   return ns.JoinName(a, b)
+end
+
+-- true for "Bob" on Forever, where players are told apart by first and last name
+function ns.FirstNameOnly(name)
+  local key = ns.Key(name)
+  if not key or key:find(" ", 1, true) or not RegionalUniqueNamesEnabled then return false end
+  return RegionalUniqueNamesEnabled() and true or false
 end
 
 ---------------------------------------------------------------- categories
@@ -195,6 +204,26 @@ end
 function ns.RemoveEntry(key)
   ns.db.players[key] = nil
   ns.Changed()
+end
+
+-- Notes saved before 1.3.0 may hold only a first name. They could belong to any player with that name, so
+-- they never match by themselves: you pick the player. Returns that old note for "Bob Stone", if there is one.
+function ns.OldFirstNameEntry(name)
+  local first = (ns.Key(name) or ""):match("^(%S+) ")
+  local e = first and ns.db.players[first]
+  if e and ns.FirstNameOnly(first) then return e, first end
+end
+
+-- gives a note its new name; refuses when the new name already has a note
+function ns.RenameEntry(key, name)
+  local p, to = ns.db.players, ns.Key(name)
+  local e = p[key]
+  if not e or not to or (to ~= key and p[to]) then return false end
+  p[key] = nil
+  e.name = name
+  p[to] = e
+  ns.Changed()
+  return true
 end
 
 -- your entry first; otherwise the most recent imported one. Returns entry, sourceName (nil = yours)
