@@ -26,7 +26,7 @@ local cases = {
   { "Moooooo!!", "moo" }, { "WTS Portals 5g, don't wait", "wts portals #g dont wait" },
   { "|cff0070dd|Hitem:1:2|h[Some Sword]|h|r pls", "itemlink pls" }, { "anal [Some Sword]", "anal itemlink" },
   { "  A  <Guild Tag>\tB ", "a guild tag b" }, { "привет  Мир", "привет Мир" }, { "123 !!", nil }, { "", nil },
-  { "aaaaaaab {star} c", "aab c" },
+  { "aaaaaaab {star} c", "aab c" }, { "[Some Sword] 5!", nil },
 }
 for _, c in ipairs(cases) do
   check("text key: " .. c[1], ns.Model.TextKey(c[1]) == c[2], tostring(ns.Model.TextKey(c[1])))
@@ -60,6 +60,10 @@ reload({ generated = "2026-12-27 10:00:00", nJunk = 0, nFine = 0, junk = {}, fin
   reviews = { ["11:" .. t] = "junk", ["12:" .. t] = "unsure", ["13:" .. t] = "fine", ["99:1"] = "junk" } })
 you, comp = ns.UnreviewedCount()
 check("LLM verdicts settle the list; only its unsure one needs you", you == 1 and comp == 1, you .. "/" .. comp)
+local asked = ns.db.history[2]
+ns.AssignTopic(asked, "politics")
+check("giving a topic settles it", ns.Needs(asked) == nil and ns.UnreviewedCount() == 0)
+asked.topic, asked.settled, asked.ai = nil, nil, "unsure"
 wall = wall + 3 * 86400
 you, comp = ns.UnreviewedCount()
 check("unchecked gray messages become yours after two days", you == 2 and comp == 0, you .. "/" .. comp)

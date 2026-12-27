@@ -14,7 +14,7 @@ local RECENT_MAX = 400
 local HISTORY_MAX = 200
 local SETTLED_MIN = 100    -- when the list is full, settled items go first, down to this many
 local KNOWN_MAX = 1000     -- exact messages you decided on
-local WAIT_DAYS = 2        -- how long a gray message waits for the companion before it is yours to review
+local WAIT_DAYS = 2        -- how long a dimmed message waits for the companion before it is yours to review
 local PASSED_SAMPLE = 0.05 -- share of passed messages kept for review
 local SNAPSHOTS_MAX = 5
 
@@ -227,7 +227,10 @@ function ns.ImportReviews()
   if type(R) ~= "table" then return end
   for _, item in ipairs(ns.db.history) do
     local v = R[item.n .. ":" .. (item.t or 0)]
-    if (v == "junk" or v == "fine" or v == "unsure") and not item.settled then item.ai = v end
+    if (v == "junk" or v == "fine" or v == "unsure") and not item.settled then
+      local mine = ns.db.known[ns.Model.TextKey(item.msg or "") or ""]
+      if mine then item.settled = true else item.ai = v end
+    end
   end
 end
 

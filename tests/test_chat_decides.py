@@ -1,6 +1,5 @@
 """The LLM settles what Idiot Filter flagged, with the conversation around it and the player's own decisions."""
 import json
-import re
 import sqlite3
 import time
 
@@ -46,19 +45,15 @@ def read_model(wow):
 
 @pytest.fixture
 def llm(monkeypatch):
-    """A stand-in LLM. rules: word -> (decision, always) for reviews; labels follow the word too."""
+    """A stand-in LLM. rules: word -> decision for reviews; labels follow the word too."""
     class Fake:
         prompts, rules, skip = [], {}, set()
 
         def __call__(self, system, user, *a):
             self.prompts.append((system, user))
             if system == T.REVIEW_PROMPT:
-                out = []
-                for i, block in enumerate(re.split(r"ITEM \d+:\n", user)[1:]):
-                    line = next(x for x in block.splitlines() if x.startswith(">>>"))
-                    hit = next((v for w, v in self.rules.items() if w in line), ("unsure", False))
-                    out.append({"i": i + 1, "decision": hit[0], "always": hit[1]})
-                return {"decisions": out}
+                line = next(x for x in user.splitlines() if x.startswith(">>>"))
+                return {"does": "x", "decision": next((v for w, v in self.rules.items() if w in line), "unsure")}
             out = []
             for i, line in enumerate(user.split("TARGETS:\n")[1].splitlines()):
                 if any(w in line for w in self.skip) and len(self.prompts) == 1:
@@ -84,7 +79,7 @@ def test_text_key_matches_the_addon():  # same cases as addon-tests/idiotfilter/
     for msg, want in [("Moooooo!!", "moo"), ("WTS Portals 5g, don't wait", "wts portals #g dont wait"),
                       ("|cff0070dd|Hitem:1:2|h[Some Sword]|h|r pls", "itemlink pls"), ("anal [Some Sword]", "anal itemlink"),
                       ("  A  <Guild Tag>\tB ", "a guild tag b"), ("привет  Мир", "привет Мир"), ("123 !!", None), ("", None),
-                      ("aaaaaaab {star} c", "aab c")]:
+                      ("aaaaaaab {star} c", "aab c"), ("[Some Sword] 5!", None)]:
         assert T.text_key(msg) == want, msg
 
 
@@ -102,21 +97,19 @@ def test_flagged_messages_are_settled_with_their_conversation(data_dir, fake_wow
         item(7, "vote stuff", topic="politics"), item(8, "join us", "hide", ch="whisper"), item(9, "old", settled=True),
         item(10, "looks normal", "pass"),
     ], known={"you said no": "junk"})
-    llm.rules = {"big cow": ("fine", False), "oo moo": ("junk", True), "hmm": ("unsure", False)}
+    llm.rules = {"big cow": "fine", "oo moo": "junk", "hmm": "unsure"}
     eng, res = run(data_dir, fake_wow)
     assert res.ok and "Settled 4 flagged messages, 1 left for you" in res.summary, res.summary
     model = read_model(fake_wow)
     t = lambda n, dt=0: f"{n}:{int(NOW + dt)}"
     assert model["reviews"] == {t(1): "fine", t(2, 60): "junk", t(3, 90): "junk", t(4, 95): "unsure", t(5): "junk"}
-    # settled everywhere only when the words mean the same in any conversation; yours are kept by the addon
-    assert model["known"] == {"moo moo": "junk"}
+    assert model["known"] == []  # one or two answers don't settle the words for good
     # the model saw the conversation: same channel, both sides, nothing from hours later, and your decisions
-    prompt = "\n".join(llm.reviews())
-    block = next(b for b in prompt.split("ITEM ") if ">>> 20:10 [general] Cow Bell: the big cow" in b)
+    block = next(u for u in llm.reviews() if ">>> 20:10 [general] Cow Bell: the big cow" in u)
     assert block.index("who drops the bell") < block.index(">>>") < block.index("ty that worked")
     assert "WTS bread" not in block and "hours later" not in block
-    assert '"you said no" -> junk' in prompt
-    assert prompt.lower().count(">>> 20:11 [general] cow bell: moo moo") == 1  # its copy was settled by one answer
+    assert '"you said no" -> junk' in block
+    assert not any(">>> 20:10 [general] Cow Bell: you said no" in u for u in llm.reviews())  # yours: not asked
     # nothing is asked twice
     n = len(llm.reviews())
     run(data_dir, fake_wow)
@@ -155,13 +148,34 @@ def test_skipped_lines_are_asked_again(data_dir, fake_wow, llm):
 
 def test_known_texts_need_agreement(tmp_path):
     con = chatfilter.open_db(str(tmp_path / "x.sqlite"))
-    rows = [("moo", "meme"), ("Moo!", "meme"), ("nice day", "useful"), ("nice day", "troll"), ("once", "meme"),
+    rows = [("moo", "meme"), ("Moo!", "meme"), ("moo", "meme"), ("just twice", "meme"), ("just twice", "meme"), ("nice day", "useful"), ("nice day", "troll"), ("once", "meme"),
             ("bad player", "troll"), ("bad player", "troll"), ("wts gold", "spam"), ("wts gold", "spam"),
-            ("where is it", "useful"), ("where is it", "useful"), ("mine", "meme"), ("mine", "meme")]
+            ("where is it", "useful"), ("where is it", "useful"), ("mine", "meme"), ("mine", "meme"), ("mine", "meme"), ("no", "useful"), ("no", "useful")]
     for i, (msg, label) in enumerate(rows):
         con.execute("INSERT INTO lines (stamp, ch, sender, msg, feats, label) VALUES (?,?,?,?,?,?)",
                     (str(i), "general", "x", msg, json.dumps(sorted(T.prepare(msg))), label))
+    for i, (k, d) in enumerate([("no", "junk"), ("hey", "fine"), ("hey", "fine"), ("ho", "junk"), ("ho", "junk")]):
+        con.execute("INSERT INTO reviews (item, k, decision) VALUES (?,?,?)", (str(i), k, d))
     yours = {"mine": ("fine", 1, "mine")}
-    assert T.known_texts(con, yours) == {"moo": "junk", "where is it": "fine"}
+    assert T.known_texts(con, yours) == {"moo": "junk", "where is it": "fine", "hey": "fine"}
+    assert T.known_texts(con, yours, use_reviews=False) == {"moo": "junk", "where is it": "fine", "no": "fine"}
     junk, *_ = T.train(con, "skip", 100, yours)
     assert "w:moo" in junk and "w:mine" not in junk  # your decision isn't argued with
+
+
+def test_conversation_across_new_year():
+    now = chatfilter.timegm((2027, 1, 1, 0, 5, 0))
+    late = chatfilter.stamp_seconds("12/31 23:59:50.000", now)
+    early = chatfilter.stamp_seconds("1/1 00:00:10.000", now)
+    assert early - late == 20 and late < now
+
+
+def test_old_default_batch_moves_to_10_once(data_dir):
+    from idiot_suite.core.settings import Settings
+    s = Settings(str(data_dir))
+    s.module("chatfilter")["batch"] = 25  # chosen by the player after the move
+    s.save()
+    assert Settings(str(data_dir)).module("chatfilter")["batch"] == 25
+    s.data.pop("batch_10_done")
+    s.save()
+    assert Settings(str(data_dir)).module("chatfilter")["batch"] == 10

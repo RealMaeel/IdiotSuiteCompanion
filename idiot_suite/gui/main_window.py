@@ -81,7 +81,7 @@ class ChatFilterTab(QWidget):
         self.enabled.setChecked(bool(self.cfg.get("enabled", True)))
         self.enabled.toggled.connect(lambda v: self._set("enabled", v))
         form.addRow(self.enabled)
-        self.review = QCheckBox("Let the LLM decide on hidden and grayed-out messages")
+        self.review = QCheckBox("Let the LLM decide on hidden and dimmed messages")
         self.review.setToolTip("It reads the conversation around each one and follows your own Confirm and Rescue "
                                "choices. Only the ones it isn't sure about stay under Needs you in game.")
         self.review.setChecked(bool(self.cfg.get("review", True)))
@@ -98,7 +98,7 @@ class ChatFilterTab(QWidget):
         form.addRow("While playing, train after this many new lines:", self.every)
         self.batch = QSpinBox()
         self.batch.setRange(1, 200)
-        self.batch.setValue(int(self.cfg.get("batch", 25)))
+        self.batch.setValue(int(self.cfg.get("batch", 10)))
         self.batch.valueChanged.connect(lambda v: self._set("batch", v))
         form.addRow("Messages per LLM call:", self.batch)
         self.chatter = QComboBox()
@@ -138,7 +138,7 @@ class ChatFilterTab(QWidget):
         else:
             self.llm_note.setText("The local LLM is off (Settings tab), so this module doesn't run. Idiot Filter "
                                   "still filters, and remembers what you Confirm or Rescue. With the LLM on, it also "
-                                  "reads the conversation and decides on gray messages for you.")
+                                  "reads the conversation and decides on dimmed messages for you.")
 
 
 class MobStatsTab(QWidget):
