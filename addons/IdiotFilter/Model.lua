@@ -89,6 +89,21 @@ function M.Clean(msg)
   return s, hasLink
 end
 
+-- One key for "the same message": case, punctuation, prices, links and stretched letters don't matter.
+-- Keep in step with text_key() in idiot_suite/vendor/trainer_core.py. nil when there is nothing to compare.
+function M.TextKey(msg)
+  local s = M.Clean(msg):lower()
+  s = s:gsub("%[[^%]]*%]", " itemlink "):gsub("'", "")
+  s = s:gsub("[%c%s%p]+", " "):gsub("%d+", "#")
+  local n
+  repeat s, n = s:gsub("(%l)%1%1", "%1%1") until n == 0
+  s = s:gsub("^ ", ""):gsub(" $", "")
+  local real = false -- only links or numbers: which item it was is gone
+  for w in s:gmatch("%S+") do if w ~= "itemlink" and w ~= "#" then real = true; break end end
+  if not real or #s > 200 or not s:find("[%a\128-\255]") then return nil end
+  return s
+end
+
 ---------------------------------------------------------------- features
 function M.Prepare(e)
   local clean, hasLink = M.Clean(e.raw)
@@ -378,6 +393,7 @@ function M.ResetLearning()
   ns.Snapshot("Before reset")
   db.autoDelta = ns.NewLayer(true)
   db.manualDelta = ns.NewLayer(false)
+  db.known = {}
   sessionLayer = { junk = {}, fine = {}, nJunk = 0, nFine = 0 }
   wipe(lastEvent)
   wipe(db.senders)
@@ -410,6 +426,10 @@ function M.Explain(reasons)
     elseif f:find("^topic:") then
       local t = ns.db and ns.db.topics[f:sub(7)]
       out[#out + 1] = format("topic %s (%s)", t and t.name or f:sub(7), tostring(r[3] or ""))
+    elseif f == "known:you" then
+      out[#out + 1] = "you decided this message before"
+    elseif f == "known:llm" then
+      out[#out + 1] = "the LLM settled this message before"
     elseif f == "rep" then
       out[#out + 1] = c > 0 and "sender flagged before" or "sender trusted"
     elseif f == "wave" then

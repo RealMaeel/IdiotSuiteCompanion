@@ -124,6 +124,7 @@ check("no refresh errors", not printedErr, printedErr)
 IdiotFilterMain.Tabs[1]._OnClick()
 local page = IdiotFilterMain.pages[1]
 local box = page.list
+page.pills[2]._OnClick(page.pills[2]) -- "All": the list opens on "Needs you"
 local okRow, errRow = pcall(function()
   for _, it in ipairs(box._data) do
     local row = Magic(); box._view._init(row, it)

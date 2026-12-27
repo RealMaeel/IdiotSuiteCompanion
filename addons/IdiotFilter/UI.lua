@@ -7,7 +7,7 @@ ns.UI = UI
 local win          -- main window
 local simple       -- fallback window
 local useSimple = false
-local state = { tab = 1, reviewFilter = "all", rulesMode = "always", topic = nil }
+local state = { tab = 1, reviewFilter = "needs", rulesMode = "always", topic = nil }
 
 ---------------------------------------------------------------- small helpers
 local function ago(t)
@@ -64,6 +64,8 @@ function ns.Rescue(item)
   if wasCall then ns.RecordReview(true) end
   local was = item.action
   item.action = "rescued"
+  ns.Remember(item.msg, "fine")
+  ns.SettleCopies(item)
   ns.MarkReviewed()
   if was == "hide" then
     local who = item.sender or "?"
@@ -71,6 +73,7 @@ function ns.Rescue(item)
       item.ch or "?", who, who, item.msg))
   end
   local top = item.reasons and item.reasons[1] and item.reasons[1][1]
+  if type(top) == "string" and top:find("^known:") then top = nil end
   UI.Feedback(format("Rescued%s. Its words now lean toward normal chat. FP rate: %s",
     top and (": " .. ns.Model.Explain({ item.reasons[1] }) .. " weakened") or "", fpText()))
 end
@@ -95,15 +98,17 @@ function ns.ConfirmJunk(item)
   if item.action == "hide" or item.action == "dim" then ns.RecordReview(false) end
   local was = item.action
   item.action = "confirmed"
+  ns.Remember(item.msg, "junk")
+  ns.SettleCopies(item)
   ns.MarkReviewed()
-  UI.Feedback(was == "pass" and "Flagged as junk. Similar messages will be dimmed, then hidden after a second flag."
+  UI.Feedback(was == "pass" and "Flagged as junk. This message will be hidden from now on; similar ones are dimmed first."
     or format("Confirmed. FP rate: %s", fpText()))
 end
 
 function ns.AssignTopic(item, id)
   local e = ns.EntryFromHistory(item)
   local n = ns.Topics.Assign(id, e)
-  item.topic = id
+  item.topic, item.settled, item.ai = id, true, nil
   ns.MarkReviewed()
   local t = ns.db.topics[id]
   UI.Feedback(format("Added %d word%s to %s%s.", n, n == 1 and "" or "s", t and t.name or id,
@@ -114,6 +119,7 @@ function ns.NotTopic(item, id)
   local e = ns.EntryFromHistory(item)
   local n = ns.Topics.Unassign(id, e)
   if item.topic == id then item.topic = nil end
+  item.settled, item.ai = true, nil
   ns.MarkReviewed()
   local t = ns.db.topics[id]
   UI.Feedback(format("%d word%s now count against %s.", n, n == 1 and "" or "s", t and t.name or id))
@@ -186,6 +192,13 @@ local BADGE = {
   throttled = { "REPEAT", "c8a2ff" }, shown = { "SHOWN", "4dff88" },
 }
 
+-- what the companion's LLM said about a listed message
+local AI = { junk = "|cffff8080LLM: junk|r", fine = "|cff4dff88LLM: fine|r", unsure = "|cffffd100LLM: not sure|r" }
+local function aiText(item)
+  if (item.action == "hide" or item.action == "dim") and AI[item.ai] then return "  " .. AI[item.ai] end
+  return ""
+end
+
 local function TopicMenu(owner, item)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
   MenuUtil.CreateContextMenu(owner, function(_, root)
@@ -247,8 +260,8 @@ local function ReviewRowInit(row, item)
   row.bg:SetColorTexture(shade, shade, shade, 0.9)
 
   local badge = BADGE[item.action] or { item.action, "ffffff" }
-  row.head:SetText(format("|cff%s[%s %d%%]|r  |cff88aacc[%s]|r  |cffffffff%s|r  |cff808080%s|r",
-    badge[2], badge[1], item.score or 0, item.ch or "?", item.sender or "?", ago(item.t)))
+  row.head:SetText(format("|cff%s[%s %d%%]|r  |cff88aacc[%s]|r  |cffffffff%s|r  |cff808080%s|r%s",
+    badge[2], badge[1], item.score or 0, item.ch or "?", item.sender or "?", ago(item.t), aiText(item)))
   row.msg:SetText(item.msg or "")
   local why = ns.Model.Explain(item.reasons)
   row.why:SetText(why ~= "" and ("Why: " .. why) or "")
@@ -286,10 +299,10 @@ end
 
 local function BuildReview(page)
   local pills = {}
-  local filters = { { "all", "All" }, { "hide", "Hidden" }, { "dim", "Dimmed" }, { "pass", "Passed" },
+  local filters = { { "needs", "Needs you" }, { "all", "All" }, { "hide", "Hidden" }, { "dim", "Dimmed" }, { "pass", "Passed" },
     { "throttled", "Repeats" } }
   for i, f in ipairs(filters) do
-    local b = Button(page, f[2], 64, 22)
+    local b = Button(page, f[2], 66, 22)
     b:SetPoint("TOPLEFT", 8 + (i - 1) * 68, -6)
     b:SetScript("OnClick", function() state.reviewFilter = f[1]; UI.Refresh() end)
     b.key = f[1]
@@ -320,11 +333,15 @@ local function RefreshReview(page)
   local list = ns.db.history
   for i = #list, 1, -1 do
     local item = list[i]
-    if state.reviewFilter == "all" or item.action == state.reviewFilter then data[#data + 1] = item end
+    local f = state.reviewFilter
+    if f == "all" or item.action == f or (f == "needs" and ns.Needs(item) == "you") then data[#data + 1] = item end
   end
   SetListData(page.list, data)
   if #data == 0 then page.empty:Show() else page.empty:Hide() end
-  page.unreviewed:SetText("Unreviewed: " .. ns.UnreviewedCount())
+  local you, companion = ns.UnreviewedCount()
+  page.empty:SetText(state.reviewFilter == "needs" and #list > 0
+    and "Nothing needs you.\nEverything it decided is under All." or "No messages to review yet.\nChat activity will appear here.")
+  page.unreviewed:SetText("Needs you: " .. you .. (companion > 0 and " (+" .. companion .. " waiting)" or ""))
   for _, b in ipairs(page.pills) do
     if b.key == state.reviewFilter then b:LockHighlight() else b:UnlockHighlight() end
   end
@@ -802,8 +819,8 @@ local function SimpleLine(item)
     acts = format("  |cffff6060|Haddon:IdiotFilter:junk:%d|h[Flag junk]|h|r", item.n)
   end
   local why = ns.Model.Explain(item.reasons)
-  return format("|cff%s[%s %d%%]|r [%s] %s: %s%s%s", badge[2], badge[1], item.score or 0, item.ch or "?",
-    item.sender or "?", item.msg or "", acts, why ~= "" and ("\n      |cff999999Why: " .. why .. "|r") or "")
+  return format("|cff%s[%s %d%%]|r [%s] %s: %s%s%s%s", badge[2], badge[1], item.score or 0, item.ch or "?",
+    item.sender or "?", item.msg or "", aiText(item), acts, why ~= "" and ("\n      |cff999999Why: " .. why .. "|r") or "")
 end
 
 ---------------------------------------------------------------- public
