@@ -146,7 +146,7 @@ class AppController:
 
     def update_addons(self):
         """Bring the addons you have up to the versions bundled with this companion. While WoW runs, it says so
-        and leaves it to the runner to do once WoW closes (this can run on the runner's thread)."""
+        and leaves it to the runner to do once WoW closes (this then runs on one of its threads)."""
         s = self.eng.settings
         if not (s.get("first_run_done") and s.wow_dir and s.data.get("addons", {}).get("auto_update", True)):
             return

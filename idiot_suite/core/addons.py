@@ -7,8 +7,13 @@ import os
 import re
 import shutil
 import sys
+import threading
 
 from . import paths
+
+# Held while an addon folder is swapped, and by the modules while they write their file into one, so an update
+# in the middle of a run never drops what was just learned.
+LOCK = threading.RLock()
 
 # files the companion writes into an addon folder: kept as they are on every update
 GENERATED = {
@@ -76,7 +81,11 @@ def _rmtree(path):
 
 def install(wow_dir, name, bundle=None):
     """Install or update one addon. Returns the version installed. Raises OSError if it can't."""
-    bundle = bundle or bundle_dir()
+    with LOCK:
+        return _install(wow_dir, name, bundle or bundle_dir())
+
+
+def _install(wow_dir, name, bundle):
     src = os.path.join(bundle, name)
     if not os.path.isfile(os.path.join(src, name + ".toc")):
         raise FileNotFoundError(f"{name} isn't bundled with this companion")

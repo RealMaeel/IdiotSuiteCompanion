@@ -14,7 +14,7 @@ import urllib.request
 from bisect import bisect_left
 from calendar import timegm
 
-from ..core import atomic, choices, logs, paths
+from ..core import addons, atomic, choices, logs, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import add_counts
 from ..vendor import trainer_core as T
@@ -475,12 +475,13 @@ class ChatFilter(Module):
             n_topic_words = sum(len(v) for v in topics.values())
             note = (f"{time.strftime('%Y-%m-%d %H:%M')}: {total} LLM-labeled lines, {len(junk) + len(fine)} clues, "
                     f"{n_topic_words} topic words")
-            T.write_model(os.path.join(addon_path, "LearnedModel.lua"), junk, fine, nj, nf, topics, note,
-                          known, reviews)
-            report = os.path.join(addon_path, "IdiotFilter_Report.md")
-            tmp = report + ".tmp"
-            T.write_report(tmp, con, junk, fine, topics, labeled, wow)
-            os.replace(tmp, report)
+            with addons.LOCK:
+                T.write_model(os.path.join(addon_path, "LearnedModel.lua"), junk, fine, nj, nf, topics, note,
+                              known, reviews)
+                report = os.path.join(addon_path, "IdiotFilter_Report.md")
+                tmp = report + ".tmp"
+                T.write_report(tmp, con, junk, fine, topics, labeled, wow)
+                os.replace(tmp, report)
         out.flush()
         con.close()
         st.set("labeled_total", total)

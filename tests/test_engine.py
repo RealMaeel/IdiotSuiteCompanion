@@ -8,6 +8,7 @@ from conftest import CHAT_LINES, COMBAT_LINES, write_lines
 from idiot_suite.cli import main as cli_main
 from idiot_suite.core import atomic, llm, logs, migrate, paths, wowproc
 from idiot_suite.core.lock import AlreadyRunning, InstanceLock
+from idiot_suite.core.module import RunResult
 from idiot_suite.core.runner import ATTENTION, IDLE, WAITING
 from idiot_suite.engine import Engine
 
@@ -336,6 +337,38 @@ def test_manual_mode_and_run_now(data_dir, fake_wow):
     assert eng.runner.step() == {}
     eng.runner.force_next = True
     assert "mobstats" in eng.runner.step()
+
+
+def test_what_waits_for_wow_to_close_is_not_held_up_by_a_long_run(data_dir, fake_wow):
+    import threading
+    from idiot_suite.core import wowproc
+    eng = make_engine(data_dir, fake_wow)
+    eng.settings.data["poll_seconds"] = 2
+    running, busy, finish, done = {"v": True}, threading.Event(), threading.Event(), threading.Event()
+    wowproc.set_override(lambda d: running["v"])
+
+    class Slow:                                    # like labeling a lot of chat
+        id, name, always_watch, run_while_wow_open = "mobstats", "Slow", False, True
+        inactive_reason = staticmethod(lambda ctx: "")
+        needs_run = staticmethod(lambda ctx, playing=False: not busy.is_set())
+        state = staticmethod(lambda ctx: ctx.states["mobstats"])
+
+        @staticmethod
+        def run(ctx):
+            busy.set()
+            finish.wait(20)
+            return RunResult(True, "ok")
+
+    eng.runner.modules = [Slow]
+    eng.runner.when_closed = done.set
+    eng.runner.start()
+    try:
+        assert busy.wait(10) and not done.is_set()
+        running["v"] = False
+        assert done.wait(10) and not finish.is_set() and eng.runner.when_closed is None
+    finally:
+        finish.set()
+        eng.runner.stop()
 
 
 def test_disabled_module_is_skipped(data_dir, fake_wow):

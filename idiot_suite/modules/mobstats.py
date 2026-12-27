@@ -10,7 +10,7 @@ import glob
 import os
 import time
 
-from ..core import atomic, logs, paths
+from ..core import addons, atomic, logs, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import add_counts
 from ..vendor import mobstats_core as M
@@ -107,7 +107,8 @@ class MobStats(Module):
         ctx.sharing.mark(self.state(ctx), "mobs")
         for other in ctx.sharing.others("mobs"):
             mobs = add_counts(mobs, shared_mobs(other))
-        M.write_lua(os.path.join(paths.addon_dir(wow, self.addon), "MobStatsLearned.lua"), mobs)
+        with addons.LOCK:
+            M.write_lua(os.path.join(paths.addon_dir(wow, self.addon), "MobStatsLearned.lua"), mobs)
         self.state(ctx).set("mobs", len(mobs))
         say(f"Wrote MobStatsLearned.lua with {len(mobs)} mobs. /reload in game to use it.")
         return RunResult(True, f"{n} new log lines read; {len(mobs)} mobs known.")

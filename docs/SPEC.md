@@ -94,6 +94,9 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   Changes count from the logout or `/reload` that saved them. A wiped WTF folder removes nothing elsewhere. A computer
   without the LLM uses what the others' LLM learned. With several WoW accounts on one PC, only the account picked in
   Settings is shared.
+- **Addon updates don't wait for other work** (December 27, 2026). Once WoW closes, the waiting addon update installs even
+  while chat is being labeled. Swapping an addon folder and writing a learned file into it never happen at once
+  (`addons.LOCK`), also when the player presses the button in the Addons tab.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

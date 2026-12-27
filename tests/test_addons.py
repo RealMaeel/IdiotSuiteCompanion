@@ -66,3 +66,20 @@ def test_cli_addons(tmp_path, capsys):
     assert "Idiot Check - Gear" in capsys.readouterr().out
     assert cli.main(["--data-dir", str(data), "addons", "--install"]) == 0
     assert set(paths.installed_addons(str(wow))) == set(paths.SUITE_ADDONS)
+
+
+def test_update_waits_while_a_learned_file_is_written(tmp_path):
+    import threading
+    wow = tmp_path / "_forever_"
+    addons.install_all(str(wow), bundle=make_bundle(tmp_path / "v1", "1.0.0"))
+    gear = wow / "Interface" / "AddOns" / "IdiotCheck_Gear"
+    b2 = make_bundle(tmp_path / "v2", "1.1.0")
+    t = threading.Thread(target=lambda: addons.install(str(wow), "IdiotCheck_Gear", b2))
+    with addons.LOCK:                                                # a module is writing its file
+        t.start()
+        t.join(0.3)
+        assert t.is_alive() and addons.toc_version(str(gear), "IdiotCheck_Gear") == "1.0.0"
+        (gear / "GearWeights.lua").write_text("JUST LEARNED")
+    t.join(10)
+    assert addons.toc_version(str(gear), "IdiotCheck_Gear") == "1.1.0"
+    assert (gear / "GearWeights.lua").read_text() == "JUST LEARNED"

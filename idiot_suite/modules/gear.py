@@ -13,7 +13,7 @@ import os
 import re
 import time
 
-from ..core import atomic, paths, wowsims
+from ..core import addons, atomic, paths, wowsims
 from ..core.module import Module, RunResult
 from ..vendor.trainer_core import LuaReader, as_list
 from . import gear_advice as A
@@ -579,8 +579,9 @@ class Gear(Module):
                 r["pawn"] = pawn_tag(f"Idiot Check - {name} ({r['spec_name']})", final)
                 out[name] = dict(r, scale=final, survival_out=survival)
         atomic.write_json(st.file("results.json"), results)
-        atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), "GearWeights.lua"),
-                          lua_weights(out) + lua_picks(results))
+        with addons.LOCK:
+            atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), "GearWeights.lua"),
+                              lua_weights(out) + lua_picks(results))
         if st.get("survival_hash") != self._survival_hash(ctx) and not simmed:
             say("Updated GearWeights.lua with your survival weights. /reload to use them in Pawn.")
         st.set("survival_hash", self._survival_hash(ctx))

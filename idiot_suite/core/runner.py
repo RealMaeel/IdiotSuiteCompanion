@@ -33,8 +33,10 @@ class Runner:
         self.force_next = False
         self.sync_next = False
         self.when_closed = None  # something to do once, as soon as WoW is closed, in every run mode
+        self.closed_lock = threading.Lock()
         self.state = IDLE
         self.thread = None
+        self.watcher = None
         self._was_running = None
 
     # -- state ------------------------------------------------------------
@@ -100,11 +102,15 @@ class Runner:
         return "Manual: use Run now"
 
     # -- one scheduler step (tests call this directly) ---------------------
-    def step(self):
-        if self.when_closed and not self.wow_running():
-            todo, self.when_closed = self.when_closed, None
-            with self.run_lock:  # never while a module writes its files
+    def check_closed(self):
+        """Do what was waiting for WoW to close. It has a thread of its own: labeling chat can take many minutes."""
+        with self.closed_lock:
+            if self.when_closed and not self.wow_running():
+                todo, self.when_closed = self.when_closed, None
                 todo()
+
+    def step(self):
+        self.check_closed()
         if self.force_next:
             self.force_next = False
             return self.run_modules(force=True)
@@ -156,6 +162,16 @@ class Runner:
         self.stop_event.clear()
         self.thread = threading.Thread(target=self._loop, name="runner", daemon=True)
         self.thread.start()
+        self.watcher = threading.Thread(target=self._watch, name="wow-closed", daemon=True)
+        self.watcher.start()
+
+    def _watch(self):
+        while not self.stop_event.is_set():
+            try:
+                self.check_closed()
+            except Exception as ex:
+                self.ctx.activity.add(f"Scheduler error: {ex}", "app", "error")
+            self.stop_event.wait(max(2, int(self.ctx.settings.get("poll_seconds", 10))))
 
     def _loop(self):
         while not self.stop_event.is_set():
@@ -185,3 +201,5 @@ class Runner:
         self.wake_event.set()
         if self.thread:
             self.thread.join(timeout=5)
+        if self.watcher:
+            self.watcher.join(timeout=5)

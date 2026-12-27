@@ -9,7 +9,7 @@ import re
 import shutil
 import time
 
-from ..core import atomic, choices, paths
+from ..core import addons, atomic, choices, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import shared_dir
 
@@ -115,7 +115,8 @@ class Shared(Module):
                 flags.update(db)
                 sharing.put("flags", flags.all())
             c.scan(doc, items(db), at, db.get("born"))
-            waiting += self._hand_over(ctx, addon, out, c.pending(doc), db.get("born"))
+            with addons.LOCK:
+                waiting += self._hand_over(ctx, addon, out, c.pending(doc), db.get("born"))
         st.set("first", first)
         self._play(ctx, c)
         c.forget()
