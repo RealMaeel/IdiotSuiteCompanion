@@ -70,7 +70,7 @@ class Settings:
         self.path = os.path.join(self.folder, "settings.json")
         self.data = _merge(DEFAULTS, atomic.read_json(self.path))
         cf = self.data["modules"]["chatfilter"]
-        if not self.data.get("batch_10_done"):  # 25 was the default before 0.3.9; small models mislabel that many
+        if not self.data.get("batch_10_done"):  # 25 was the default before 0.4.0; small models mislabel that many
             if cf.get("batch") == 25:
                 cf["batch"] = 10
             self.data["batch_10_done"] = True

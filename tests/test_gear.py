@@ -219,3 +219,10 @@ def test_unknown_items_are_left_out(tmp_path, fake_cli):
     dps, skipped = G.sim_known_items(cli, req, str(tmp_path))
     assert dps > 0 and skipped == [1376]
     assert req["raid"]["parties"][0]["players"][0]["equipment"]["items"] == [{}, {"id": 25}, {}]
+
+
+def test_engine_never_reports_home(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(wowsims.subprocess, "run", lambda args, **k: seen.update(k))
+    wowsims._run(["x"])
+    assert seen["env"]["DO_NOT_TRACK"] == "1"
