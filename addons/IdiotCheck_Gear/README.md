@@ -6,7 +6,7 @@ Stat weights simmed on **your own** gear and talents, shown in Pawn.
 2. After you log out, the Idiot Suite Companion sims your character with WoWSims Forever: once as geared, then once per stat with a little extra of it. The DPS differences are your weights.
 3. At your next login (or `/reload`), the weights appear in Pawn as the **"Idiot Check: <your spec>"** scale (listed under "Idiot Check - Gear"), so Pawn's tooltips and upgrade arrows use them.
 
-4. It also looks for upgrades: gear WoWSims Forever currently recommends for your spec, and good items for your level, each simmed on your character. They get an "Idiot Check upgrade" line in item tooltips, and `/icgear next` lists them.
+4. It also looks for upgrades: gear WoWSims Forever currently recommends for your spec, and good items for your level, each simmed on your character. They get an "Idiot Check upgrade" line in item tooltips, and `/icgear next` lists them, in the order to get them.
 
 Needs **Pawn** for the weights in tooltips. Without Pawn, the companion's Gear tab still shows the weights and a Pawn scale tag you can import later.
 

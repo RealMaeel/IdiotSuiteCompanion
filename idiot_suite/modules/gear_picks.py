@@ -99,6 +99,7 @@ class ItemDb:
         self.items = {int(i["id"]): i for i in data.get("items", []) if i.get("id")}
         self.zones = {z.get("id"): z.get("name", "") for z in data.get("zones", [])}
         self.npcs = {n.get("id"): n.get("name", "") for n in data.get("npcs", [])}
+        self._place_levels = {}
         self.factions = {f.get("id"): f.get("name", "") for f in data.get("factions", [])}
 
     def name(self, item_id):
@@ -115,6 +116,18 @@ class ItemDb:
         if need <= 1 or any("quest" in s for s in item.get("sources") or []):
             need = max(need, min(60, int(self.stats(item).get("ilvl") or 0) - 5))
         return max(1, need)
+
+    def place_level(self, place, item):
+        """About the level a dungeon or raid wants, judged by what drops there. Dungeons with wings span many levels,
+        so there it goes by the item."""
+        if place not in self._place_levels:
+            levels = sorted(self.level(i) for i in self.items.values()
+                            if any(o[1] == place and o[2][:6] != "quest:" for o in self.origins(i)))
+            n = len(levels)
+            self._place_levels[place] = (levels[n // 4], levels[n * 3 // 4]) if n else (0, 0)
+        low, high = self._place_levels[place]
+        own = self.level(item)
+        return max(own, high) if high - low <= 6 else own + 2
 
     def place_names(self, item):
         return {o[1] for o in self.origins(item) if o[1] and o[0] != "crafted"}
@@ -408,41 +421,78 @@ def make_pick(slot, item, st, names, horde, db, kinds=None):
             "kind": kind, "place": place, "from": words, "level": db.level(item), "replaces": replaces}
 
 
-def trips(picks, cli=None, request=None, base=0, db=None, workdir=""):
-    """The upgrades grouped by where to go: [{place, kind, items, gain}], best first, random drops last. With the
-    engine, what each trip's items add together is simmed too; two items for one slot count once."""
-    groups = {}
+PATH_STEPS = 8
+
+
+def path(picks, level, db, cli, request, base, workdir):
+    """The order to get things in: [{"when", "level", "place", "kind", "items", "gain", "dps"}].
+
+    One step is one place and what to get there. What this level can do comes first, then dungeons that are still
+    too hard, then raids; inside each of those, the biggest gain first. Every step is simmed with the steps before it
+    already worn, so its gain is what it adds by then, and a step that no longer adds anything is left out. Random
+    world drops can't be planned, so they aren't in it."""
+    places = {}
     for p in picks:
-        if p.get("gain") is None or p["gain"] <= 0:
+        if p.get("gain") is None or p["gain"] <= 0 or p["kind"] == "random":
             continue
-        g = groups.setdefault((p["kind"], p["place"]), {"kind": p["kind"], "place": p["place"], "items": []})
-        if all(p["slot"] != o["slot"] for o in g["items"]):
-            g["items"].append(p)
-    for g in groups.values():
-        g["gain"] = g["items"][0]["gain"]
-        if len(g["items"]) > 1 and request is not None and g["kind"] != "random":
-            req = request
-            for p in sorted(g["items"], key=lambda p: p["slot"] == SLOT_NAMES[MAIN]):  # a two-hander clears the off hand
-                req = swapped(req, SLOT_NAMES.index(p["slot"]), db.items[p["id"]])
-            try:
-                g["gain"] = max(g["gain"], round(wowsims.run_sim(cli, req, workdir, "trip") - base, 1))
-            except ValueError:
-                pass
-        g["items"] = [{"name": p["name"], "slot": p["slot"], "gain": p["gain"]} for p in g["items"]]
-    return sorted(groups.values(), key=lambda g: (g["kind"] == "random", -g["gain"]))
+        need = db.place_level(p["place"], db.items[p["id"]]) if p["kind"] in ("dungeon", "raid") else p["level"]
+        when = 2 if p["kind"] == "raid" else 1 if need > level + 1 else 0
+        g = places.setdefault((when, p["kind"], p["place"]), {"level": need, "picks": []})
+        g["level"] = max(g["level"], need)
+        if all(p["slot"] != o["slot"] for o in g["picks"]):
+            g["picks"].append(p)
+    order = sorted(places.items(), key=lambda kv: (kv[0][0], kv[1]["level"] if kv[0][0] == 1 else 0,
+                                                   -sum(p["gain"] for p in kv[1]["picks"])))
+    steps, worn, dps, have = [], request, base, {}
+    for (when, kind, place), g in order:
+        if len(steps) >= PATH_STEPS:
+            break
+        # better than what an earlier step already put in that slot
+        items = [p for p in g["picks"] if p["gain"] > have.get(p["slot"], 0)]
+        if not items:
+            continue
+        req = worn
+        for p in sorted(items, key=lambda p: p["slot"] == SLOT_NAMES[MAIN]):  # a two-hander clears the off hand
+            req = swapped(req, SLOT_NAMES.index(p["slot"]), db.items[p["id"]])
+        try:
+            now = wowsims.run_sim(cli, req, workdir, "path")
+        except ValueError:
+            continue
+        if now - dps <= base * MIN_GAIN:
+            continue
+        steps.append({"when": ("now", "later", "raid")[when], "level": g["level"], "place": place, "kind": kind,
+                      "gain": round(now - dps, 1), "dps": round(now, 1),
+                      "items": [{k: p[k] for k in ("id", "name", "slot", "from")} for p in items]})
+        worn, dps = req, now
+        have.update({p["slot"]: p["gain"] for p in items})
+    return steps
 
 
-def trip_line(t):
-    if t["kind"] == "random":
-        return "Random drops, if you see them for sale: " + ", ".join(
-            f"{i['name']} (+{i['gain']:g} DPS)" for i in t["items"][:4])
-    where = t["place"] or KINDS.get(t["kind"], "elsewhere")
-    if t["kind"] in ("vendor", "outdoor", "quest"):
-        where = f"{where} ({KINDS[t['kind']]})" if t["place"] else where
-    if t["kind"] == "crafted":
-        where = f"Crafted ({t['place']})"
-    together = " together" if len(t["items"]) > 1 else ""
-    return f"{where[:1].upper()}{where[1:]}: {' + '.join(i['name'] for i in t['items'])} (+{t['gain']:g} DPS{together})"
+def step_place(s):
+    if s["kind"] == "crafted":
+        return f"Crafted ({s['place']})"
+    where = s["place"] or KINDS.get(s["kind"], "Elsewhere")
+    if s["place"] and s["kind"] in ("vendor", "quest"):
+        where += f" ({KINDS[s['kind']]})"
+    return where[:1].upper() + where[1:]
+
+
+def path_lines(steps):
+    heads = {"now": "Your path, best first (each step counts the ones before it):",
+             "later": "Later, when you're high enough:", "raid": "Then raids:"}
+    out, last = [], None
+    for n, s in enumerate(steps, 1):
+        if s["when"] != last:
+            last = s["when"]
+            out.append(heads[last])
+        need = f", about level {s['level']}" if s["when"] == "later" else ""
+        out.append(f"{n}. {step_place(s)}{need}: +{s['gain']:g} DPS, to {s['dps']:g}")
+        for i in s["items"]:
+            where = i["from"]
+            if s["place"]:  # the place is in the line above
+                where = where.replace(f" in {s['place']}", "").replace(f" ({s['place']})", "")
+            out.append(f"     {i['slot']}: {i['name']}" + ("" if s["kind"] == "crafted" else f" - {where}"))
+    return out
 
 
 def unsimmed_picks(snap, sets, db):
@@ -484,9 +534,8 @@ def advice_lines(advice):
     out = []
     if advice.get("error"):
         return [advice["error"]]
-    if advice.get("trips"):
-        out += ["Where to go first:"] + [f"{i}. {trip_line(t)}" for i, t in enumerate(advice["trips"][:6], 1)]
-        out += ["", "Every upgrade, simmed on this character:"]
+    if advice.get("path"):
+        out += path_lines(advice["path"]) + ["", "Every upgrade, simmed on what you wear now:"]
     if advice.get("picks"):
         out += [pick_line(p) for p in advice["picks"]]
     elif not advice.get("progress") and advice.get("simmed") is False:

@@ -379,11 +379,11 @@ check(ns.PickText(8174) == nil, "no upgrade list yet: nothing said")
 SlashCmdList.IDIOTCHECKGEAR("next")
 check(printed[#printed]:find("No upgrades to show yet") ~= nil, "/icgear next without a list says what to do")
 IdiotCheckGear_Picks = { ["Testy Shaman"] = {
-    { id = 8174, name = "Reef Axe", slot = "Main hand", gain = 23, stage = "", from = "Gelihast in Blackfathom Deeps" },
+    { id = 8174, name = "Reef Axe", slot = "Main hand", gain = 23, step = 1, stage = "", from = "Gelihast in Blackfathom Deeps" },
     { id = 14132, name = "Mooncloth Circlet", slot = "Head", stage = "pre-raid", from = "crafted: Tailoring" },
 } }
 ns.AddPickLine(fakeTip, { id = 8174 })
-check(added[1] == "Idiot Check upgrade: +23.0 DPS for you", "tooltip shows the simmed gain: " .. tostring(added[1]))
+check(added[1] == "Idiot Check upgrade: +23.0 DPS for you, step 1 on your path", "tooltip shows the simmed gain: " .. tostring(added[1]))
 ns.AddPickLine(fakeTip, { id = 14132 })
 check(added[2] == "Idiot Check upgrade: pre-raid pick", "unsimmed picks show without a gain: " .. tostring(added[2]))
 ns.AddPickLine(fakeTip, { id = 1 })

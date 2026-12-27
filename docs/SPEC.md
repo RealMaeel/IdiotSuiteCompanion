@@ -42,7 +42,10 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   weights and lists current together, and a new engine sims everyone again. Changes in the lists are shown.
   Not used: Warcraft Logs, because its API terms don't allow showing its data in add-ons or keeping copies, or
   putting a key in an open source project; guide sites, because of the no-scraping rule.
-- **Upgrades are grouped by where to go**, each group simmed together, with random world drops last. No LLM needed.
+- **An ordered path of upgrades** (RealMaeel, December 27, 2026): this item in this zone next, then that one. What the
+  character's level can do comes first (biggest gain first), then dungeons still too hard, then raids. Each step is
+  simmed with the earlier ones already worn. Random world drops are only in the full list. The order comes from the
+  sims and the item list, never from the LLM; with the LLM on, "I can't raid" and the like give a path that fits.
 - **The LLM in Gear** (optional) only works out what a question in the Ask box means, choosing from fixed lists (slots,
   and ways of getting gear to skip or keep, like "I can't raid"). The sims give the answer and the code words it.
   Letting phi4-mini write plans and answers was tried on RealMaeel's characters on December 27, 2026 and dropped: it

@@ -112,10 +112,10 @@ def test_run_finds_simmed_upgrades_without_the_llm(data_dir, fake_wow, fake_cli)
     picks = {p["name"]: p for p in r["advice"]["picks"]}
     assert picks["Mighty Helm"]["gain"] == pytest.approx(20) and picks["Mighty Helm"]["stage"] == "pre-raid"
     assert picks["Handy Belt"]["from"] == "quest: Belts (Shadowfang Keep)"
-    assert r["advice"]["trips"][0]["place"] == "Shadowfang Keep"
-    assert r["advice"]["trips"][0]["gain"] == pytest.approx(30)       # helm and belt simmed together
+    assert r["advice"]["path"][0]["place"] == "Shadowfang Keep"
+    assert r["advice"]["path"][0]["gain"] == pytest.approx(30)       # helm and belt simmed together
     lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_Gear" / "GearWeights.lua").read_text()
-    assert "IdiotCheckGear_Picks" in lua and 'name = "Mighty Helm", slot = "Head", gain = 20' in lua
+    assert "IdiotCheckGear_Picks" in lua and 'name = "Mighty Helm", slot = "Head", gain = 20, step = 1' in lua
     assert not eng.module("gear").needs_run(eng.ctx)
 
 
@@ -133,16 +133,34 @@ def test_missing_lists_keep_the_weights_and_retry_later(data_dir, fake_wow, fake
     assert m.needs_run(eng.ctx)
 
 
-def test_trips_group_by_place_and_put_random_drops_last():
-    def pick(name, slot, gain, kind, place):
-        return {"id": 1, "name": name, "slot": slot, "gain": gain, "kind": kind, "place": place}
-    out = P.trips([pick("Earthshaker", "Main hand", 30, "random", ""), pick("Hat", "Head", 8, "dungeon", "Stratholme"),
-                   pick("Boots", "Feet", 7, "dungeon", "Stratholme"), pick("Hat 2", "Head", 6, "dungeon", "Stratholme"),
-                   pick("Belt", "Waist", 9, "crafted", "Tailoring"), pick("Bad", "Legs", -2, "quest", "Azshara")])
-    assert [t["place"] for t in out] == ["Tailoring", "Stratholme", ""]
-    assert [i["name"] for i in out[1]["items"]] == ["Hat", "Boots"]
-    assert P.trip_line(out[1]) == "Stratholme: Hat + Boots (+8 DPS together)"
-    assert P.trip_line(out[2]).startswith("Random drops")
+def test_path_is_ordered_by_what_the_level_can_do(monkeypatch):
+    zones = [{"id": 209, "name": "Shadowfang Keep"}, {"id": 1, "name": "Stratholme"}, {"id": 2, "name": "Naxxramas"}]
+    at = lambda z: {"drop": {"npcId": 7, "zoneId": z}}
+    extra = [item(21, "Keep Hat", 1, src=at(209)), item(22, "Keep Belt", 8, src=at(209)),
+             item(23, "Strat Hat", 1, src=at(1)), item(24, "Strat Boots", 10, src=at(1)),
+             item(25, "Naxx Hat", 1, src=at(2)), item(26, "Vendor Hat", 1, src={"soldBy": {"npcName": "Bob"}}),
+             item(27, "Lucky Ring", 11, src={"drop": {"otherName": "World Drop"}})]
+    extra += [item(100 + n, f"Strat junk {n}", 5, src=at(1), req=57) for n in range(6)]
+    db = P.ItemDb({"items": extra, "zones": zones, "npcs": [{"id": 7, "name": "Boss"}]})
+    gains = {21: 20, 22: 5, 23: 30, 24: 10, 25: 60, 26: 12, 27: 90}
+
+    def sim(cli, req, work, name):
+        worn = req["raid"]["parties"][0]["players"][0]["equipment"]["items"]
+        return 100.0 + sum(gains.get(i.get("id"), 0) for i in worn)
+    monkeypatch.setattr(wowsims, "run_sim", sim)
+    request = {"raid": {"parties": [{"players": [{"equipment": {"items": [{} for _ in range(17)]}}]}]}}
+    rows = [(P.TYPE_SLOTS[db.items[i]["type"]][0], i, "") for i in gains]
+    picks = P.sim_picks("", request, 100.0, rows, snap(level=22), db, "", keep_all=True)
+    steps = P.path(picks, 22, db, "", request, 100.0, "")
+    # the vendor's hat is worse than the one from step 1, and the random ring can't be planned
+    assert [(s["when"], s["place"], [i["name"] for i in s["items"]], s["gain"], s["dps"]) for s in steps] == [
+        ("now", "Shadowfang Keep", ["Keep Hat", "Keep Belt"], 25, 125),
+        ("later", "Stratholme", ["Strat Hat", "Strat Boots"], 20, 145),
+        ("raid", "Naxxramas", ["Naxx Hat"], 30, 175)]
+    lines = P.path_lines(steps)
+    assert lines[1] == "1. Shadowfang Keep: +25 DPS, to 125" and lines[2] == "     Head: Keep Hat - Boss"
+    assert "2. Stratholme, about level 57: +20 DPS, to 145" in lines
+    assert P.path(picks, 60, db, "", request, 100.0, "")[0]["place"] == "Stratholme"   # high enough: best first
 
 
 # ---------------------------------------------------------------- questions, with and without the LLM
@@ -205,13 +223,14 @@ def test_questions(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
     assert ask("any belt for me?").startswith("Best for you (waist): Handy Belt, +10 DPS")
     out = ask("what should I get in SFK")
     assert out.startswith("Best for you (from Shadowfang Keep): Mighty Helm") and "Handy Belt" in out
-    assert "Shadowfang Keep: Mighty Helm" in ask("what should I do first")
+    assert "1. Shadowfang Keep: +30 DPS, to 130" in ask("what should I do first")
     assert "needs about level 60" in ask("is Raid Helm good")
     assert "hasn't been simmed" in m.ask(eng.ctx, "Nobody", "helm?")
     # with it: conditions in your own words
     calls = with_llm(eng, monkeypatch, {"slots": [], "skip": [], "only": ["vendor"]})
     out = ask("what can I just buy")
     assert out.startswith("Best for you (only vendors): Horde Gloves, +5 DPS") and "Mighty Helm" not in out
+    assert "1. Shadowfang Keep: +5 DPS" in out                          # and a path made of just those
     assert len(calls) == 1
     with_llm(eng, monkeypatch, ConnectionRefusedError("connection refused"))
     out = ask("any belt for me?")

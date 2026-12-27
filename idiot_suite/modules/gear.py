@@ -399,8 +399,10 @@ def lua_picks(results):
         if not picks:
             continue
         lines.append(f"  [{lua_str(name)}] = {{")
-        for p in picks:
+        step = {i["id"]: n for n, s in enumerate(results[name]["advice"].get("path") or [], 1) for i in s["items"]}
+        for p in sorted(picks, key=lambda p: step.get(p["id"], 99)):
             gain = f"gain = {p['gain']:g}, " if p.get("gain") is not None else ""
+            gain += f"step = {step[p['id']]}, " if p["id"] in step else ""
             lines.append(f"    {{ id = {int(p['id'])}, name = {lua_str(p['name'])}, slot = {lua_str(p['slot'])}, "
                          f"{gain}stage = {lua_str(p.get('stage', ''))}, from = {lua_str(p['from'])} }},")
         lines.append("  },")
@@ -607,7 +609,7 @@ class Gear(Module):
                 if rows:
                     say(f"{name}: simming {len(rows)} possible upgrades...")
                 advice["picks"] = P.sim_picks(cli, request, base, rows, snap, db, workdir)
-                advice["trips"] = P.trips(advice["picks"], cli, request, base, db, workdir)
+                advice["path"] = P.path(advice["picks"], snap["level"], db, cli, request, base, workdir)
                 if advice["picks"]:
                     best = advice["picks"][0]
                     say(f"{name}: best upgrade found is {best['name']} (+{best['gain']:g} DPS), {best['from']}.")
@@ -651,7 +653,7 @@ class Gear(Module):
                 trouble = [f"(The LLM didn't answer: {llm_error_reason(ex, ctx.settings.llm.get('model'))})"]
         want = A.understand(question, db, read)
         if not (want["items"] or want["places"] or want["slots"] or want["kinds"] is not None):
-            lines = P.advice_lines({"trips": advice.get("trips")})[:7] if advice.get("trips") else \
+            lines = P.path_lines(advice["path"]) if advice.get("path") else \
                 ["Nothing better found right now."]
             lines.insert(0, "I didn't spot an item, place or slot in that, so here's the overall picture.")
             hint = "Ask about an item, a dungeon or a slot" + (
@@ -678,6 +680,10 @@ class Gear(Module):
             lines.insert(0, f"This character can't wear {db.name(late[0])}"
                          + (f" yet: it needs about level {level}. If they could:" if level > snap["level"] else
                             " (wrong class or side). If they could:"))
+        if want["kinds"] is not None and not want["slots"] and not want["places"]:
+            steps = P.path(picks, snap["level"], db, cli, request, base, workdir)
+            if steps:  # "I can't raid, what next": a path that fits
+                return "\n".join(lines + [""] + P.path_lines(steps) + trouble)
         shown = picks if want["items"] else [p for p in picks if p["gain"] > 0]
         if len(shown) > 1:
             lines += ["", "Simmed on your character:"] + [P.pick_line(p) for p in shown[:10]]

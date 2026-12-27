@@ -6,9 +6,11 @@ function ns.MyPicks()
     return IdiotCheckGear_Picks and IdiotCheckGear_Picks[ns.CharKey()]
 end
 
+-- step: its place in the companion's path (what to get first, second, ...); extra finds have none
 local function Label(p)
     local parts = {}
     if p.gain then parts[#parts + 1] = ("+%.1f DPS for you"):format(p.gain) end
+    if p.step then parts[#parts + 1] = "step " .. p.step .. " on your path" end
     if p.stage and p.stage ~= "" then parts[#parts + 1] = p.stage .. " pick" end
     return table.concat(parts, ", ")
 end
