@@ -43,6 +43,7 @@ Written December 19, 2026, by Ed (the plan as reviewed before building).
   after several matching answers. `tests/try_local_llm.py` scores an installed model on made-up chat. The LLM alone never fully hides trade posts, links, group
   calls or questions. Labeling goes channel by channel with the lines before and after, and asks Ollama for an
   8,192-token window (a longer prompt is silently cut). The LLM stays optional (Ed, same day).
+- **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview
 
