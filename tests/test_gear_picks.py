@@ -230,7 +230,7 @@ def test_questions(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
     calls = with_llm(eng, monkeypatch, {"slots": [], "skip": [], "only": ["vendor"]})
     out = ask("what can I just buy")
     assert out.startswith("Best for you (only vendors): Horde Gloves, +5 DPS") and "Mighty Helm" not in out
-    assert "1. Shadowfang Keep: +5 DPS" in out                          # and a path made of just those
+    assert "1. Shadowfang Keep (vendors): +5 DPS" in out                          # and a path made of just those
     assert len(calls) == 1
     with_llm(eng, monkeypatch, ConnectionRefusedError("connection refused"))
     out = ask("any belt for me?")
