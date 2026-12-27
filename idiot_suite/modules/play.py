@@ -302,6 +302,27 @@ TOPICS = {
 }
 
 
+CLEAR = (  # words that settle the topic without the LLM; the first match wins
+    ("macro", r"macros?|mouse ?over|keybinds?|bind"),
+    ("other", r"dps|damage|talents?|gear|staff|wand|sword|trinket|boss|quest|gold|healer|tank"),
+    ("stopped", r"interrupt\w*|cancel\w*|stop(s|ped|ping)?|finish\w*"),
+    ("failed", r"fail\w*|errors?|out of range|not ready|not enough mana|too far"),
+)
+EXAMPLES = (("why do my casts get cut off", "stopped"), ("it says I can't do that yet", "failed"),
+            ("nothing happens when I press it", "failed"), ("do I use my cooldowns enough", "used"),
+            ("which spell do I rely on", "used"), ("one button for two spells", "macro"),
+            ("what mistakes do I make", "improve"), ("how do I get better at this", "improve"),
+            ("is spirit a good stat", "other"), ("where can I buy a mount", "other"),
+            ("is my guild any good", "other"), ("what level should I be for the next zone", "other"))
+
+
+def clear_topic(question):
+    for topic, words in CLEAR:
+        if re.search(rf"\b({words})\b", question.lower()):
+            return topic
+    return ""
+
+
 def named_spell(question, spells):
     """The spell a question names ('' if none), allowing plurals and small typos. Done here and not by the
     LLM, because phi4-mini names spells the player never mentioned."""
@@ -318,18 +339,23 @@ def named_spell(question, spells):
 
 
 def read_question(question, spells, url, model, keep_alive="1m", timeout=60):
-    """Which spell and topic a question is about: (spell or '', topic). The local LLM only picks the topic,
-    from fixed choices: phi4-mini makes things up when it writes the answer itself."""
+    """Which spell and topic a question is about: (spell or '', topic). Clear words settle the topic; the
+    local LLM picks it for the rest, from fixed choices, as phi4-mini makes things up when it writes answers."""
     if not llm.is_local_url(url):
         raise ValueError("The companion only talks to an Ollama on this PC.")
+    topic = clear_topic(question)
+    if topic:
+        return named_spell(question, spells), topic
     schema = {"type": "object", "required": ["topic"], "properties": {
         "topic": {"type": "string", "enum": list(TOPICS)}}}
     system = ("You sort a World of Warcraft player's question about their own play. Reply with JSON only.\n"
-              "topic: one of these:\n" + "\n".join(f"- {k}: {v}" for k, v in TOPICS.items())
-)
+              "topic: one of these:\n" + "\n".join(f"- {k}: {v}" for k, v in TOPICS.items()))
+    shots = []
+    for q, a in EXAMPLES:
+        shots += [{"role": "user", "content": q}, {"role": "assistant", "content": json.dumps({"topic": a})}]
     body = {"model": model, "stream": False, "format": schema, "keep_alive": keep_alive,
             "options": {"temperature": 0, "num_ctx": 4096},
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": question[:500]}]}
+            "messages": [{"role": "system", "content": system}, *shots, {"role": "user", "content": question[:500]}]}
     req = urllib.request.Request(url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:

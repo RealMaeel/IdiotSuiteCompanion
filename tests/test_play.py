@@ -185,11 +185,19 @@ def test_question_stays_local_and_in_the_choices(monkeypatch):
             sent.update(json.loads(req.data))
             return R(got)
         monkeypatch.setattr(P.urllib.request, "urlopen", go)
-        return P.read_question("why does fireball stop?", ["Fireball"], "http://127.0.0.1:11434", "m")
+        return P.read_question("whats up with fireball?", ["Fireball"], "http://127.0.0.1:11434", "m")
 
     assert fake({"topic": "stopped"}) == ("Fireball", "stopped")
     assert list(sent["format"]["properties"]) == ["topic"]
     assert fake({"topic": "dps"})[1] == "other"
+
+
+def test_clear_words_settle_the_topic():
+    for q, want in (("blizzard macro pls", "macro"), ("what's my dps?", "other"), ("do I cancel too often", "stopped"),
+                    ("fire blast says out of range", "failed"), ("what should I do better?", "")):
+        assert P.clear_topic(q) == want, q
+    # settled without asking the model at all
+    assert P.read_question("fireball macro", ["Fireball"], "http://127.0.0.1:1", "m") == ("Fireball", "macro")
 
 
 def test_spell_named_in_a_question():

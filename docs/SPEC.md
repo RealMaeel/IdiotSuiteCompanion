@@ -52,7 +52,7 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
 - **Play Tips** (RealMaeel, December 27, 2026): the companion counts your own casts in the combat log and shows tips with the
   count behind each, plus a macro to copy where one helps. Tips and macros are fixed rules in `modules/play.py`, not
   written by the LLM, and a macro you already have hides its tip. With the LLM on, you can type a question: the app
-  finds the spell name, the model only picks the topic, and the app answers from the counts. General tips work for every class; the
+  finds the spell name, clear words or else the model pick the topic, and the app answers from the counts. General tips work for every class; the
   ground-target, focus, channel and mana tips are mage only so far. Spell names and error texts are matched in English.
   The log has no key presses, macros used or current target, and no reason for a stopped cast, so tips say so.
   `tests/try_play_questions.py` scores an installed model.
