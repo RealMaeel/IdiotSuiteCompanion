@@ -82,6 +82,7 @@ class AppController:
         self.bridge.update_found.connect(self._on_update)
         self.bridge.update_status.connect(lambda t, n: self.win.about.show_update(t, n))
         self.bridge.update_ready.connect(self._run_update)
+        self.bridge.tray.connect(self.tray_message)
 
         if not self.eng.settings.get("first_run_done"):
             self.show_window()
@@ -144,17 +145,24 @@ class AppController:
             self.eng.activity.add("Couldn't start Ollama. Start it from the Start menu.", "error")
 
     def update_addons(self):
-        """Bring the addons you have up to the versions bundled with this companion (not while WoW runs)."""
+        """Bring the addons you have up to the versions bundled with this companion. While WoW runs, it says so
+        and leaves it to the runner to do once WoW closes (this can run on the runner's thread)."""
         s = self.eng.settings
         if not (s.get("first_run_done") and s.wow_dir and s.data.get("addons", {}).get("auto_update", True)):
             return
         from ..core import addons, wowproc
         try:
+            waiting = addons.updates_waiting(s.wow_dir)
+            if not waiting:
+                return
             if wowproc.forever_running(s.wow_dir):
+                self.eng.runner.when_closed = self.update_addons
+                self.eng.activity.add(f"Waiting for WoW to close to update {', '.join(waiting)}.", "app")
+                self.bridge.tray.emit("Your addons have an update. It installs when you close WoW.")
                 return
             res = addons.install_all(s.wow_dir, only_installed=True, say=lambda t: self.eng.activity.add(t, "app"))
             if any(v for _, v, _ in res):
-                self.tray_message("Updated your Idiot Suite addons.")
+                self.bridge.tray.emit("Updated your Idiot Suite addons.")
         except Exception as e:  # never stop the app from starting
             self.eng.activity.add(f"Couldn't check the addons: {e}", "app")
 

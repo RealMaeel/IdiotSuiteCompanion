@@ -66,3 +66,4 @@ class Bridge(QObject):
     update_found = Signal(str, str)
     update_status = Signal(str, bool)   # text for the About tab, and whether "Update now" applies
     update_ready = Signal(str)          # a checked installer to run
+    tray = Signal(str)                  # a tray message from another thread

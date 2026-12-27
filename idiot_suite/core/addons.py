@@ -64,6 +64,11 @@ def status(wow_dir, bundle=None):
     return out
 
 
+def updates_waiting(wow_dir, bundle=None):
+    """The installed addons a newer version is bundled for: ["Idiot Check - Gear 1.2.0", ...]"""
+    return [f"{st['title']} {st['bundled']}" for st in status(wow_dir, bundle) if st["action"] == "update"]
+
+
 def _rmtree(path):
     if os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
