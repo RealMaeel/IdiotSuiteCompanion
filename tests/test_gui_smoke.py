@@ -256,7 +256,7 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     assert common.ago(None) == "never"
 
 
-def test_app_controller(qt, data_dir, fake_wow):
+def test_app_controller(qt, data_dir, fake_wow, monkeypatch):
     if qt == "real":
         pytest.skip("needs a system tray; covered by the stand-in run")
     from idiot_suite.core.lock import AlreadyRunning, InstanceLock
@@ -279,6 +279,11 @@ def test_app_controller(qt, data_dir, fake_wow):
     ctl._tray_activated(None)
     ctl._on_update("0.2.0", "https://example.com")
     ctl._check_updates()                          # offline here: must stay quiet
+    rel = {"version": "v9.9.9", "url": "https://example.com"}
+    for found in (rel, None):                     # every start asks again; nothing newer: nothing to offer
+        monkeypatch.setattr(gapp.updates, "check", lambda found=found: found)
+        ctl._check_updates()
+        assert ctl._release == (found or {})
     ctl.quit()
     InstanceLock(str(data_dir)).acquire().release()   # lock released on quit
 

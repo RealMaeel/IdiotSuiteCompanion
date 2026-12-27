@@ -178,14 +178,10 @@ class AppController:
                 self.win.settings_tab.setup_ollama(ask=False)
 
     def _check_updates(self, force=False):
-        from ..core.state import ModuleState
-        s = ModuleState(self.eng.data_dir, "app")
         try:
-            newer, url = updates.check(s.data, force=force)
-            s.save()
-            self._release = s.data.get("release") or {}
-            if newer:
-                self.bridge.update_found.emit(newer, url)
+            self._release = updates.check() or {}
+            if self._release:
+                self.bridge.update_found.emit(self._release["version"], self._release["url"])
             elif force:
                 self.bridge.update_status.emit(f"You have the newest version ({VERSION}).", False)
         except Exception as e:
