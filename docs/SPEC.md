@@ -34,6 +34,7 @@ Written December 19, 2026, by Ed (the plan as reviewed before building).
   and review); see `AGENTS.md`.
 - **Update check:** runs every time the companion starts (was: at most once a day), plus "Check for updates" on the
   About tab. Installing still takes a press of **Update now** (Ed, December 27, 2026).
+- **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview
 
