@@ -125,7 +125,8 @@ end
 local pill
 
 local function needsReview()
-  return ns.UnreviewedCount() >= 50 or (time() - (ns.db.lastReview or time())) > 7 * 86400
+  local n = ns.UnreviewedCount()
+  return n >= 50 or n > 0 and (time() - (ns.db.lastReview or time())) > 7 * 86400
 end
 
 function O.UpdatePill()
@@ -187,7 +188,9 @@ local function CreatePill()
     GameTooltip:AddLine("Idiot Filter" .. (ns.db.settings.enabled and "" or " (paused)"))
     GameTooltip:AddLine(format("This session: %d hidden, %d dimmed, %d passed, %d repeats", sess.hidden, sess.dimmed,
       sess.passed, sess.throttled or 0), 1, 1, 1)
-    GameTooltip:AddLine(format("Unreviewed: %d", ns.UnreviewedCount()), 1, 0.82, 0)
+    local you, companion = ns.UnreviewedCount()
+    GameTooltip:AddLine(format("Needs you: %d", you), 1, 0.82, 0)
+    if companion > 0 then GameTooltip:AddLine(format("Waiting for the companion: %d", companion), 0.6, 0.6, 0.6) end
     if needsReview() then GameTooltip:AddLine("Time for a quick review.", 1, 0.7, 0) end
     GameTooltip:AddLine("Left-click: open window   Right-click: pause/resume", 0.6, 0.6, 0.6)
     GameTooltip:AddLine("Shift-drag: move", 0.6, 0.6, 0.6)
@@ -203,12 +206,12 @@ local function InstallMenu()
   local function add(_, root, ctx)
     if not ctx or type(ctx.name) ~= "string" then return end
     if issecretvalue and issecretvalue(ctx.name) then return end
-    -- Forever may put the surname where the realm used to go
+    -- a player in the world: first name and surname come apart. From chat, name is already the full name
     local name = ctx.name
-    local server = ctx.server
-    if issecretvalue and server ~= nil and issecretvalue(server) then server = nil end
-    if type(server) == "string" and server ~= "" and not name:find("[%s%-]") then
-      name = name .. " " .. server
+    local surname = ctx.surname
+    if issecretvalue and surname ~= nil and issecretvalue(surname) then return end
+    if type(surname) == "string" and surname ~= "" and not name:find("[%s%-]") then
+      name = name .. " " .. surname
     end
     local key = ns.FindSender(name)
     local lineID = ctx.lineID

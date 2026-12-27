@@ -31,11 +31,25 @@ Written December 19, 2026, by Ed (the plan as reviewed before building).
 - **Idiot Filter:** guild-recruitment topic and a limit on repeated ads.
 - **Idiot Filter Notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.
+- **Notes use first and last names** (Ed, December 27, 2026). Forever's right-click menu gives the last name as
+  `surname`, not `server`; reading the wrong one saved first names only, so chat icons never matched. Old
+  first-name notes are kept but not guessed at: the player's menu offers "Use Your Old ... Note", or add the last
+  name with Edit. The chat icon now sits inside the name's brackets.
 - **Idiot Suite minimap button** shared by all the addons, with an option to hide it.
 - **Working on it:** the repo is set up for Claude Code (builds) and Gemini through the Antigravity CLI (design
   and review); see `AGENTS.md`.
 - **Update check:** runs every time the companion starts (was: at most once a day), plus "Check for updates" on the
   About tab. Installing still takes a press of **Update now** (Ed, December 27, 2026).
+- **Chat check decides by itself** (Ed, December 27, 2026: "I still have to manually review everything, even
+  previously learned stuff"). Only dimmed (unsure) messages count as **Needs you**; confident hides, your rules and your
+  topics don't. Confirm or Rescue settles that exact message for good, with or without the LLM. With the LLM on, the
+  companion also settles what was hidden or dimmed: it reads the lines around each message in its own channel, follows
+  your earlier decisions, and leaves only the unsure ones. phi4-mini mixes messages up
+  when asked about several at once, so each gets its own question, and an exact message is only settled for later
+  after several matching answers. `tests/try_local_llm.py` scores an installed model on made-up chat. The LLM alone never fully hides trade posts, links, group
+  calls or questions. Labeling goes channel by channel with the lines before and after, and asks Ollama for an
+  8,192-token window (a longer prompt is silently cut). The LLM stays optional (Ed, same day).
+- **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview
 
