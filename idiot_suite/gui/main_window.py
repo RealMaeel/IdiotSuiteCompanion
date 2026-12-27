@@ -581,12 +581,15 @@ class MainWindow(QMainWindow):
         self.mob = MobStatsTab(self)
         from .gear_tab import GearTab
         self.gear = GearTab(self)
+        from .play_tab import PlayTab
+        self.play = PlayTab(self)
         from .addons_tab import AddonsTab
         self.addons_tab = AddonsTab(self)
         self.settings_tab = SettingsTab(self)
         self.activity_tab = ActivityTab(self)
         self.about = AboutTab(self)
         for w, name in ((self.home, "Home"), (self.chat, "Chat Filter"), (self.mob, "Mob Stats"), (self.gear, "Gear"),
+                        (self.play, "Play"),
                         (self.addons_tab, "Addons"), (self.settings_tab, "Settings"), (self.activity_tab, "Activity"), (self.about, "About")):
             self.tabs.addTab(w, name)
         self.setCentralWidget(self.tabs)
@@ -609,7 +612,8 @@ class MainWindow(QMainWindow):
         self._pending = False
         if not self.isVisible():
             return
-        for t in (self.home, self.chat, self.mob, self.gear, self.addons_tab, self.settings_tab, self.activity_tab, self.about):
+        for t in (self.home, self.chat, self.mob, self.gear, self.play, self.addons_tab, self.settings_tab,
+                  self.activity_tab, self.about):
             t.refresh()
 
     def on_state(self, state, text):

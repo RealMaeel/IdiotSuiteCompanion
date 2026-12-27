@@ -42,6 +42,10 @@ DEFAULTS = {
             "max_log_mb": 50,
             "interval_minutes": 5,    # while playing: update at most this often
         },
+        "play": {
+            "enabled": True,
+            "interval_minutes": 5,    # while playing: update at most this often
+        },
         "gear": {
             "enabled": True,
             "accuracy": "normal",     # fast | normal | precise (1,000 / 3,000 / 10,000 fights per run)

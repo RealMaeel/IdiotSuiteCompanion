@@ -341,6 +341,7 @@ def test_manual_mode_and_run_now(data_dir, fake_wow):
 def test_disabled_module_is_skipped(data_dir, fake_wow):
     eng = make_engine(data_dir, fake_wow)
     eng.settings.module("mobstats")["enabled"] = False
+    eng.settings.module("play")["enabled"] = False  # reads the same log
     write_lines(fake_wow / "Logs" / "WoWCombatLog.txt", COMBAT_LINES)
     assert eng.runner.run_modules(force=True) == {}
 

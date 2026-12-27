@@ -18,7 +18,7 @@ changes in plain words, keep answers short, and ask before anything hard to undo
 
 | Path | What |
 |---|---|
-| `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (chatfilter, mobstats, gear), `gui/`, `vendor/` |
+| `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (chatfilter, play, mobstats, gear), `gui/`, `vendor/` |
 | `addons/` | The five addons as shipped: IdiotFilter, IdiotFilter_Notes, IdiotCheck_Range, IdiotCheck_MobStats, IdiotCheck_Gear. Each also carries the shared `IdiotSuiteButton.lua` (minimap button) |
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
 | `tests/` | Companion tests (pytest; a stand-in Qt when PySide6 isn't installed) |

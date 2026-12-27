@@ -49,6 +49,13 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   after several matching answers. `tests/try_local_llm.py` scores an installed model on made-up chat. The LLM alone never fully hides trade posts, links, group
   calls or questions. Labeling goes channel by channel with the lines before and after, and asks Ollama for an
   8,192-token window (a longer prompt is silently cut). The LLM stays optional (RealMaeel, same day).
+- **Play Tips** (RealMaeel, December 27, 2026): the companion counts your own casts in the combat log and shows tips with the
+  count behind each, plus a macro to copy where one helps. Tips and macros are fixed rules in `modules/play.py`, not
+  written by the LLM, and a macro you already have hides its tip. With the LLM on, you can type a question: the model
+  only picks the spell and the topic, and the app answers from the counts. General tips work for every class; the
+  ground-target, focus, channel and mana tips are mage only so far. Spell names and error texts are matched in English.
+  The log has no key presses, macros used or current target, and no reason for a stopped cast, so tips say so.
+  `tests/try_play_questions.py` scores an installed model.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

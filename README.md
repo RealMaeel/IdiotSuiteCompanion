@@ -3,6 +3,7 @@
 A free, local Windows app that does the heavy work for the Idiot Suite addons for WoW Forever, outside the game. By default it waits until you log out, so it never competes with WoW for your PC.
 
 - **Chat Filter**: labels your chat log with an optional local LLM (Ollama) and trains Idiot Filter.
+- **Play Tips**: counts your failed and stopped casts in the combat log and suggests macros you can copy.
 - **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what.
 - **Gear**: stat weights simmed on your own gear and talents with [WoWSims Forever](https://github.com/wowsims/forever), handed to Pawn by the Idiot Check - Gear addon. The Gear tab installs the free sim engine (after you agree) and has a Copy button for a Pawn scale tag.
 

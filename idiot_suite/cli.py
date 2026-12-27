@@ -150,7 +150,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd")
     p = sub.add_parser("run", help="run modules that have new input, then exit")
     p.add_argument("--force", action="store_true", help="run every active module")
-    p.add_argument("--module", action="append", help="only this module (chatfilter, mobstats)")
+    p.add_argument("--module", action="append", help="only this module (chatfilter, play, mobstats, gear)")
     sub.add_parser("watch", help="run the scheduler without a window")
     sub.add_parser("status", help="show settings and module status")
     p = sub.add_parser("set", help="change a setting")
