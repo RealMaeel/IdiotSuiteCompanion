@@ -179,3 +179,15 @@ def test_old_default_batch_moves_to_10_once(data_dir):
     s.data.pop("batch_10_done")
     s.save()
     assert Settings(str(data_dir)).module("chatfilter")["batch"] == 10
+
+
+def test_rules_around_the_llm(monkeypatch):
+    def chat(msg, *others):
+        line = lambda who, m: {"stamp": "12/19 20:10:00", "ch": "general", "sender": who, "msg": m}
+        return {"line": line("Me", msg), "before": [line(f"P{i}", m) for i, m in enumerate(others)], "after": []}
+    asked = []
+    monkeypatch.setattr(T, "llm_review", lambda item, *a: asked.append(item) or "junk")
+    assert T.settle(chat("ooga booga", "Ooga booga!", "ooga booga"), "m", "u") == "junk" and not asked  # counted
+    T.settle(chat("no", "no", "no", "no"), "m", "u")  # could be answers: the LLM reads the conversation
+    assert len(asked) == 1
+    assert T.settle(chat("LFM Deadmines need healer", "moo"), "m", "u") == "unsure"  # never junk on the LLM's word

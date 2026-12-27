@@ -241,7 +241,7 @@ class ChatFilter(Module):
                 decision = yours[k][0]  # the player already decided on this exact message
             else:
                 try:
-                    decision = ask(T.llm_review, talk.around(it), T.pick_examples(yours, [it["msg"]]))
+                    decision = ask(T.settle, talk.around(it), T.pick_examples(yours, [it["msg"]]))
                 except (urllib.error.URLError, OSError, ValueError) as ex:
                     con.commit()
                     return settled, unsure, ex
