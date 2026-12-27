@@ -2,10 +2,10 @@
 import json
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit,
-                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                               QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
-from ..modules.play import show_name
+from ..modules import play as P
 from .common import ago
 
 HONEST = "Combat logs don't show key presses, your current target, or why a cast was stopped."
@@ -27,6 +27,7 @@ class PlayTab(QWidget):
         self.cfg = self.eng.settings.module("play")
         self.guid, self.chars, self.shown, self.old = "", [], [], []
         self.show_old, self._drawn = False, None
+        self.editing, self.rest = "", {}  # tip id with an open comment box; comments whose tip isn't showing
         lay = QVBoxLayout(self)
 
         self.enabled = QCheckBox("Find tips in my combat log")
@@ -72,20 +73,134 @@ class PlayTab(QWidget):
         i = int(i)
         if 0 <= i < len(self.chars):
             self.guid = self.chars[i][0]
+            self.editing, self._drawn = "", None
             self.refresh()
 
     def _dismiss(self, tip_id):
         self.mod.hide(self.eng.ctx, self.guid, tip_id)
+        self._drawn = None
         self.refresh()
 
     def _toggle_dismissed(self):
         self.show_old = not self.show_old
+        self._drawn = None
         self.refresh()
 
     def _restore_all(self):
         self.mod.unhide_all(self.eng.ctx, self.guid)
+        self._drawn = None
         self.show_old = False
         self.refresh()
+
+    # -- comments
+    def _edit(self, tip_id):
+        self.editing, self._drawn = tip_id, None
+        self.refresh()
+
+    def _save_note(self, tip_id, title, text, action, spell):
+        text = text.strip()
+        if text or action != "note":
+            self.mod.set_note(self.eng.ctx, self.guid, tip_id, title, text, action, spell)
+        else:
+            self.mod.remove_note(self.eng.ctx, self.guid, tip_id)
+        self._edit("")
+
+    def _remove_note(self, tip_id):
+        self.mod.remove_note(self.eng.ctx, self.guid, tip_id)
+        self._edit("")
+
+    @staticmethod
+    def _rule(note):
+        return {"skip": f"Stops to cast {note.get('spell')} don't count.",
+                "hide": "You do this on purpose, so the tip is hidden."}.get(note.get("action"), "")
+
+    def _note_strip(self, tip_id, note):
+        row = QHBoxLayout()
+        said = f"Your comment: {note['text']}" if note.get("text") else ""
+        row.addWidget(_wrap("\n".join(x for x in (said, self._rule(note)) if x)), 1)
+        for name, go in (("Edit", self._edit), ("Remove", self._remove_note)):
+            b = QPushButton(name)
+            b.setFlat(True)
+            b.clicked.connect(lambda _=False, g=go: g(tip_id))
+            row.addWidget(b)
+        return row
+
+    def _editor(self, tip_id, title, note):
+        """The comment box. It looks for a spell name as you type; the choice below is what counts."""
+        note = note or {}
+        t = self.mod.totals(self.eng.ctx, self.guid)
+        spells = P.switch_spells(t, tip_id)
+        to = t["switched"].get(tip_id.partition(":")[2], {})
+        picks = [s for s in spells if to.get(s)][:5]
+        if note.get("spell") and note["spell"] not in picks:
+            picks.insert(0, note["spell"])
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        text = QLineEdit(note.get("text", ""))
+        text.setPlaceholderText("Why? For example: I stop it when AM procs" if spells else "Why does this tip not fit?")
+        v.addWidget(text)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("What should change:"))
+        what = QComboBox()
+        for s in picks:
+            what.addItem(f"Stops to cast {s} don't count", f"skip:{s}")
+        what.addItem("Nothing, just keep my comment", "note:")
+        what.addItem("I do this on purpose, stop showing it", "hide:")
+        row.addWidget(what, 1)
+        v.addLayout(row)
+        info = _wrap()
+        v.addWidget(info)
+        touched = [bool(note)]  # your own choice beats what the text says
+
+        def choice():
+            action, _, spell = str(what.currentData() or "note:").partition(":")
+            return action, spell
+
+        def show():
+            info.setText(P.preview(t, tip_id, *choice()))
+
+        def read():
+            if not touched[0]:
+                s = P.named_spell(text.text(), spells)
+                if s and what.findData(f"skip:{s}") < 0:
+                    what.insertItem(0, f"Stops to cast {s} don't count", f"skip:{s}")
+                what.setCurrentIndex(what.findData(f"skip:{s}" if s else "note:"))
+            show()
+
+        def picked(_i):
+            touched[0] = True
+            show()
+
+        what.setCurrentIndex(what.findData(f"{note.get('action', 'note')}:{note.get('spell', '')}"))
+        text.textChanged.connect(lambda _t: read())
+        what.activated.connect(picked)
+        show()
+        row = QHBoxLayout()
+        save = QPushButton("Save")
+        save.clicked.connect(lambda: self._save_note(tip_id, title, text.text(), *choice()))
+        text.returnPressed.connect(save.click)
+        row.addWidget(save)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(lambda: self._edit(""))
+        row.addWidget(cancel)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.ed_text, self.ed_what, self.ed_info, self.ed_save = text, what, info, save
+        QTimer.singleShot(0, text, lambda: text.setFocus())
+        return box
+
+    def _rest_card(self, tip_id, note):
+        """A comment whose tip isn't showing now, so it can still be changed."""
+        box = QFrame()
+        box.setFrameShape(QFrame.StyledPanel)
+        v = QVBoxLayout(box)
+        v.addWidget(_wrap(note.get("title") or tip_id))
+        if self.editing == tip_id:
+            v.addWidget(self._editor(tip_id, note.get("title", ""), note))
+        else:
+            v.addLayout(self._note_strip(tip_id, note))
+        return box
 
     def _card(self, tip, old):
         box = QFrame()
@@ -98,6 +213,11 @@ class PlayTab(QWidget):
         title.setFont(f)
         top.addWidget(title, 1)
         if not old:
+            if not tip["note"] and self.editing != tip["id"]:
+                b = QPushButton("Comment")
+                b.setFlat(True)
+                b.clicked.connect(lambda _=False, i=tip["id"]: self._edit(i))
+                top.addWidget(b)
             b = QPushButton("Dismiss")
             b.setFlat(True)
             b.clicked.connect(lambda _=False, i=tip["id"]: self._dismiss(i))
@@ -116,6 +236,10 @@ class PlayTab(QWidget):
             row.addWidget(b)
             row.addWidget(_wrap("In WoW, type /macro, click New, and paste."), 1)
             v.addLayout(row)
+        if self.editing == tip["id"] and not old:
+            v.addWidget(self._editor(tip["id"], tip["title"], tip["note"]))
+        elif tip["note"]:
+            v.addLayout(self._note_strip(tip["id"], tip["note"]))
         box.setEnabled(not old)
         return box
 
@@ -145,6 +269,10 @@ class PlayTab(QWidget):
         if self.show_old:
             for t in self.old:
                 v.addWidget(self._card(t, True))
+        if self.rest:
+            v.addWidget(_wrap("Your comments on tips that aren't showing now"))
+            for i, note in self.rest.items():
+                v.addWidget(self._rest_card(i, note))
         v.addStretch(1)
         self.scroll.setWidget(body)
 
@@ -160,12 +288,14 @@ class PlayTab(QWidget):
             self.who.blockSignals(True)
             self.who.clear()
             for _, name in chars:
-                self.who.addItem(show_name(name))
+                self.who.addItem(P.show_name(name))
             if guids:
                 self.who.setCurrentIndex(guids.index(self.guid))
             self.who.blockSignals(False)
         self.shown = self.mod.tips(ctx, self.guid) if on else []
         self.old = self.mod.tips(ctx, self.guid, hidden=True) if on else []
+        here = {x["id"] for x in self.shown + self.old}
+        self.rest = {i: n for i, n in self.mod.notes(ctx, self.guid).items() if i not in here} if on else {}
         t = self.mod.totals(ctx, self.guid)
         if t["days"]:
             n = len(t["days"])
@@ -179,7 +309,8 @@ class PlayTab(QWidget):
         self.dismissed.setText(f"{n} dismissed tip{'' if n == 1 else 's'} - {'hide' if self.show_old else 'show'}")
         self.dismissed.setVisible(n > 0)
         self.restore.setVisible(n > 0 and self.show_old)
-        want = json.dumps([self.shown, self.old if self.show_old else len(self.old), on, len(chars)])
-        if want != self._drawn:  # keep the scroll position when nothing changed
+        want = json.dumps([self.shown, self.old if self.show_old else len(self.old), on, len(chars),
+                           self.rest])
+        if self._drawn is None or (want != self._drawn and not self.editing):  # keep the scroll and what you're typing
             self._drawn = want
             self._draw()

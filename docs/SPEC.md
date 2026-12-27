@@ -74,6 +74,10 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   about your play was tried and left out: phi4-mini sorted only 12 of 20 new questions right. General tips work for every class; the
   ground-target, focus, channel and mana tips are mage only so far. Spell names and error texts are matched in English.
   The log has no key presses, macros used or current target, and no reason for a stopped cast, so tips say so.
+- **Comments on Play tips** (RealMaeel, December 27, 2026: "That way it learns"): a comment can stop some casts from counting
+  (stops to cast a named spell), hide the tip, or just be kept; it applies to later logs too. The app looks for a spell
+  name in the text and the player confirms the effect, so it works without the LLM. Stopping a cast to use a Missile
+  Barrage proc is seen in the log and never counts. Arcane Missiles is logged once per missile and counted per cast.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

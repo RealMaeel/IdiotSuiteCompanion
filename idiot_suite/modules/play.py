@@ -1,13 +1,15 @@
 """Play tips module: counts what went wrong with your own casts and suggests macros.
 
 Reads the same combat logs as Mob Stats, each with its own saved position. The app does all the counting,
-and every macro comes from a fixed template below. No LLM involved.
+and every macro comes from a fixed template below. No LLM involved: a comment on a tip is only searched for a
+spell name, and the player confirms what it should change.
 
 The log shows finished casts, failed casts and the game's reason. It doesn't show key presses, macros used
 or the current target, so no tip claims to know those.
 """
 import csv
 import datetime
+import difflib
 import glob
 import os
 import re
@@ -21,13 +23,19 @@ from .mobstats import LOG_GLOB
 DAYS_USED = 10    # tips look at the last days you played, so fixed habits drop off
 DAYS_KEPT = 30
 EVENTS = ("SPELL_CAST_SUCCESS", "SPELL_CAST_START", "SPELL_CAST_FAILED", "SPELL_DAMAGE", "SPELL_INTERRUPT",
-          "UNIT_DIED", "PARTY_KILL")
+          "UNIT_DIED", "PARTY_KILL", "SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_REMOVED")
+VERSION = 2       # raise it when counting changes: the logs still there are read again
 HOSTILE = 0x40
 CLOSE = 0.5       # seconds: a mob's death or an enemy's interrupt this near a stopped cast explains it
 
+SWITCH = 2.0      # seconds: your next cast this soon after a stopped one is what you stopped it for. Arcane
+                  # Missiles is only logged from its first missile, about half a second in
+MISSILE_GAP = 0.7  # each missile is logged as a cast; closer together than this is one cast
+
 MAGE_SPELLS = {"Arcane Missiles", "Arcane Blast", "Fireball", "Frostbolt", "Fire Blast", "Arcane Intellect",
                "Conjure Water", "Conjure Food", "Frost Nova", "Blink", "Polymorph"}
-PROCS = {"Missile Barrage"}          # logged like casts, but they go off by themselves
+# logged like casts, but they go off by themselves -> the spell they free
+PROCS = {"Missile Barrage": "Arcane Missiles"}
 GROUND = ("Blizzard", "Flamestrike")
 FOCUS = ("Polymorph", "Counterspell")
 CHANNELS = ("Arcane Missiles", "Blizzard", "Evocation")
@@ -43,6 +51,9 @@ class Counter:
         self.fought = {}     # mob GUID -> when you last damaged it
         self.deaths = []     # recent deaths of mobs you were fighting
         self.kicks = []      # recent enemy interrupts on you: (time, your GUID)
+        self.procs = set()   # (your GUID, proc) up right now
+        self.stops = {}      # your GUID -> (time, day counts, spell, procs up) of the last stopped cast
+        self.missile = {}    # (your GUID, spell) -> time of the last missile
         self.open = []       # stopped casts still without a cause: (time, GUID, day counts, spell)
 
     def line(self, raw):
@@ -76,12 +87,22 @@ class Counter:
         spell = f[10]
         if ev == "SPELL_INTERRUPT" or not spell or spell == "nil":
             return
+        if ev.startswith("SPELL_AURA"):
+            if spell in PROCS and f[5] == f[1]:
+                (self.procs.discard if ev == "SPELL_AURA_REMOVED" else self.procs.add)((f[1], spell))
+            return
         c = self._day(f[1], f[2], stamp)
         if ev == "SPELL_CAST_START":
             self._add(c, "started", spell)
+            self._switched(f[1], spell, ts)
         elif ev == "SPELL_CAST_SUCCESS":
             if spell in PROCS:
                 return
+            self._switched(f[1], spell, ts)
+            if spell in PROCS.values():
+                last, self.missile[f[1], spell] = self.missile.get((f[1], spell)), ts
+                if last is not None and 0 <= ts - last < MISSILE_GAP:
+                    return
             self._add(c, "cast", spell)
             to = flags(f[7])
             if to & TYPE_PLAYER and to & FRIENDLY and f[5] != f[1]:
@@ -98,15 +119,27 @@ class Counter:
                     self._add(c, "died", spell)
                 else:
                     self.open = [o for o in self.open if abs(ts - o[0]) <= CLOSE] + [(ts, f[1], c, spell)]
+                    self.stops[f[1]] = (ts, c, spell, {PROCS[p] for g, p in self.procs if g == f[1]})
 
     def _explain(self, cause, ts, guid=None):
         rest = []
         for o in self.open:
             if 0 <= ts - o[0] <= CLOSE and guid in (None, o[1]):
                 self._add(o[2], cause, o[3])
+                self.stops.pop(o[1], None)
             else:
                 rest.append(o)
         self.open = rest
+
+    def _switched(self, guid, spell, ts):
+        """Your first cast after a stopped one: note what you switched to, and if a proc had made it free."""
+        at, c, stopped, free = self.stops.pop(guid, (None,) * 4)
+        if at is None or spell == stopped or not 0 <= ts - at <= SWITCH:
+            return
+        to = c.setdefault("switched", {}).setdefault(stopped, {})
+        to[spell] = to.get(spell, 0) + 1
+        if spell in free:
+            self._add(c, "proc", stopped)
 
     @staticmethod
     def _add(c, kind, spell):
@@ -128,13 +161,13 @@ class Counter:
 
 def totals(ch):
     """One character's counts added up over the last DAYS_USED days played."""
-    out = {k: {} for k in ("cast", "started", "on_friend", "on_enemy", "kicked", "died", "failed")}
+    out = {k: {} for k in ("cast", "started", "on_friend", "on_enemy", "kicked", "died", "proc", "failed", "switched")}
     days = sorted(ch.get("days", {}))[-DAYS_USED:]
     for day in days:
         for kind, spells in ch["days"][day].items():
             for spell, v in spells.items():
-                if kind == "failed":
-                    why = out["failed"].setdefault(spell, {})
+                if kind in ("failed", "switched"):
+                    why = out[kind].setdefault(spell, {})
                     for reason, n in v.items():
                         why[reason] = why.get(reason, 0) + n
                 else:
@@ -191,22 +224,45 @@ def is_mage(t):
     return len(MAGE_SPELLS & set(t["cast"])) >= 2
 
 
-def tips(t, bodies=()):
-    """Tips for one character, most useful first. t: totals(). bodies: macro_bodies()."""
+def stop_counts(t, s, skip=""):
+    """(stops that count, what was left out in words) for spell s. Stops to use a proc never count;
+    skip: a spell the player says they stop s for."""
+    n = t["failed"].get(s, {}).get("Interrupted", 0)
+    to = t["switched"].get(s, {})
+    free = t["proc"].get(s, 0)
+    chosen = to.get(skip, 0)
+    if skip in PROCS.values():
+        free = 0  # part of chosen
+    parts = [f"{free} to use a free Arcane Missiles"] if free else []
+    if chosen:
+        parts.append(f"{chosen} to cast {skip}")
+    return n - free - chosen, " and ".join(parts)
+
+
+def enough_stops(t, s, n):
+    starts = t["started"].get(s, 0)
+    return n >= 5 and starts > 0 and n / starts >= 0.15
+
+
+def tips(t, bodies=(), notes=None):
+    """Tips for one character, most useful first. t: totals(). bodies: macro_bodies(). notes: the player's
+    comments, {tip id: {"text", "action", "spell"}}."""
+    notes = notes or {}
     out = []
     failed = lambda s, *why: sum(t["failed"].get(s, {}).get(w, 0) for w in why)
     every = lambda *why: sum(failed(s, *why) for s in t["failed"])
 
     # stopped casts
     for s in t["failed"]:
-        n, starts = failed(s, "Interrupted"), t["started"].get(s, 0)
-        if s in PROCS or n < 5 or not starts or n / starts < 0.15 or not t["on_enemy"].get(s):
+        starts = t["started"].get(s, 0)
+        n, left_out = stop_counts(t, s, notes.get(f"stopped:{s}", {}).get("spell", ""))
+        if s in PROCS or not enough_stops(t, s, n) or not t["on_enemy"].get(s):
             continue
         died, kicked = t["died"].get(s, 0), t["kicked"].get(s, 0)
         rest = n - died - kicked
         known = [x for x in (died and f"{died} as something you were fighting died",
                              kicked and f"{kicked} to an enemy interrupt") if x]
-        seen = f"{s} was stopped {times(n)} out of {starts} started casts."
+        seen = f"{s} was stopped {times(n)} out of {starts} started casts" + (f", not counting {left_out}." if left_out else ".")
         if known:
             seen += " " + " and ".join(known).capitalize() + "."
         if rest * 2 >= n:
@@ -253,7 +309,51 @@ def tips(t, bodies=()):
     if is_mage(t):
         out += mage_tips(t, bodies, failed, every)
     out.sort(key=lambda x: (-x["weight"], x["id"]))
-    return out
+    return [dict(x, note=notes.get(x["id"])) for x in out if notes.get(x["id"], {}).get("action") != "hide"]
+
+
+# ---------------------------------------------------------------- comments on tips
+def named_spell(text, spells):
+    """The spell a comment names ('' if none), allowing plurals, small typos and capital initials (AM).
+    spells: likeliest first."""
+    for word in re.findall(r"\b[A-Z]{2,}\b", text):
+        for s in spells:
+            if word == "".join(w[0] for w in s.split()).upper():
+                return s
+    words = re.findall(r"[a-z']+", text.lower())
+    best, score = "", 0.86
+    for s in sorted(spells, key=lambda x: (-len(x), x)):  # the longest name wins a tie
+        n = len(s.split())
+        for i in range(len(words) - n + 1):
+            said = " ".join(words[i:i + n])
+            r = 1.0 if said in (s.lower(), s.lower() + "s") else difflib.SequenceMatcher(None, said, s.lower()).ratio()
+            if r > score:
+                best, score = s, r
+    return best
+
+
+def switch_spells(t, tip_id):
+    """Spells a comment on this tip can be about, the ones you switched to most first; [] if none apply."""
+    kind, _, s = tip_id.partition(":")
+    if kind != "stopped":
+        return []
+    to = t["switched"].get(s, {})
+    seen = set(to) | set(t["cast"]) | set(t["failed"])
+    return sorted(seen - {s} - set(PROCS), key=lambda x: (-to.get(x, 0), x))
+
+
+def preview(t, tip_id, action, spell):
+    """What saving a comment will do, in plain words."""
+    if action == "hide":
+        return "This tip won't show again. You can change that under Your comments."
+    if action != "skip":
+        return "Your comment is kept with the tip. The count stays the same."
+    s = tip_id.partition(":")[2]
+    before, after = stop_counts(t, s)[0], stop_counts(t, s, spell)[0]
+    if after == before:
+        return f"Your log has no other stops to cast {spell} yet. Future ones won't count."
+    text = f"The count goes from {before} to {after}"
+    return text + (", too few for a tip, so it goes away." if not enough_stops(t, s, after) else ".")
 
 
 def mage_tips(t, bodies, failed, every):
@@ -307,7 +407,8 @@ class Play(Module):
                       key=lambda p: (os.path.getmtime(p), p))
 
     def needs_run(self, ctx, playing=False):
-        offsets = self.data(ctx).get("offsets", {})
+        data = self.data(ctx)
+        offsets = data.get("offsets", {}) if data.get("version") == VERSION else {}
         if not any(logs.has_new(p, offsets.get(os.path.basename(p), 0)) for p in self.log_files(ctx)):
             return False
         if playing:
@@ -318,6 +419,8 @@ class Play(Module):
     def run(self, ctx):
         say = ctx.say(self.id)
         data = self.data(ctx)
+        if data.get("version") != VERSION:
+            data = {"version": VERSION}
         old = data.get("offsets", {})
         offsets, n = {}, 0
         chars = data.setdefault("chars", {})
@@ -360,9 +463,27 @@ class Play(Module):
         ch = self.data(ctx).get("chars", {}).get(guid)
         if not ch:
             return []
-        found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]))
+        found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]),
+                     self.notes(ctx, guid))
         gone = self.state(ctx).get("hidden", {}).get(guid, [])
         return [t for t in found if (t["id"] in gone) == hidden]
+
+    def notes(self, ctx, guid):
+        return self.state(ctx).get("notes", {}).get(guid, {})
+
+    def set_note(self, ctx, guid, tip_id, title, text, action="note", spell=""):
+        """Save a comment. action: "skip" (stops to cast spell don't count), "hide" or "note"."""
+        notes = dict(self.state(ctx).get("notes", {}))
+        notes[guid] = dict(notes.get(guid, {}), **{tip_id: {
+            "title": title, "text": text, "action": action, "spell": spell if action == "skip" else ""}})
+        self.state(ctx).set("notes", notes)
+        self.state(ctx).save()
+
+    def remove_note(self, ctx, guid, tip_id):
+        notes = dict(self.state(ctx).get("notes", {}))
+        notes[guid] = {k: v for k, v in notes.get(guid, {}).items() if k != tip_id}
+        self.state(ctx).set("notes", notes)
+        self.state(ctx).save()
 
     def hide(self, ctx, guid, tip_id):
         gone = dict(self.state(ctx).get("hidden", {}))

@@ -2,6 +2,7 @@
 import pytest
 
 from conftest import ME, MOB, ME_DST, MOB_SRC, combat_line, mob_line, write_lines
+from idiot_suite.core import atomic
 from idiot_suite.engine import Engine
 from idiot_suite.modules import play as P
 
@@ -64,6 +65,67 @@ def test_why_casts_stopped():
     assert "doesn't say why the rest" in tip["try"] and not tip["macro"]
 
 
+def aura(ev, name, t):
+    return combat_line(ev, f'{ME_DST},400589,"{name}",0x40,BUFF', t)
+
+
+def stops(n, to="Arcane Missiles", proc=False, first=100, gap=0.9):
+    """n stopped Arcane Blasts, each followed by another spell."""
+    out = []
+    for i in range(first, first + n * 10, 10):
+        out += [start("Arcane Blast", at(i))]
+        out += [aura("SPELL_AURA_APPLIED", "Missile Barrage", at(i)), cast("Missile Barrage", t=at(i))] if proc else []
+        out += [failed("Arcane Blast", "Interrupted", at(i + 1))]
+        out += [aura("SPELL_AURA_REMOVED", "Missile Barrage", at(i + 1))] if proc else []
+        out += [cast(to, MOB, t=at(i + 1).replace(".000", f".{int(gap * 1000)}"))]
+    return out
+
+
+def test_stops_for_a_free_spell_never_count():
+    t, _ = count(MAGE + stops(10, proc=True))
+    assert t["proc"] == {"Arcane Blast": 10} and ids(t) == []
+    # real stops still show, with what was left out
+    t, _ = count(MAGE + stops(10, proc=True) + stops(6, "Fire Blast", first=300))
+    seen = P.tips(t)[0]["seen"]
+    assert "6 times out of 16 started casts, not counting 10 to use a free Arcane Missiles." in seen
+    # without the proc, or much later, it isn't assumed
+    assert ids(count(MAGE + stops(10))[0]) == ["stopped:Arcane Blast"]
+    late = [ln for i in range(6) for ln in (start("Arcane Blast", at(i * 10)),
+            failed("Arcane Blast", "Interrupted", at(i * 10 + 1)), cast("Fire Blast", MOB, at(i * 10 + 4)))]
+    assert count(MAGE + late)[0]["switched"] == {}
+
+
+def test_each_missile_is_not_a_cast():
+    ms = [cast("Arcane Missiles", MOB, f"20:01:{s}") for s in
+          ("10.000", "10.500", "11.000", "11.490", "20.000", "20.500")]
+    assert count(MAGE + ms)[0]["cast"]["Arcane Missiles"] == 2
+
+
+def test_a_comment_changes_the_count():
+    t, _ = count(MAGE + stops(10) + stops(6, "Blizzard", first=300))
+    tid = "stopped:Arcane Blast"
+    skip = lambda s: {tid: {"text": "x", "action": "skip", "spell": s}}
+    tip = P.tips(t, notes=skip("Arcane Missiles"))[0]
+    assert "6 times out of 16 started casts, not counting 10 to cast Arcane Missiles." in tip["seen"]
+    assert tip["note"]["text"] == "x"
+    assert "10 times" in P.tips(t, notes=skip("Blizzard"))[0]["seen"]
+    assert tid not in [x["id"] for x in P.tips(t, notes={tid: {"text": "", "action": "hide", "spell": ""}})]
+    assert "16 times" in P.tips(t, notes={tid: {"text": "hm", "action": "note", "spell": ""}})[0]["seen"]
+    assert P.switch_spells(t, tid)[:2] == ["Arcane Missiles", "Blizzard"] and P.switch_spells(t, "mana") == []
+    assert P.preview(t, tid, "skip", "Arcane Missiles") == "The count goes from 16 to 6."
+    assert "no other stops to cast Fire Blast" in P.preview(t, tid, "skip", "Fire Blast")
+    few, _ = count(MAGE + stops(10))
+    assert P.preview(few, tid, "skip", "Arcane Missiles").endswith("to 0, too few for a tip, so it goes away.")
+
+
+def test_spell_named_in_a_comment():
+    spells = ["Arcane Missiles", "Fire Blast", "Blizzard", "Arcane Might"]
+    for text, want in (("arcane blast gets interupted to cast the free AM when it procs", "Arcane Missiles"),
+                       ("arcane misiles proc", "Arcane Missiles"), ("for fire blasts", "Fire Blast"),
+                       ("I am moving a lot", ""), ("on purpose", ""), ("", "")):
+        assert P.named_spell(text, spells) == want, text
+
+
 def test_macro_tips_and_ones_you_already_have():
     lines = MAGE + [cast("Blizzard")] * 6 + [cast("Polymorph", MOB)] * 3 + [cast("Arcane Intellect", FRIEND)] * 5
     lines += [failed("Arcane Missiles", "Not yet recovered")] * 5 + [failed("Fire Blast", "Your target is dead")] * 3
@@ -120,6 +182,17 @@ def test_run_reads_new_lines_once_and_finds_macros(eng, fake_wow):
     again = Engine(eng.data_dir)
     assert [x["id"] for x in again.module("play").tips(again.ctx, ME)] == ["cursor:Flamestrike"]
     play.unhide_all(ctx, ME)
+    # so do comments
+    play.set_note(ctx, ME, "cursor:Blizzard", "t", "I like the circle", "hide")
+    again = Engine(eng.data_dir)
+    assert [x["id"] for x in again.module("play").tips(again.ctx, ME)] == ["cursor:Flamestrike"]
+    play.remove_note(ctx, ME, "cursor:Blizzard")
+    # data counted the old way is counted again, not added to
+    data = play.data(ctx)
+    del data["version"]
+    atomic.write_json(play.data_path(ctx), data)
+    assert play.needs_run(ctx) and play.run(ctx).ok
+    assert play.totals(ctx, ME)["cast"]["Blizzard"] == 5
     # the character's own macro file counts, another character's doesn't
     acct = fake_wow / "WTF" / "Account" / "TESTACCT" / "Realm"
     for who, spell in (("Me", "Blizzard"), ("Other", "Flamestrike")):

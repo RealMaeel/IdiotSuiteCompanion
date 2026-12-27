@@ -324,6 +324,16 @@ def test_play_tab(qt, data_dir, fake_wow):
         assert [t["id"] for t in tab.old] == ["cursor:Blizzard"]
         tab._restore_all()
         assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"]
+        # a comment: typed text survives the regular refresh, and "on purpose" hides the tip but keeps the comment
+        tab._edit("cursor:Blizzard")
+        tab.ed_text.setText("I like the circle")
+        tab.refresh()
+        assert tab.ed_text.text() == "I like the circle"
+        tab.ed_what.setCurrentIndex(tab.ed_what.findData("hide:"))
+        tab.ed_save.click()
+        assert tab.shown == [] and tab.rest["cursor:Blizzard"]["text"] == "I like the circle"
+        tab._remove_note("cursor:Blizzard")
+        assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"] and tab.rest == {}
     tab._set("enabled", False)
     tab.refresh()
     assert eng.settings.module("play")["enabled"] is False
