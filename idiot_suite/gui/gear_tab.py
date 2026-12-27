@@ -51,8 +51,8 @@ def next_text(r):
     """What to get next, for one character."""
     advice = r.get("advice") or {}
     if not advice:
-        return "Upgrades show here after this character's next sim."
-    lines = ["Recommended gear you don't wear yet (healer and tank gear isn't simmed):"] \
+        return "Upgrades show here after you log out and the companion checks this character."
+    lines = ["Recommended gear you aren't wearing yet (not simmed: the sim measures damage only):"] \
         if advice.get("simmed") is False else []
     return "\n".join(lines + P.advice_lines(advice))
 
@@ -104,7 +104,7 @@ class GearTab(QWidget):
         self.acc.currentIndexChanged.connect(self._accuracy)
         form.addRow("Accuracy:", self.acc)
         v.addLayout(form)
-        self.auto = QCheckBox("Keep the sim engine and gear lists up to date (checks GitHub about once a week)")
+        self.auto = QCheckBox("Download new sim engine and gear list versions automatically (checks GitHub about once a week)")
         self.auto.setChecked(bool(self.cfg.get("auto_update")))
         self.auto.toggled.connect(self._auto)
         v.addWidget(self.auto)
@@ -127,7 +127,6 @@ class GearTab(QWidget):
         v.addWidget(self.next)
         row = QHBoxLayout()
         self.question = QLineEdit()
-        self.question.setPlaceholderText("Ask: \"is Reef Axe good\", \"boots from Deadmines\", or with the LLM on, \"I can't raid, what next?\"")
         self.question.returnPressed.connect(self._ask)
         row.addWidget(self.question, 1)
         self.ask_btn = QPushButton("Ask")
@@ -187,17 +186,24 @@ class GearTab(QWidget):
         v.addLayout(row)
         lay.addWidget(g)
         self.names = []
+        self.asked = ""  # who the reply is about
 
     # -- engine ---------------------------------------------------------
-    def _download(self):
+    def _agree(self):
+        """Ask before anything is downloaded. True if the player agreed."""
         if QMessageBox.question(
                 self, APP_NAME,
                 "Download the WoWSims Forever sim engine (about 10 MB) from github.com/wowsims/forever, and "
                 "each spec's standard setup, recommended gear and item list when they're first needed?\n\nIt's free and open source (MIT). "
                 "Nothing else is downloaded.") != QMessageBox.StandardButton.Yes:
-            return
+            return False
         self.cfg["downloads_ok"] = True
         self.eng.settings.save()
+        return True
+
+    def _download(self):
+        if not self._agree():
+            return
         self.dl.setEnabled(False)
         self.engine.setText("Downloading...")
         say = lambda t: self.eng.activity.add(t, "gear")
@@ -218,9 +224,12 @@ class GearTab(QWidget):
         self.win.changed()
 
     def _auto(self, on):
+        if on and not self.cfg.get("downloads_ok") and not self._agree():
+            self.auto.blockSignals(True)
+            self.auto.setChecked(False)
+            self.auto.blockSignals(False)
+            on = False
         self.cfg["auto_update"] = bool(on)
-        if on:
-            self.cfg["downloads_ok"] = True  # the box says what it downloads and from where
         self.eng.settings.save()
         self.win.changed()
 
@@ -230,6 +239,7 @@ class GearTab(QWidget):
             return
         name, ctx = self.names[row], self.eng.ctx
         self.ask_btn.setEnabled(False)
+        self.asked = name
         self.reply.setVisible(True)
         self.reply.setPlainText(f"Checking for {name}...")
 
@@ -302,9 +312,11 @@ class GearTab(QWidget):
         if row < 0 or row >= len(self.names):
             self.detail.setPlainText("")
             self._show_next("")
+            self.reply.setVisible(False)
             self.copy.setEnabled(False)
             return
         r = res.get(self.names[row], {})
+        self.reply.setVisible(self.names[row] == self.asked)  # an answer stays with the character it's about
         self._show_next(next_text(r))
         lines = []
         surv = G.survival_weights(self.cfg)
@@ -345,6 +357,8 @@ class GearTab(QWidget):
                                    else "Spec setup downloads are off; turn them on with Download sim engine."))
         else:
             self.engine.setText("Not installed. Gear needs the free WoWSims Forever sim engine.")
+        self.question.setPlaceholderText("Ask: \"I can't raid, what next?\"" if self.eng.ctx.llm_on else
+                                         "Ask: \"is Reef Axe good\" or \"boots from Deadmines\"")
         res = self._results()
         names = sorted(res)
         if names != self.names:

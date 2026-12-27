@@ -89,7 +89,9 @@ def download_latest(data_dir, say=print, have=""):
     say(f"Downloading the WoWSims sim engine {tag} ({asset.get('size', 0) // 1048576} MB)...")
     blob = _get(asset["browser_download_url"], timeout=300)
     digest = str(asset.get("digest") or "")  # GitHub's own checksum of the file
-    if digest.startswith("sha256:") and hashlib.sha256(blob).hexdigest() != digest[7:].lower():
+    if not digest.startswith("sha256:"):
+        raise ValueError(f"GitHub lists no checksum for the sim engine {tag}, so it wasn't installed.")
+    if hashlib.sha256(blob).hexdigest() != digest[7:].lower():
         raise ValueError("The downloaded sim engine doesn't match its checksum, so it wasn't installed.")
     zpath = os.path.join(engine_dir(data_dir), asset["name"])
     with open(zpath, "wb") as f:

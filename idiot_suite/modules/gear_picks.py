@@ -62,12 +62,13 @@ AXE, DAGGER, FIST, MACE, HELD, POLEARM, SHIELD, STAFF, SWORD = range(1, 10)
 CLASS_ID = {"WARRIOR": 1, "PALADIN": 2, "HUNTER": 3, "ROGUE": 4, "PRIEST": 5, "SHAMAN": 7, "MAGE": 8,
             "WARLOCK": 9, "DRUID": 11}
 WEAPONS = {
-    "WARRIOR": {AXE, DAGGER, FIST, MACE, POLEARM, SHIELD, STAFF, SWORD}, "PALADIN": {AXE, MACE, POLEARM, SHIELD, SWORD},
+    "WARRIOR": {AXE, DAGGER, FIST, MACE, POLEARM, SHIELD, STAFF, SWORD}, "PALADIN": {AXE, MACE, POLEARM, SHIELD, SWORD, HELD},
     "HUNTER": {AXE, DAGGER, FIST, POLEARM, STAFF, SWORD}, "ROGUE": {DAGGER, FIST, MACE, SWORD},
     "PRIEST": {DAGGER, MACE, STAFF, HELD}, "SHAMAN": {AXE, DAGGER, FIST, MACE, SHIELD, STAFF, HELD},
     "MAGE": {DAGGER, STAFF, SWORD, HELD}, "WARLOCK": {DAGGER, STAFF, SWORD, HELD},
     "DRUID": {DAGGER, FIST, MACE, STAFF, HELD},
 }
+DUAL_WIELD = {"WARRIOR", "ROGUE", "HUNTER"}  # others only if they already wear an off-hand weapon
 RANGED = {"WARRIOR": {1, 2, 3, 4}, "ROGUE": {1, 2, 3, 4}, "HUNTER": {1, 2, 3}, "PRIEST": {5}, "MAGE": {5},
           "WARLOCK": {5}, "DRUID": {6}, "PALADIN": {7}, "SHAMAN": {8}}
 HORDE = {"Orc", "Troll", "Tauren", "Scourge", "BloodElf"}
@@ -130,7 +131,7 @@ class ItemDb:
             self._place_levels[place] = (levels[n // 4], levels[n * 3 // 4]) if n else (0, 0)
         low, high = self._place_levels[place]
         own = self.level(item)
-        return max(own, high) if high - low <= 6 else own + 2
+        return min(60, max(own, high) if high - low <= 6 else own + 2)
 
     def place_names(self, item):
         return {o[1] for o in self.origins(item) if o[1] and o[0] != "crafted"}
@@ -201,7 +202,7 @@ def load_sets(cli, data_dir, tag, key, setup, allow_download, say=print):
     for rel in wowsims.list_gear_sets(data_dir, tag, allow_download):
         if not rel.startswith(folder):
             continue
-        name = os.path.basename(rel).split(".")[0]
+        name = re.sub(r"\.gear\.(json|siml)$", "", os.path.basename(rel))
         if want and not re.search(want, name, re.I):
             continue
         root, path = wowsims.ensure_file(data_dir, tag, rel, allow_download, say)
@@ -281,13 +282,33 @@ def ways(item, snap, db):
 
 def usable(item, snap, db):
     """allowed(), plus armor and weapon types: for items no recommended set vouches for."""
+    return allowed(item, snap, db) and right_type(item, snap, db)
+
+
+def why_not(item, snap, db):
+    """Why this character can't wear it, in plain words; "" if they can."""
+    if (item.get("classAllowlist") and CLASS_ID.get(snap.get("class")) not in item["classAllowlist"]) \
+            or not right_type(item, snap, db):
+        return "their class can't use it"
+    if db.level(item) > snap["level"]:
+        return f"it needs about level {db.level(item)}"
     if not allowed(item, snap, db):
-        return False
+        return "only someone with the profession can wear it" if self_made(item) and \
+            db.origins(item, snap.get("race") in HORDE) else "it's for the other side"
+    return ""
+
+
+def right_type(item, snap, db):
+    """The class uses this kind of armor or weapon."""
     cls, kind = snap.get("class"), item.get("type")
     if kind == 13:
         w, hand = item.get("weaponType"), item.get("handType")
         if w not in WEAPONS.get(cls, ()):
             return False
+        if hand == OFFHAND and w not in (SHIELD, HELD) and cls not in DUAL_WIELD:
+            off = db.items.get(worn_ids(snap)[OFF]) or {}
+            if not off or off.get("weaponType") in (SHIELD, HELD):
+                return False
         return hand != TWOHAND or w == STAFF or cls not in ("ROGUE", "PRIEST", "MAGE", "WARLOCK")
     if kind == 14:
         return item.get("rangedWeaponType") in RANGED.get(cls, ())
@@ -337,10 +358,21 @@ def slots_for(item, worn, db):
     return [MAIN]
 
 
+def rank(item_id, worn, raw, db):
+    """(how much better than what it replaces by the simmed weights, slot), or None if it can't go in or is worn."""
+    item = db.items[item_id]
+    slots = slots_for(item, worn, db)
+    if not slots or item_id in worn:
+        return None
+    worth = lambda i: score(db.items[worn[i]], raw, db, i == OFF) if worn[i] in db.items else 0.0
+    slot = min(slots, key=worth)  # rings, trinkets, one-handers: replace the weaker one
+    base = worth(slot) + (worth(OFF) if slot == MAIN and item.get("handType") == TWOHAND else 0)
+    return score(item, raw, db, slot == OFF) - base, slot
+
+
 def candidates(snap, raw, sets, db, ids=None):
     """[(slot, item id, stage)] worth simming, best first. ids: only consider these items (a player's question)."""
     worn = worn_ids(snap)
-    worth = [score(db.items[w], raw, db, i == OFF) if w in db.items else 0.0 for i, w in enumerate(worn)]
     stages = {}
     for s in sets:
         for i in s["ids"]:
@@ -349,13 +381,9 @@ def candidates(snap, raw, sets, db, ids=None):
     found = []
 
     def add(item_id, st):
-        item = db.items[item_id]
-        slots = slots_for(item, worn, db)
-        if not slots or item_id in worn:
-            return
-        slot = min(slots, key=lambda i: worth[i])  # rings, trinkets, one-handers: replace the weaker one
-        base = worth[slot] + (worth[OFF] if slot == MAIN and item.get("handType") == TWOHAND else 0)
-        found.append((score(item, raw, db, slot == OFF) - base, slot, item_id, st))
+        r = rank(item_id, worn, raw, db)
+        if r:
+            found.append(r + (item_id, st))
 
     if ids is not None:
         for i in ids:
@@ -389,13 +417,13 @@ def candidates(snap, raw, sets, db, ids=None):
 
 
 # ---------------------------------------------------------------- simming them
-def swapped(request, slot, item):
+def swapped(request, slot, item, db):
     """The request with one item put on. Keeps the slot's enchant, except when the kind of weapon changes."""
     req = json.loads(json.dumps(request))
     items = req["raid"]["parties"][0]["players"][0]["equipment"]["items"]
     new = {"id": int(item["id"])}
     enchant = items[slot].get("enchant")
-    if enchant and item.get("type") != 13:
+    if enchant and (item.get("type") != 13 or _same_kind(db.items.get(items[slot].get("id")), item)):
         new["enchant"] = enchant
     items[slot] = new
     if slot == MAIN and item.get("handType") == TWOHAND:
@@ -403,14 +431,20 @@ def swapped(request, slot, item):
     return req
 
 
+def _same_kind(old, new):
+    """Both weapons take the same enchants: two-handers, one-handers, shields, held items."""
+    kind = lambda i: i.get("weaponType") if i.get("weaponType") in (SHIELD, HELD) else i.get("handType") == TWOHAND
+    return bool(old) and kind(old) == kind(new)
+
+
 def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False, kinds=None):
     """Sim each (slot, id, stage) row on the character. Returns picks, best first; without keep_all, only real
-    upgrades and at most two for each slot. kinds: the ways to get gear that count (None = all)."""
+    upgrades. kinds: the ways to get gear that count (None = all)."""
     names, out = worn_names(snap, db), []
     for slot, item_id, st in rows:
         item = db.items[item_id]
         try:
-            gain = wowsims.run_sim(cli, swapped(request, slot, item), workdir, "swap") - base
+            gain = wowsims.run_sim(cli, swapped(request, slot, item, db), workdir, "swap") - base
         except ValueError:
             continue  # the sim can't use it
         pick = make_pick(slot, item, st, names, snap, db, kinds)
@@ -419,18 +453,23 @@ def sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=False, kinds
         if keep_all or gain > base * MIN_GAIN:
             out.append(pick)
     out.sort(key=lambda p: -p["gain"])
-    if keep_all:
-        return out
+    return out
+
+
+def top_picks(picks, steps=()):
+    """The ones to show: the best, at most two for each slot, and everything the path uses."""
+    path_ids = {i["id"] for s in steps for i in s["items"]}
     seen, best = {}, []
-    for p in out:
+    for p in picks:
         if seen.get(p["slot"], 0) < 2:
             seen[p["slot"]] = seen.get(p["slot"], 0) + 1
-            best.append(p)
-    return best[:MAX_PICKS]
+            best.append(p["id"])
+    keep = set(best[:MAX_PICKS]) | path_ids
+    return [p for p in picks if p["id"] in keep]
 
 
 def make_pick(slot, item, st, names, snap, db, kinds=None):
-    replaces = names[slot] or "nothing"
+    replaces = names[slot] or "an empty slot"
     if slot == MAIN and item.get("handType") == TWOHAND and names[OFF]:
         replaces += f" and {names[OFF]}"
     found = ways(item, snap, db)
@@ -444,6 +483,20 @@ def make_pick(slot, item, st, names, snap, db, kinds=None):
 PATH_STEPS = 8
 
 
+def _choices(items, request, db):
+    """What to try wearing from one place: all of it, but never a two-hander together with an off hand."""
+    main, off = SLOT_NAMES[MAIN], SLOT_NAMES[OFF]
+    two = lambda i: (db.items.get(i) or {}).get("handType") == TWOHAND
+    now = request["raid"]["parties"][0]["players"][0]["equipment"]["items"][MAIN].get("id")
+    new = next((p["id"] for p in items if p["slot"] == main), None)
+    out = [items]
+    if two(new or now):
+        out = [[p for p in items if p["slot"] != off]]
+    if two(new):
+        out.append([p for p in items if p["slot"] != main and (p["slot"] != off or not two(now))])
+    return [c for c in out if c]
+
+
 def path(picks, level, db, cli, request, base, workdir):
     """The order to get things in: [{"when", "level", "place", "kind", "items", "gain", "dps"}].
 
@@ -452,10 +505,10 @@ def path(picks, level, db, cli, request, base, workdir):
     already worn, so its gain is what it adds by then, and a step that no longer adds anything is left out. Nothing is
     listed that the path itself replaces right after: each slot gets one item for each of the three, and none now if a
     better one is at most three levels away. Random world drops can't be planned (see lucky()), and neither can
-    crafting that needs a profession we don't know the character has."""
+    items the list gives no source for or crafting that needs a profession we don't know the character has."""
     best = {}
     for p in picks:
-        if p.get("gain") is None or p["gain"] <= 0 or p["kind"] == "random" or p.get("maybe"):
+        if p.get("gain") is None or p["gain"] <= 0 or p["kind"] in ("random", "") or p.get("maybe"):
             continue
         need = db.place_level(p["place"], db.items[p["id"]]) if p["kind"] in ("dungeon", "raid") else p["level"]
         when = 2 if p["kind"] == "raid" else 1 if need > level + 1 else 0
@@ -477,16 +530,18 @@ def path(picks, level, db, cli, request, base, workdir):
         if len(steps) >= PATH_STEPS:
             break
         # better than what an earlier step already put in that slot
-        items = [p for p in g["picks"] if p["gain"] > have.get(p["slot"], 0)]
-        if not items:
-            continue
-        req = worn
-        for p in sorted(items, key=lambda p: p["slot"] == SLOT_NAMES[MAIN]):  # a two-hander clears the off hand
-            req = swapped(req, SLOT_NAMES.index(p["slot"]), db.items[p["id"]])
-        try:
-            now = wowsims.run_sim(cli, req, workdir, "path")
-        except ValueError:
-            continue
+        found = [p for p in g["picks"] if p["gain"] > have.get(p["slot"], 0)]
+        now, req, items = dps, None, []
+        for choice in _choices(found, worn, db):
+            trial = worn
+            for p in choice:
+                trial = swapped(trial, SLOT_NAMES.index(p["slot"]), db.items[p["id"]], db)
+            try:
+                got = wowsims.run_sim(cli, trial, workdir, "path")
+            except ValueError:
+                continue
+            if got > now:
+                now, req, items = got, trial, choice
         if now - dps <= base * MIN_GAIN:
             continue
         steps.append({"when": ("now", "later", "raid")[when], "level": g["level"], "place": place, "kind": kind,
@@ -506,7 +561,11 @@ def lucky(picks, steps, base):
                "own": p["place"] if p.get("maybe") else ""} for p in picks
               if (p["kind"] == "random" or p.get("maybe"))
               and (p.get("gain") or 0) - have.get(p["slot"], 0) > base * MIN_GAIN]
-    return [p for p in better if not p["own"]][:3] + [p for p in better if p["own"]][:3]
+    crafts = {}
+    for p in better:
+        if p["own"]:
+            crafts.setdefault(p["slot"], p)  # best first: one for each slot
+    return [p for p in better if not p["own"]][:3] + list(crafts.values())[:3]
 
 
 def step_place(s):
@@ -525,13 +584,14 @@ def path_lines(steps, luck=()):
     for n, s in enumerate(steps, 1):
         if s["when"] != last:
             last = s["when"]
-            out.append(heads[last])
+            out.append(heads[last] if n > 1 or last != "raid" else "Your path is raids now:")
         need = f", about level {s['level']}" if s["when"] == "later" else ""
         out.append(f"{n}. {step_place(s)}{need}: +{s['gain']:g} DPS, to {s['dps']:g}")
         for i in s["items"]:
             where = i["from"]
             if s["place"]:  # the place is in the line above
                 where = where.replace(f" in {s['place']}", "").replace(f" ({s['place']})", "")
+            where = "boss or mob drop" if where == "drops" else where
             out.append(f"     {i['slot']}: {i['name']}" + ("" if s["kind"] == "crafted" else f" - {where}"))
     drops, own = [p for p in luck if not p.get("own")], [p for p in luck if p.get("own")]
     if drops:
@@ -586,7 +646,7 @@ def advice_lines(advice):
     if advice.get("error"):
         return [advice["error"]]
     if advice.get("path"):
-        out += path_lines(advice["path"], advice.get("lucky") or ()) + ["", "Every upgrade, simmed on what you wear now:"]
+        out += path_lines(advice["path"], advice.get("lucky") or ()) + ["", "Best upgrades, each simmed on what you wear now:"]
     if advice.get("picks"):
         out += [pick_line(p) for p in advice["picks"]]
     elif not advice.get("progress") and advice.get("simmed") is False:

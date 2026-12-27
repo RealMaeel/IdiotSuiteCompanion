@@ -452,7 +452,7 @@ class Gear(Module):
 
     def update_due(self, ctx):
         cfg = self.cfg(ctx)
-        if not (cfg.get("auto_update") and cfg.get("downloads_ok")) or cfg.get("cli_path"):
+        if not (cfg.get("auto_update") and cfg.get("downloads_ok")) or cfg.get("cli_path") or not self.cli(ctx):
             return False
         return time.time() - float(self.state(ctx).get("engine_checked") or 0) > UPDATE_EVERY
 
@@ -476,10 +476,11 @@ class Gear(Module):
         done = self.results(ctx)
         extra = self._fp_extra(ctx)
         due = {}
+        online = self.cfg(ctx).get("downloads_ok")  # with downloads off, trying again can't help
         for name, snap in snaps.items():
             prev = done.get(name, {})
             retry = (prev.get("advice") or {}).get("retry_at")
-            if prev.get("fingerprint") != fingerprint(snap, extra) or (retry and time.time() > retry):
+            if prev.get("fingerprint") != fingerprint(snap, extra) or (retry and online and time.time() > retry):
                 due[name] = snap
         return due, snaps
 
@@ -611,9 +612,10 @@ class Gear(Module):
                 rows = P.candidates(snap, raw, sets, db)
                 if rows:
                     say(f"{name}: simming {len(rows)} possible upgrades...")
-                advice["picks"] = P.sim_picks(cli, request, base, rows, snap, db, workdir)
-                advice["path"] = P.path(advice["picks"], snap["level"], db, cli, request, base, workdir)
-                advice["lucky"] = P.lucky(advice["picks"], advice["path"], base)
+                found = P.sim_picks(cli, request, base, rows, snap, db, workdir)
+                advice["path"] = P.path(found, snap["level"], db, cli, request, base, workdir)
+                advice["lucky"] = P.lucky(found, advice["path"], base)
+                advice["picks"] = P.top_picks(found, advice["path"])
                 if advice["picks"]:
                     best = advice["picks"][0]
                     say(f"{name}: best upgrade found is {best['name']} (+{best['gain']:g} DPS), {best['from']}.")
@@ -644,7 +646,9 @@ class Gear(Module):
         snap = read_snapshots(ctx.wow_dir, ctx.settings.get("account")).get(name)
         r = self.results(ctx).get(name) or {}
         spec = SPECS.get(((snap or {}).get("class"), (snap or {}).get("tree")))
-        if not cli or not snap or not spec or not r.get("raw"):
+        if snap and not spec:
+            return "This spec isn't simmed (the sim measures damage only), so gear can't be compared for it."
+        if not cli or not snap or not r.get("raw"):
             return "This character hasn't been simmed yet, so there's nothing to compare with."
         allow, quiet, advice = bool(cfg.get("downloads_ok")), lambda *a: None, r.get("advice") or {}
         db = P.load_db(ctx.data_dir, tag, allow, quiet)
@@ -665,32 +669,40 @@ class Gear(Module):
                 ", or say what you don't want to do." if ctx.llm_on else
                 ". With the local LLM on (Settings), you can also say things like \"I can't raid\".")
             return "\n".join(lines + ["", hint] + trouble)
-        ids = A.find_items(want, snap, r["raw"], db, advice.get("phase") or 1)
         workdir = self.state(ctx).file("ask")
         os.makedirs(workdir, exist_ok=True)
         setup = load_setup(spec[0], cli, ctx.data_dir, tag, allow, quiet)
         request = build_request(setup, snap, ACCURACY.get(cfg.get("accuracy", "normal"), 3000))
         base, _ = sim_known_items(cli, request, workdir)
         sets = P.load_sets(cli, ctx.data_dir, tag, (snap["class"], snap["tree"]), setup, allow, quiet)
+        ids = A.find_items(want, snap, r["raw"], db, advice.get("phase") or 1, sets)
         rows = P.candidates(snap, r["raw"], sets, db, ids)
         if want["items"] and not rows:
             worn = [db.name(i) for i in ids if i in P.worn_ids(snap)]
+            if not worn and db.items[ids[0]].get("type") == 13:
+                return (f"{db.name(ids[0])} can't be compared on its own: it doesn't go with the weapons you wear now "
+                        "(a two-hander fills both hands).")
             return (f"You already wear {worn[0]}." if worn else
                     f"{db.name(ids[0])} can't go in any of your slots with what you wear now.")
         picks = P.sim_picks(cli, request, base, rows, snap, db, workdir, keep_all=True, kinds=want["kinds"])
-        lines = [A.verdict(want, picks, base)]
-        late = [i for i in want["items"] if not P.allowed(db.items[i], snap, db)]
-        if late:
-            level = db.level(db.items[late[0]])
-            lines.insert(0, f"This character can't wear {db.name(late[0])}"
-                         + (f" yet: it needs about level {level}. If they could:" if level > snap["level"] else
-                            " (wrong class or side). If they could:"))
+        if want["items"] and not picks:
+            return "\n".join([f"The sim couldn't use {db.name(ids[0])}, so there's no answer for it."] + trouble)
+        lines = []
+        for i in want["items"]:
+            why = P.why_not(db.items[i], snap, db)
+            if why.startswith("it needs"):  # later on it might be worth having
+                lines.append(f"This character can't wear {db.name(i)} yet: {why}. If they could:")
+            elif why:
+                lines.append(f"This character can't wear {db.name(i)}: {why}.")
+                picks = [p for p in picks if p["id"] != i]
+        if picks or not lines:
+            lines.append(A.verdict(want, picks, base))
         if want["kinds"] is not None and not want["slots"] and not want["places"]:
             steps = P.path(picks, snap["level"], db, cli, request, base, workdir)
             if steps:  # "I can't raid, what next": a path that fits
                 return "\n".join([f"What fits ({A.scope(want)}):"] + P.path_lines(steps, P.lucky(picks, steps, base))
                                  + trouble)
-        shown = picks if want["items"] else [p for p in picks if p["gain"] > 0]
+        shown = picks if want["items"] else [p for p in picks if p["gain"] > base * P.MIN_GAIN]
         if len(shown) > 1:
             lines += ["", "Simmed on your character:"] + [P.pick_line(p) for p in shown[:10]]
         return "\n".join(lines + trouble)

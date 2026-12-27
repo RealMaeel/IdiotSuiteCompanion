@@ -50,7 +50,8 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   character's level can do comes first (the places that help most first), then dungeons still too hard, then raids.
   Each step is simmed with the earlier ones already worn, and nothing is listed that is replaced right after. Random
   world drops are mentioned under the path. The addon saves professions, so gear only its crafter can wear shows for
-  crafters only; until a character's professions are known, it is mentioned under the path. The order comes from the
+  crafters only; until a character's professions are known, it is mentioned under the path. A two-hander is never
+  paired with an off hand, and at 60 easier places are listed as well as raids. The order comes from the
   sims and the item list, never from the LLM; with the LLM on, "I can't raid" and the like give a path that fits.
 - **The LLM in Gear** (optional) only works out what a question in the Ask box means, choosing from fixed lists (slots,
   and ways of getting gear to skip or keep, like "I can't raid"). The sims give the answer and the code words it.

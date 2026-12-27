@@ -400,15 +400,18 @@ IdiotCheckGear_Picks = { ["Testy Shaman"] = {
     { id = 14132, name = "Mooncloth Circlet", slot = "Head", stage = "pre-raid", from = "crafted: Tailoring" },
 } }
 ns.AddPickLine(fakeTip, { id = 8174 })
-check(added[1] == "Idiot Check upgrade: +23.0 DPS for you, step 1 on your path", "tooltip shows the simmed gain: " .. tostring(added[1]))
+check(added[1] == "Idiot Check upgrade: +23.0 DPS for you, step 1 in /icgear next", "tooltip shows the simmed gain: " .. tostring(added[1]))
 ns.AddPickLine(fakeTip, { id = 14132 })
-check(added[2] == "Idiot Check upgrade: pre-raid pick", "unsimmed picks show without a gain: " .. tostring(added[2]))
+check(added[2] == "Idiot Check: recommended (pre-raid)", "unsimmed picks show without a gain: " .. tostring(added[2]))
 ns.AddPickLine(fakeTip, { id = 1 })
 ns.AddPickLine(fakeTip, {})
 check(#added == 2, "nothing on other items")
 C_Item.IsEquippedItem = function() return true end
 ns.AddPickLine(fakeTip, { id = 8174 })
 check(#added == 2, "nothing on items you wear")
+SlashCmdList.IDIOTCHECKGEAR("next")
+check(printed[#printed]:find("You wear all of it") ~= nil, "/icgear next leaves out what you wear")
+C_Item.IsEquippedItem = function() return false end
 SlashCmdList.IDIOTCHECKGEAR("next")
 check(printed[#printed]:find("Mooncloth Circlet %(pre%-raid pick%) %- crafted: Tailoring") ~= nil,
     "/icgear next lists them: " .. tostring(printed[#printed]))

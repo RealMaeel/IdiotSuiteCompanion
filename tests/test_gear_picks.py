@@ -85,9 +85,9 @@ def test_two_hander_replaces_both_hands():
     db, s = P.ItemDb(DB), snap()
     s["gear"][15] = {"id": 15222}
     req = {"raid": {"parties": [{"players": [{"equipment": {"items": [g or {} for g in s["gear"]]}}]}]}}
-    items = P.swapped(req, 14, db.items[9010])["raid"]["parties"][0]["players"][0]["equipment"]["items"]
+    items = P.swapped(req, 14, db.items[9010], db)["raid"]["parties"][0]["players"][0]["equipment"]["items"]
     assert items[14] == {"id": 9010} and items[15] == {}
-    assert P.swapped(req, 0, db.items[9001])["raid"]["parties"][0]["players"][0]["equipment"]["items"][0] == \
+    assert P.swapped(req, 0, db.items[9001], db)["raid"]["parties"][0]["players"][0]["equipment"]["items"][0] == \
         {"id": 9001, "enchant": 5}
     assert "Old Sword and Old Sword" == P.make_pick(14, db.items[9010], "", P.worn_names(s, db), s, db)["replaces"]
     assert P.worn_names(snap(gear=[{"id": 3, "name": "Plain Hat"}, {"id": 4}, False]), db)[:3] == \
@@ -130,6 +130,8 @@ def test_missing_lists_keep_the_weights_and_retry_later(data_dir, fake_wow, fake
     res = m.results(eng.ctx)
     res["Testy Shaman"]["advice"]["retry_at"] = time.time() - 1
     atomic.write_json(m.state(eng.ctx).file("results.json"), res)
+    assert not m.needs_run(eng.ctx)                                  # downloads still off: trying again can't help
+    eng.settings.module("gear")["downloads_ok"] = True
     assert m.needs_run(eng.ctx)
 
 
@@ -173,6 +175,63 @@ def test_path_is_ordered_by_what_the_level_can_do(monkeypatch):
     assert drop.startswith("Can't be planned, but grab it if you see it (random") and "Lucky Ring (+90 DPS)" in drop
     assert own.startswith("Only if you have the profession") and "Own Legs (" in own and "+8 DPS" in own
     assert not P.lucky([dict(p, gain=0.1) for p in picks], [], 100.0)   # too small to bother with
+
+
+def fights(gains):
+    """A stand-in sim: 100 DPS plus what each worn item is worth."""
+    def sim(cli, req, work, name):
+        worn = req["raid"]["parties"][0]["players"][0]["equipment"]["items"]
+        return 100.0 + sum(gains.get(i.get("id"), 0) for i in worn)
+    return sim
+
+
+def test_path_never_pairs_a_two_hander_with_an_off_hand(monkeypatch):
+    db = P.ItemDb({"items": [item(1, "Big Axe", 13, weaponType=1, handType=4), item(3, "Keep Shield", 13, weaponType=7,
+                                                                                  handType=3)],
+                   "zones": [{"id": 209, "name": "Shadowfang Keep"}], "npcs": []})
+    request = {"raid": {"parties": [{"players": [{"equipment": {"items": [{} for _ in range(17)]}}]}]}}
+    for big, shield, want in ((30, 10, ["Big Axe"]), (8, 10, ["Keep Shield"])):
+        monkeypatch.setattr(wowsims, "run_sim", fights({1: big, 3: shield}))
+        picks = P.sim_picks("", request, 100.0, [(14, 1, ""), (15, 3, "")], snap(level=60, gear=[False] * 17), db, "")
+        steps = P.path(picks, 60, db, "", request, 100.0, "")
+        assert [i["name"] for s in steps for i in s["items"]] == want
+
+
+def test_weapons_keep_an_enchant_they_can_have():
+    db = P.ItemDb({"items": [item(1, "Sword", 13, weaponType=9, handType=2), item(2, "Mace", 13, weaponType=4, handType=1),
+                             item(3, "Big Mace", 13, weaponType=4, handType=4)]})
+    items = [{} for _ in range(17)]
+    items[14] = {"id": 1, "enchant": 77}
+    req = {"raid": {"parties": [{"players": [{"equipment": {"items": items}}]}]}}
+    on = lambda i: P.swapped(req, 14, db.items[i], db)["raid"]["parties"][0]["players"][0]["equipment"]["items"][14]
+    assert on(2) == {"id": 2, "enchant": 77} and on(3) == {"id": 3}
+
+
+def test_easier_steps_are_not_crowded_out_and_60_is_high_enough(monkeypatch):
+    zones = [{"id": 2, "name": "Naxxramas"}, {"id": 3, "name": "Maraudon"}]
+    raid = [item(100 + k, f"Raid {k}", k, src={"drop": {"npcId": 7, "zoneId": 2}}, req=60) for k in range(1, 11)]
+    raid += [item(200 + k, f"Raid B{k}", k, src={"drop": {"npcId": 7, "zoneId": 2}}, req=60) for k in range(1, 11)]
+    easy = [item(300, "Easy Hat", 1, src={"drop": {"npcId": 7, "zoneId": 3}}, req=60)]
+    easy += [item(400 + n, f"Low {n}", 5, src={"drop": {"npcId": 7, "zoneId": 3}}, req=40) for n in range(4)]
+    db = P.ItemDb({"items": raid + easy, "zones": zones, "npcs": [{"id": 7, "name": "Boss"}]})
+    assert db.place_level("Maraudon", db.items[300]) == 60
+    gains = {**{i["id"]: 20 for i in raid}, 300: 5}
+    monkeypatch.setattr(wowsims, "run_sim", fights(gains))
+    request = {"raid": {"parties": [{"players": [{"equipment": {"items": [{} for _ in range(17)]}}]}]}}
+    s = snap(level=60, gear=[False] * 17)
+    found = P.sim_picks("", request, 100.0, [(P.TYPE_SLOTS[db.items[i]["type"]][0], i, "") for i in gains], s, db, "")
+    steps = P.path(found, 60, db, "", request, 100.0, "")
+    assert (steps[0]["when"], steps[0]["place"]) == ("now", "Maraudon")
+    shown = P.top_picks(found, steps)
+    assert len(found) == 21 and len(shown) < 21 and 300 in {p["id"] for p in shown}
+
+
+def test_why_not():
+    db = P.ItemDb(DB)
+    assert [P.why_not(db.items[i], snap(), db) for i in (9001, 9003, 9005, 9006, 9008)] == \
+        ["", "it needs about level 60", "it's for the other side", "their class can't use it", "their class can't use it"]
+    off = item(1, "Off Sword", 13, weaponType=4, handType=3)
+    assert not P.usable(off, snap(), db) and P.usable(off, snap(**{"class": "ROGUE"}), db)
 
 
 def test_gear_only_the_crafter_can_wear():
@@ -227,6 +286,9 @@ def test_understanding_names_without_the_llm():
     w = see("what should I do first")
     assert not w["items"] and not w["places"] and not w["slots"] and w["kinds"] is None
     assert see("how good is Encarmine")["items"] == [9101]             # part of a name
+    assert see("is Reef Axe better than Defias Boots")["items"] == [9100, 9102]
+    assert see("best st trinket")["places"] == []                     # single target, not Sunken Temple
+    assert see("encarmine stuff", {"slots": [], "skip": ["raid"], "only": []})["items"] == []
     w = see("are there good boots from deadmines", {"slots": ["feet"], "skip": [], "only": ["vendor", "random"]})
     assert w["kinds"] is None                                         # the place already says where
     # what the LLM adds
@@ -250,6 +312,8 @@ def test_questions(data_dir, fake_wow, fake_cli, monkeypatch):  # noqa: F811
     assert out.startswith("Best for you (from Shadowfang Keep): Mighty Helm") and "Handy Belt" in out
     assert "1. Shadowfang Keep: +30 DPS, to 130" in ask("what should I do first")
     assert "needs about level 60" in ask("is Raid Helm good")
+    out = ask("is Mage Boots good")
+    assert out == "This character can't wear Mage Boots: their class can't use it."
     assert "hasn't been simmed" in m.ask(eng.ctx, "Nobody", "helm?")
     # with it: conditions in your own words
     calls = with_llm(eng, monkeypatch, {"slots": [], "skip": [], "only": ["vendor"]})
@@ -302,8 +366,10 @@ def test_download_checks_the_checksum(data_dir, monkeypatch):
     asset = {"name": f"wowsimcli_{plat}.zip", "browser_download_url": "zip", "digest": "sha256:" + "0" * 64}
     rel = {"tag_name": "v2.0.0", "assets": [asset]}
     monkeypatch.setattr(wowsims, "_get", lambda url, timeout=0: blob if url == "zip" else json.dumps(rel).encode())
-    with pytest.raises(ValueError):
-        wowsims.download_latest(str(data_dir), lambda t: None)
+    for wrong in (asset["digest"], "", None, "md5:1"):               # no checksum counts as a wrong one
+        asset["digest"] = wrong
+        with pytest.raises(ValueError):
+            wowsims.download_latest(str(data_dir), lambda t: None)
     assert not wowsims.find_cli(str(data_dir))
     asset["digest"] = "sha256:" + hashlib.sha256(blob).hexdigest()
     assert wowsims.download_latest(str(data_dir), lambda t: None)[1] == "v2.0.0"

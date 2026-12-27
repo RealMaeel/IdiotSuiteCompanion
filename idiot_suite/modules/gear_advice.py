@@ -22,15 +22,17 @@ SHORT_ZONES = {"sm": "Scarlet Monastery", "brd": "Blackrock Depths", "wc": "Wail
                "dm": "Dire Maul", "vc": "The Deadmines", "zf": "Zul'Farrak", "strat": "Stratholme",
                "scholo": "Scholomance", "ubrs": "Blackrock Spire", "lbrs": "Blackrock Spire",
                "brs": "Blackrock Spire", "ony": "Onyxia's Lair", "onyxia": "Onyxia's Lair", "gnomer": "Gnomeregan",
-               "ulda": "Uldaman", "mara": "Maraudon", "st": "The Temple of Atal'Hakkar",
+               "ulda": "Uldaman", "mara": "Maraudon",
                "sunken temple": "The Temple of Atal'Hakkar", "stocks": "The Stockade", "stockades": "The Stockade",
-               "hyjal": "Hyjal Summit", "bwl": "Blackwing Lair", "mc": "Molten Core", "zg": "Zul'Gurub"}
+               "hyjal": "Hyjal Summit", "bwl": "Blackwing Lair", "mc": "Molten Core", "zg": "Zul'Gurub",
+               "aq": "Ahn'Qiraj", "aq40": "Ahn'Qiraj", "aq20": "Ruins of Ahn'Qiraj", "naxx": "Naxxramas"}
 SLOTS = {"head": 1, "neck": 2, "shoulders": 3, "back": 4, "chest": 5, "wrists": 6, "hands": 7, "waist": 8, "legs": 9,
          "feet": 10, "ring": 11, "trinket": 12, "weapon": 13, "ranged": 14}
 SLOT_WORDS = dict(SLOTS, helm=1, helmet=1, hat=1, necklace=2, amulet=2, shoulder=3, cloak=4, cape=4, robe=5,
                   chestpiece=5, wrist=6, bracer=6, bracers=6, gloves=7, glove=7, gauntlets=7, belt=8, leggings=9,
                   pants=9, boots=10, boot=10, shoes=10, rings=11, trinkets=12, weapons=13, sword=13, axe=13, mace=13,
-                  staff=13, dagger=13, bow=14, gun=14, wand=14)
+                  staff=13, dagger=13, shield=13, offhand=13, bow=14, gun=14, wand=14,
+                  totem=14, idol=14, libram=14, relic=14)
 SLOT_LABELS = {1: "head", 2: "neck", 3: "shoulders", 4: "back", 5: "chest", 6: "wrists", 7: "hands", 8: "waist",
                9: "legs", 10: "feet", 11: "rings", 12: "trinkets", 13: "weapons", 14: "ranged"}
 FILLER = {"a", "an", "the", "of", "in", "on", "for", "me", "my", "i", "is", "it", "to", "any", "some", "good", "best",
@@ -132,6 +134,16 @@ def _find_names(words, names, cutoff):
                     found.append((difflib.SequenceMatcher(None, text, hit[0]).ratio(), hit[0]))
         if found:
             best = max(f[0] for f in found)
+            if best == 1.0:  # spelled right: look for other full names too ("is X better than Y")
+                left = f" {' '.join(words)} "
+                hits = {k for _, k in found if f" {k} " in left}
+                for k in hits:
+                    left = left.replace(f" {k} ", " | ")
+                for k in sorted((k for k in plain if k.count(" ") and f" {k} " in left), key=len, reverse=True):
+                    if f" {k} " in left:
+                        hits.add(k)
+                        left = left.replace(f" {k} ", " | ")
+                return {n for k in hits for n in plain[k]}
             return {n for r, k in found if r >= best - 0.001 for n in plain[k]}
     return set()
 
@@ -155,7 +167,8 @@ def understand(question, db, read=None):
         places = _find_names(words, useful, 0.82)
     slots = {SLOT_WORDS[w] for w in words if w in SLOT_WORDS}
     names = _find_names(words, {i["name"] for i in db.items.values() if " " in i["name"] or len(i["name"]) > 6}, 0.85)
-    if not names and not places:  # part of a name: "is Thunderfury good"
+    told = read and (read["slots"] or read["skip"] or read["only"])
+    if not names and not places and not told:  # part of a name: "is Thunderfury good"
         for w in (w for w in words if len(w) >= 7 and w not in FILLER and w not in SLOT_WORDS):
             part = {i["name"] for i in db.items.values() if w in _words(i["name"])}
             if 0 < len(part) <= 3:
@@ -173,23 +186,27 @@ def understand(question, db, read=None):
     return {"items": ids[:12], "places": sorted(places), "slots": sorted(slots), "kinds": kinds}
 
 
-def find_items(want, snap, raw, db, phase=1):
+def find_items(want, snap, raw, db, phase=1, sets=()):
     """The item ids to sim for an understood question, or [] if it isn't about particular items."""
     if want["items"]:
         return want["items"]
     places, slots, kinds = set(want["places"]), set(want["slots"]), want["kinds"]
     if not places and not slots and kinds is None:
         return []
+    worn, picked = P.worn_ids(snap), {i for s in sets for i in s["ids"]}
     pool = []
     for i, it in db.items.items():
         if (it.get("quality") or 0) not in (2, 3, 4) or (it.get("phase") or 1) > phase:
             continue
-        if slots and it.get("type") not in slots or not P.usable(it, snap, db):
+        if slots and it.get("type") not in slots or not (P.usable(it, snap, db) or (i in picked and P.allowed(it, snap, db))):
+            continue
+        r = P.rank(i, worn, raw, db)
+        if not r:
             continue
         if any((not places or o[1] in places) and (kinds is None or o[0] in kinds) for o in P.ways(it, snap, db)):
-            pool.append(i)
+            pool.append((i in picked, r[0], i))  # WoWSims' own picks first: weights can't see procs
     out, per_type, names = [], {}, set()
-    for i in sorted(pool, key=lambda i: -P.score(db.items[i], raw, db)):
+    for _, _, i in sorted(pool, reverse=True):
         kind, name = db.items[i].get("type"), db.items[i]["name"]
         if name in names:  # the same item for several levels
             continue
