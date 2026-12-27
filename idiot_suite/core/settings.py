@@ -50,6 +50,7 @@ DEFAULTS = {
             "enabled": True,
             "accuracy": "normal",     # fast | normal | precise (1,000 / 3,000 / 10,000 fights per run)
             "downloads_ok": False,    # the player agreed to download the sim engine and spec setups
+            "auto_update": False,     # keep the sim engine and gear lists current (asks GitHub about once a week)
             "cli_path": "",
             "survival": {},           # your own Stamina/Armor/... weights, added to the simmed ones
             "survival_custom": False, # False: use Pawn's starter values until you change them

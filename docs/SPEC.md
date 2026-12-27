@@ -40,6 +40,25 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   and review); see `AGENTS.md`.
 - **Update check:** runs every time the companion starts (was: at most once a day), plus "Check for updates" on the
   About tab. Installing still takes a press of **Update now** (RealMaeel, December 27, 2026).
+- **Gear follows what's current** (RealMaeel, December 27, 2026): after the weights, the companion looks for upgrades in
+  WoWSims Forever's recommended gear sets for the spec (pre-raid, raid) and its item list, and sims each one on the
+  character; leveling characters get the best items for their level. Shown on the Gear tab, in item tooltips and with
+  `/icgear next`. Healers and tanks get the recommended list without gains. The lists come with the engine's
+  release, so "Keep the sim engine and gear lists up to date" (off by default, about once a week) keeps rotations,
+  weights and lists current together, and a new engine sims everyone again. Changes in the lists are shown.
+  Not used: Warcraft Logs, because its API terms don't allow showing its data in add-ons or keeping copies, or
+  putting a key in an open source project; guide sites, because of the no-scraping rule.
+- **An ordered path of upgrades** (RealMaeel, December 27, 2026): this item in this zone next, then that one. What the
+  character's level can do comes first (the places that help most first), then dungeons still too hard, then raids.
+  Each step is simmed with the earlier ones already worn, and nothing is listed that is replaced right after. Random
+  world drops are mentioned under the path. The addon saves professions, so gear only its crafter can wear shows for
+  crafters only; until a character's professions are known, it is mentioned under the path. A two-hander is never
+  paired with an off hand, and at 60 easier places are listed as well as raids. The order comes from the
+  sims and the item list, never from the LLM; with the LLM on, "I can't raid" and the like give a path that fits.
+- **The LLM in Gear** (optional) only works out what a question in the Ask box means, choosing from fixed lists (slots,
+  and ways of getting gear to skip or keep, like "I can't raid"). The sims give the answer and the code words it.
+  Letting phi4-mini write plans and answers was tried on RealMaeel's characters on December 27, 2026 and dropped: it
+  named wrong items and made up reasons. Without the LLM, item names, places and slots still work, typos included.
 - **Chat check decides by itself** (RealMaeel, December 27, 2026: "I still have to manually review everything, even
   previously learned stuff"). Only dimmed (unsure) messages count as **Needs you**; confident hides, your rules and your
   topics don't. Confirm or Rescue settles that exact message for good, with or without the LLM. With the LLM on, the

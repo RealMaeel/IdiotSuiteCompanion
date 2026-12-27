@@ -2,7 +2,7 @@
 """Stand-in for wowsimcli in tests: same commands, made-up but consistent numbers.
 
 DPS = 100 + 0.5*Strength + 0.25*AttackPower + 2*melee crit% + 0.3*haste rating + 3*MainHandDps
-(hit does nothing).
+(hit does nothing), plus a fixed amount for a few made-up items.
 """
 import json
 import sys
@@ -33,7 +33,9 @@ elif args[:1] == ["sim"]:
             sys.exit(0)
     b = p.get("bonusStats") or {"stats": [0] * 40, "pseudoStats": [0] * 40}
     s, ps = b["stats"], b["pseudoStats"]
-    dps = 100 + 0.5 * s[0] + 0.25 * s[14] + 2 * ps[14] + 0.3 * s[19] + 3 * ps[0]
+    items = p.get("equipment", {}).get("items", [])
+    extra = {9001: 20, 9002: 10, 9004: 5}  # DPS from the made-up upgrades in test_gear_picks.py
+    dps = sum(extra.get(it.get("id"), 0) for it in items) + 100 + 0.5 * s[0] + 0.25 * s[14] + 2 * ps[14] + 0.3 * s[19] + 3 * ps[0]
     with open(outfile, "w") as f:
         json.dump({"raidMetrics": {"parties": [{"players": [{"dps": {"avg": dps}}]}]}, "error": None}, f)
 else:

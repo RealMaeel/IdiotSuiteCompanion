@@ -27,6 +27,7 @@ local function ItemSpec(slot)
     if tonumber(enchant) and tonumber(enchant) ~= 0 then spec.enchant = tonumber(enchant) end
     if tonumber(suffix) and tonumber(suffix) ~= 0 then spec.random_suffix = tonumber(suffix) end
     if not spec.id then return false end
+    spec.name = link:match("%[(.-)%]") -- the sim's item list doesn't know every item by name
     return spec
 end
 
@@ -38,6 +39,18 @@ local function MainTree()
         if (counts[i] or 0) > best then best, idx = counts[i] or 0, i end
     end
     return idx, counts
+end
+
+-- Your professions as skill line numbers (165 = Leatherworking, ...), or nil if the game doesn't say. The companion
+-- uses them to leave out crafted gear only the crafter can wear.
+local function Professions()
+    if not GetProfessions or not GetProfessionInfo then return nil end
+    local out = {}
+    for _, index in pairs({ GetProfessions() }) do
+        local line = select(7, GetProfessionInfo(index))
+        if type(line) == "number" then out[#out + 1] = line end
+    end
+    return out
 end
 
 -- Returns true if it saved. An empty read never replaces a good snapshot: at logout (and for a moment
@@ -63,6 +76,7 @@ function ns.Snapshot(reason)
     end
     local _, classToken = UnitClass("player")
     local _, raceToken = UnitRace("player")
+    local okProf, professions = pcall(Professions)
     IdiotCheckGearDB.chars[ns.CharKey()] = {
         name = UnitName("player"),
         class = classToken,
@@ -72,6 +86,7 @@ function ns.Snapshot(reason)
         tree = tree,
         points = counts,
         gear = gear,
+        professions = okProf and professions or nil,
         time = time(),
         reason = reason,
     }
@@ -115,12 +130,16 @@ f:SetScript("OnEvent", function(self, event, arg1)
     if event == "PLAYER_ENTERING_WORLD" and ns.OnEnteringWorld then ns.OnEnteringWorld() end
 end)
 
--- /icgear: what the addon has saved and which weights are loaded
+-- /icgear: what the addon has saved and which weights are loaded; /icgear next: what to get next
 SLASH_IDIOTCHECKGEAR1 = "/icgear"
 SlashCmdList.IDIOTCHECKGEAR = function(msg)
     msg = strlower(strtrim(msg or ""))
     if msg == "options" or msg == "config" then
         if ns.OpenOptions then ns.OpenOptions() end
+        return
+    end
+    if msg == "next" then
+        ns.PrintPicks()
         return
     end
     if msg == "sets" then

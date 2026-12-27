@@ -118,6 +118,7 @@ load("Core.lua")
 load("Pawn.lua")
 check(pawn.providers.IdiotSuite ~= nil, "registers Pawn provider at load")
 load("SetBonus.lua")
+load("Picks.lua")
 load("Options.lua")
 check(settingsRegistered and settingsRegistered.GetID() == "Idiot Check - Gear", "options panel registered")
 local panel = settingsRegistered.panel
@@ -371,6 +372,49 @@ added = {}
 C_Item.IsEquippedItem = function() return false end
 ns.AddSetLines(fakeTip, tip(viper(2)))
 check(added[1] == "Idiot Check set bonuses: +8.4  (in the Idiot Check score)", "tooltip says it's counted: " .. tostring(added[1]))
+
+-- professions, for crafted gear only the crafter can wear
+do
+    local key, linkOf = ns.CharKey(), GetInventoryItemLink
+    GetInventoryItemLink = function() return "|Hitem:15222:0:0:0:0:0:0:0|h[Plain Mace]|h" end
+    GetProfessions = nil
+    check(ns.Snapshot("test") == true, "saves again")
+    check(IdiotCheckGearDB.chars[key].gear[15].name == "Plain Mace", "item names are saved")
+    check(IdiotCheckGearDB.chars[key].professions == nil, "no profession API: left out, not saved as none")
+    GetProfessions = function() return 1, nil, 5 end
+    GetProfessionInfo = function(i) return "x", 1, 1, 1, 0, 0, i == 1 and 165 or 185 end
+    ns.Snapshot("test")
+    local p = IdiotCheckGearDB.chars[key].professions
+    table.sort(p)
+    check(#p == 2 and p[1] == 165 and p[2] == 185, "professions are saved")
+    GetInventoryItemLink = linkOf
+end
+
+-- upgrades from the companion
+added = {}
+check(ns.PickText(8174) == nil, "no upgrade list yet: nothing said")
+SlashCmdList.IDIOTCHECKGEAR("next")
+check(printed[#printed]:find("No upgrades to show yet") ~= nil, "/icgear next without a list says what to do")
+IdiotCheckGear_Picks = { ["Testy Shaman"] = {
+    { id = 8174, name = "Reef Axe", slot = "Main hand", gain = 23, step = 1, stage = "", from = "Gelihast in Blackfathom Deeps" },
+    { id = 14132, name = "Mooncloth Circlet", slot = "Head", stage = "pre-raid", from = "crafted: Tailoring" },
+} }
+ns.AddPickLine(fakeTip, { id = 8174 })
+check(added[1] == "Idiot Check upgrade: +23.0 DPS for you, step 1 in /icgear next", "tooltip shows the simmed gain: " .. tostring(added[1]))
+ns.AddPickLine(fakeTip, { id = 14132 })
+check(added[2] == "Idiot Check: recommended (pre-raid)", "unsimmed picks show without a gain: " .. tostring(added[2]))
+ns.AddPickLine(fakeTip, { id = 1 })
+ns.AddPickLine(fakeTip, {})
+check(#added == 2, "nothing on other items")
+C_Item.IsEquippedItem = function() return true end
+ns.AddPickLine(fakeTip, { id = 8174 })
+check(#added == 2, "nothing on items you wear")
+SlashCmdList.IDIOTCHECKGEAR("next")
+check(printed[#printed]:find("You wear all of it") ~= nil, "/icgear next leaves out what you wear")
+C_Item.IsEquippedItem = function() return false end
+SlashCmdList.IDIOTCHECKGEAR("next")
+check(printed[#printed]:find("Mooncloth Circlet %(pre%-raid pick%) %- crafted: Tailoring") ~= nil,
+    "/icgear next lists them: " .. tostring(printed[#printed]))
 
 -- slash
 SlashCmdList.IDIOTCHECKGEAR("")

@@ -5,7 +5,7 @@ A free, local Windows app that does the heavy work for the Idiot Suite addons fo
 - **Chat Filter**: labels your chat log with an optional local LLM (Ollama) and trains Idiot Filter.
 - **Play Tips**: counts your failed and stopped casts in the combat log and suggests macros you can copy.
 - **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what.
-- **Gear**: stat weights simmed on your own gear and talents with [WoWSims Forever](https://github.com/wowsims/forever), handed to Pawn by the Idiot Check - Gear addon. The Gear tab installs the free sim engine (after you agree) and has a Copy button for a Pawn scale tag.
+- **Gear**: stat weights simmed on your own gear and talents with [WoWSims Forever](https://github.com/wowsims/forever), handed to Pawn by the Idiot Check - Gear addon. The Gear tab installs the free sim engine (after you agree) and has a Copy button for a Pawn scale tag. It also shows **what to get next**: current recommended gear for your spec and good items for your level, each simmed on your character, with a box to ask about an item, a dungeon or a slot.
 
 Everything stays on your PC: no account, no telemetry, no cloud AI. The app reads files WoW writes and writes data files the addons load at login or `/reload`. It never touches the game itself.
 
@@ -52,7 +52,7 @@ GitHub Actions tests it, builds the app and the installer, and, because that ver
 
 ## The LLM is optional
 
-Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. To use it, turn it on in the setup wizard or in Settings.
+Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. In Gear, it lets you ask in your own words, like "something for my feet, but I can't raid"; the answer comes from the sims, never from the LLM. To use it, turn it on in the setup wizard or in Settings.
 
 **The companion can install it for you, only if you allow it.** "Let the companion download and install Ollama and AI models" is off until you tick it, and even then each download asks first (the setup wizard's tick counts as that yes). Ollama's Windows installer comes from the latest official release of [github.com/ollama/ollama](https://github.com/ollama/ollama/releases); before it runs, it must match the release's SHA-256 checksum and carry a valid signature from Ollama, or nothing is installed. It installs silently for your Windows user (no admin) and, like any Ollama install, starts with Windows. The model is downloaded by Ollama itself.
 

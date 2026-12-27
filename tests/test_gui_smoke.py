@@ -201,6 +201,16 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     win.gear._show_char(0)
     win.gear._copy()
     win.gear._accuracy(0)
+    # automatic updates mean downloads: nothing is turned on without a yes
+    cfg = eng.settings.module("gear")
+    cfg["downloads_ok"] = False
+    win.gear._agree = lambda: False
+    win.gear._auto(True)
+    assert not cfg["auto_update"] and not cfg["downloads_ok"]
+    win.gear._agree = lambda: True
+    win.gear._auto(True)
+    assert cfg["auto_update"]
+    win.gear._auto(False)
     win.gear._fill_survival({"Stamina": 0.3, "Armor": 0.005})
     assert eng.settings.module("gear")["survival"] == {"Stamina": 0.3, "Armor": 0.005}
     win.gear._fill_survival({})
