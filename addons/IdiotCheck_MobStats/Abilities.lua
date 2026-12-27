@@ -9,6 +9,10 @@ ns.Abilities = A
 
 -- kinds, most important first. words: matched in the spell name; desc: matched in its description
 A.KINDS = {
+  { key = "enrage", label = "ENRAGE", name = "Enrage: hits harder or faster", color = { 1, 0.2, 0.2 },
+    words = { "enrage", "frenz", "berserk ", "berserking", "berserker rage", "rage ", "fury ", "bloodlust", "blood lust" },
+    sure = { "enrage", "frenz", "berserk ", "berserking", "berserker rage" }, -- these win over the description
+    desc = { "enrage", "frenzy" } },
   { key = "charm", label = "CHARM", name = "Mind control / charm", color = { 1, 0.2, 0.8 },
     words = { "mind control", "dominate", "charm", "enslave", "seduc" }, desc = { "takes control", "charms", "controls the mind" } },
   { key = "fear", label = "FEAR", name = "Fear", color = { 0.7, 0.3, 1 },
@@ -30,15 +34,25 @@ A.KINDS = {
     words = { "disarm" }, desc = { "disarm" } },
   { key = "knock", label = "KNOCK", name = "Knockback", color = { 1, 0.6, 0.2 },
     words = { "knock away", "knockback", "knock back", "shockwave", "wing buffet" }, desc = { "knocks", "knocking" } },
+  { key = "explode", label = "EXPLODE", name = "Explodes", color = { 1, 0.5, 0 },
+    words = { "explod", "self destruct", "detonat" }, desc = { "explodes", "detonates" } },
+  { key = "thrash", label = "THRASH", name = "Extra attacks", color = { 1, 0.4, 0.4 },
+    words = { "thrash" }, desc = { "extra attack", "additional attack" } },
+  { key = "thorns", label = "THORNS", name = "Hurts attackers / reflects", color = { 0.9, 0.6, 0.3 },
+    words = { "thorns", "reflect", "fire shield", "lightning shield" }, desc = { "reflect", "attackers", "the attacker" } },
+  { key = "shield", label = "SHIELD", name = "Shields itself", color = { 0.7, 0.9, 1 },
+    words = { "divine shield", "mana shield", "ice barrier", "power word shield" }, desc = { "absorb" } },
   { key = "drain", label = "DRAIN", name = "Mana drain / burn", color = { 0.3, 0.5, 1 },
     words = { "mana burn", "drain mana", "mana drain", "siphon mana" }, desc = { "drains mana", "burns mana", "mana burn" } },
   { key = "heal", label = "HEALS", name = "Heals", color = { 0.2, 1, 0.4 },
     words = { "heal", "renew", "mend", "rejuvenat", "regrowth", "holy light", "flash of light" },
     desc = { "heals" } },
-  { key = "enrage", label = "ENRAGE", name = "Enrage / frenzy", color = { 1, 0.2, 0.2 },
-    words = { "enrage", "frenzy", "berserk" }, desc = { "enrage", "frenzy" } },
   { key = "summon", label = "SUMMON", name = "Summons help", color = { 0.9, 0.9, 0.3 },
     words = { "summon", "call of", "call for", "raise" }, desc = { "summons" } },
+  { key = "sunder", label = "SUNDER", name = "Lowers armor", color = { 0.8, 0.8, 0.8 },
+    words = { "sunder" }, desc = { "reduces armor", "reducing armor", "reducing its armor", "reducing their armor", "decreases armor" } },
+  { key = "cleave", label = "CLEAVE", name = "Hits several players", color = { 0.8, 0.8, 0.8 },
+    words = { "cleave", "whirlwind" }, desc = {} },
   { key = "poison", label = "POISON", name = "Poison", color = { 0.4, 0.9, 0.2 },
     words = { "poison", "venom", "sting", "toxic" }, desc = { "poison" } },
   { key = "disease", label = "DISEASE", name = "Disease", color = { 0.8, 0.7, 0.3 },
@@ -49,6 +63,7 @@ A.KINDS = {
 A.KIND_BY_KEY = {}
 for i, k in ipairs(A.KINDS) do k.order = i; A.KIND_BY_KEY[k.key] = k end
 -- shown as icons; the rest (poison, heals...) still show, after these, and in the tooltip
+A.HELP = { key = "help", label = "HELP", name = "Calls for help", color = { 0.9, 0.9, 0.3 } }
 A.FLEE = { key = "flee", label = "FLEES", name = "Runs away at low health", color = { 1, 0.85, 0.2 } }
 
 local function Description(spellId)
@@ -57,6 +72,13 @@ local function Description(spellId)
   elseif GetSpellDescription then ok, d = pcall(GetSpellDescription, spellId) end
   if ok and type(d) == "string" and not ns.issecret(d) then return d:lower() end
   return nil
+end
+
+-- a mob's buff on itself that makes it hit harder or faster is an enrage, whatever it's called
+local function IsPowerUp(d)
+  if not d:find("increas", 1, true) or d:find("damage taken", 1, true) then return false end
+  return (d:find("attack speed", 1, true) or d:find("damage dealt", 1, true) or d:find("damage done", 1, true)
+    or d:find("physical damage", 1, true)) and true or false
 end
 
 local cache = {}
@@ -77,17 +99,26 @@ end
 
 -- the kind of a spell (a KINDS entry), or nil for plain damage and the like.
 -- The game's description says what a spell really does ("Dream Venom" stuns), so it comes first; the name is
--- the fallback while the description isn't loaded or says nothing we know.
-function A.Classify(spellId, name)
-  local key = tostring(spellId) .. "|" .. tostring(name)
+-- the fallback while the description isn't loaded or says nothing we know. Except for enrages: those go by name
+-- first, because many of their descriptions only list numbers, or mention fear ("immune to fear").
+-- selfBuff: the mob was seen putting it on itself.
+function A.Classify(spellId, name, selfBuff)
+  local key = tostring(spellId) .. "|" .. tostring(name) .. (selfBuff and "|b" or "")
   if cache[key] ~= nil then return cache[key] or nil end
   local d = Description(spellId)
-  local found = d and d ~= "" and MatchDesc(d) or nil
-  if not found then
-    -- words match at the start of a word: "net" is Net, not Magnetic
-    local lname = type(name) == "string" and not ns.issecret(name) and (" " .. name:lower():gsub("[^%a ]", " ")) or ""
-    found = MatchName(lname)
+  -- words match at the start of a word: "net" is Net, not Magnetic
+  local lname = type(name) == "string" and not ns.issecret(name)
+    and ((" " .. name:lower() .. " "):gsub("[^%a ]", " "):gsub(" +", " ")) or ""
+  local found
+  for _, w in ipairs(A.KIND_BY_KEY.enrage.sure) do
+    if lname:find(" " .. w, 1, true) then found = A.KIND_BY_KEY.enrage; break end
   end
+  if not found and d and d ~= "" then
+    if selfBuff and IsPowerUp(d) then found = A.KIND_BY_KEY.enrage
+    elseif d:find("immune to all", 1, true) then found = A.KIND_BY_KEY.shield
+    else found = MatchDesc((d:gsub("immun[^%.]*", ""))) end -- "immune to fear" doesn't cause fear
+  end
+  if not found then found = MatchName(lname) end
   if d then cache[key] = found or false end -- no description yet (still loading): try again next time
   return found
 end
@@ -121,7 +152,7 @@ function A.List(id)
   if m then addFrom(m.liveAb) end
   local out = {}
   for _, e in pairs(merged) do
-    e.kind = A.Classify(e.id, e.name)
+    e.kind = A.Classify(e.id, e.name, e.b > 0)
     out[#out + 1] = e
   end
   table.sort(out, function(a, b)
@@ -132,7 +163,7 @@ function A.List(id)
   return out
 end
 
--- the kinds a mob has shown (one entry per kind, with its most used spell), plus "flees"
+-- the kinds a mob has shown (one entry per kind, with its most used spell), plus what its emotes gave away
 function A.Kinds(id)
   local out, seen = {}, {}
   for _, e in ipairs(A.List(id)) do
@@ -142,6 +173,8 @@ function A.Kinds(id)
     end
   end
   local m = ns.db and ns.db.mobs[id]
+  if m and (m.rage or 0) > 0 and not seen.enrage then table.insert(out, 1, { kind = A.KIND_BY_KEY.enrage }) end
+  if m and (m.help or 0) > 0 then out[#out + 1] = { kind = A.HELP } end
   if m and (m.flee or 0) > 0 then out[#out + 1] = { kind = A.FLEE, flee = m.flee } end
   return out
 end
@@ -160,7 +193,7 @@ end
 A.MOB_EVENTS = { SPELL_CAST_START = true, SPELL_CAST_SUCCESS = true, SPELL_AURA_APPLIED = true, SPELL_DAMAGE = true,
   SPELL_MISSED = true, SPELL_PERIODIC_DAMAGE = true, SPELL_HEAL = true, SPELL_SUMMON = true, SPELL_INTERRUPT = true }
 local lastUse = {} -- "mobGUID:spell" -> time, so cast start + success + hit count as one use
-A.nameToId = {}    -- mob name -> npc id, for the flee emote (it only gives a name)
+A.nameToId = {}    -- mob name -> npc id, for emotes (they only give a name)
 
 -- a combat event whose source is a mob; returns true if it was handled
 function A.OnMobEvent(ts, sub, srcGUID, srcName, dstGUID, dstFlags, spellId, spellName, school, auraType, srcFlags)
@@ -195,17 +228,31 @@ function A.OnMobEvent(ts, sub, srcGUID, srcName, dstGUID, dstFlags, spellId, spe
   return true
 end
 
--- "%s attempts to run away in fear!" (and similar): this mob flees at low health
+-- What a mob says it's doing: "%s attempts to run away in fear!", "%s becomes enraged!", "%s calls for help!"
+-- Readable in the open world; hidden from addons in dungeons and raids.
+A.EMOTES = {
+  { field = "flee", words = { "run away", "runs away", "flee" } },
+  { field = "rage", words = { "enrage", "frenzy", "berserk", "into a rage" } },
+  { field = "help", words = { "calls for help", "calls for aid", "calls for reinforcements" } },
+}
 function A.OnEmote(text, monster)
-  if type(text) ~= "string" or ns.issecret(text) or type(monster) ~= "string" or ns.issecret(monster) then return end
-  local t = text:lower()
-  if not (t:find("run away", 1, true) or t:find("flee", 1, true) or t:find("runs away", 1, true)) then return end
-  local id = A.nameToId[monster]
-  if not id and ns.Read(UnitName, "target") == monster then id = ns.TargetNpcId() end
+  if ns.issecret(text) or ns.issecret(monster) or type(text) ~= "string" or type(monster) ~= "string" then return end
+  local t, field = text:lower(), nil
+  for _, e in ipairs(A.EMOTES) do
+    for _, w in ipairs(e.words) do
+      if t:find(w, 1, true) then field = e.field; break end
+    end
+    if field then break end
+  end
+  if not field then return end
+  local isTarget = ns.Read(UnitName, "target") == monster
+  local id = isTarget and ns.TargetNpcId() or A.nameToId[monster]
   if not id then return end
   local m = ns.Learn.MobRecord(id, monster)
-  m.flee = (m.flee or 0) + 1
-  if ns.Display and ns.Display.currentId == id then ns.Display.Update() end
+  m[field] = (m[field] or 0) + 1
+  if not ns.Display then return end
+  if field == "rage" and isTarget then ns.Display.JustEnraged() end
+  if ns.Display.currentId == id then ns.Display.Update() end
 end
 
 ns.On("CHAT_MSG_MONSTER_EMOTE", function(text, monster) A.OnEmote(text, monster) end)

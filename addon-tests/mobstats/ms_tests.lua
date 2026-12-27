@@ -20,13 +20,16 @@ methods = {
   SetShown = function(s, v) s._shown = v and true or false end,
   SetText = function(s, t) if t == SECRET then s._text = "<secret>" else s._text = t end end,
   GetText = function(s) return s._text end,
-  SetScript = function(s, k, f) s["_" .. k] = f end, SetAlpha = function(s, a) s._alpha = a end,
+  SetScript = function(s, k, f) s["_" .. k] = f end, SetAlpha = function(s, a) s._alpha = a end, GetAlpha = function(s) return s._alpha end,
+  IsForbidden = function() return false end, GetEffectiveScale = function() return 1 end,
+  SetTextColor = function(s, r, g, b, a) s._ca = a end,
   SetTexture = function(s, t) s._tex = t end,
   RegisterEvent = function(s, e) s._events = s._events or {}; s._events[e] = true end,
   GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end, GetFrameLevel = function() return 1 end,
-  CreateFontString = function() return Magic() end, CreateTexture = function() return Magic() end,
+  CreateFontString = function() local f = Magic(); FONTS[#FONTS + 1] = f; return f end, CreateTexture = function() return Magic() end,
 }
 frames = {}
+FONTS = {}
 CreateFrame = function(_, name) local f = Magic(); frames[#frames + 1] = f; if name then _G[name] = f end; return f end
 UIParent, GameTooltip = Magic(), Magic()
 GameTooltip.AddLine = function(_, t) TIP = (TIP or "") .. tostring(t) .. "\n" end
@@ -73,7 +76,7 @@ local function Load(withLearned)
   IdiotCheckMobStats_Learned = nil
   local n0 = #frames
   if withLearned then dofile(withLearned) end
-  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Display.lua", "Options.lua" }) do
+  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
     assert(loadfile(DIR .. "/" .. f))("IdiotCheck_MobStats", ns)
   end
   local ev = ns.EventFrame
@@ -247,4 +250,105 @@ for _, c in ipairs({ "", "status", "forget", "help", "off", "on" }) do
   check("slash /icmob " .. c, ok, err)
 end
 check("report lists the schools", table.concat(printed, "\n"):find("Frost: high"), nil)
+
+-- ENRAGE and friends
+C_Spell.GetSpellDescription = function(id) return ({
+  [201] = "Increases attack speed by 30%. Immune to fear effects.", [202] = "Physical damage increased by 50% for 1 min.",
+  [203] = "Increases damage taken by 10% and damage dealt by 10%.", [204] = "Gives the caster an extra attack.",
+  [205] = "Damages attackers for 10.", [206] = "Critical hit chance increased by 3%." })[id] or "" end
+local function kind(id, name, buff) local k = A.Classify(id, name, buff); return k and k.key end
+A = ns.Abilities
+check("Enrage stays an enrage when its text mentions fear", kind(201, "Enrage") == "enrage")
+check("a self-buff that hits harder is an enrage under any name", kind(202, "Dark Vigor", true) == "enrage")
+check("...but not when it's put on others, or raises damage taken", kind(202, "Dark Vigor") == nil and kind(203, "Odd Stance", true) == nil)
+check("'immune to fear' isn't a fear", kind(201, "Stout Heart") == nil)
+check("Berserker Stance isn't an enrage, Berserker Rage is", kind(206, "Berserker Stance", true) == nil and kind(206, "Berserker Rage") == "enrage")
+check("extra attacks and thorns", kind(204, "Thrash") == "thrash" and kind(205, "Fire Shield") == "thorns")
+
+T.guid, T.name, T.type = "Creature-0-6923-1-1-7777-000000CCCC", "Angry Boar", "Beast"
+Fire("PLAYER_TARGET_CHANGED")
+NOW = 100; GetTime = function() return NOW end
+ns.EventFrame._OnEvent(ns.EventFrame, "CHAT_MSG_MONSTER_EMOTE", "%s becomes enraged!", "Angry Boar")
+check("enrage learned from the emote, first in line", A.Kinds(7777)[1] and A.Kinds(7777)[1].kind.key == "enrage")
+local function RageTexts()
+  local out = {}
+  for _, f in ipairs(FONTS) do if f._text == "ENRAGED" and f._shown then out[#out + 1] = f end end
+  return out
+end
+check("ENRAGED shown right after the emote", IdiotCheckMobStatsEnraged._shown and #RageTexts() == 1 and RageTexts()[1]._ca == 1)
+NOW = 200; Fire("UNIT_AURA", "target")
+check("...and gone a little later", #RageTexts() == 0)
+check("an emote the game hides doesn't error", pcall(A.OnEmote, SECRET, SECRET) and not ns.errShown)
+-- in combat: the game answers with a hidden colour, which is passed straight to the text
+Enum = { LuaCurveType = { Step = 1 } }
+CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+C_CurveUtil = { CreateColorCurve = function() local c = { p = {} }; c.SetType = function() end; c.AddPoint = function(s, x, y) s.p[x] = y end; return c end }
+C_UnitAuras = { GetUnitAuraInstanceIDs = function() return { 11, 12 } end,
+  GetAuraDispelTypeColor = function(_, id, curve) CURVE = curve; return id == 12 and { r = 1, g = 0, b = 0, a = SECRET } or curve.p[0] end }
+FONTS = {}
+Load() -- the curve is made once, so start over now that the game has curves
+A = ns.Abilities
+Fire("PLAYER_TARGET_CHANGED")
+check("only the enrage type is visible in the curve", CURVE and CURVE.p[0].a == 0 and CURVE.p[9].a == 1 and CURVE.p[10].a == 0)
+check("a hidden answer goes to the text untouched", #RageTexts() == 2 and RageTexts()[1]._ca == 0 and RageTexts()[2]._ca == SECRET and not ns.errShown)
+C_UnitAuras = nil
+
+-- ONE SET OF NUMBERS: the game's Status Text and other addons' numbers on the same bars
+CVARS = { statusText = "1" }
+GetCVar = function(k) return CVARS[k] end
+SetCVar = function() error("must not change game settings") end
+local function Text(t, x, y, a)
+  local f = Magic(); f._text, f._shown, f._alpha = t, true, a or 1
+  f.GetObjectType = function() return "FontString" end
+  f.GetCenter = function() return x, y end
+  return f
+end
+local function Rect(f, l, b, w, h) f.GetRect = function() return l, b, w, h end; f._shown = true end
+local hpb, mpb = TargetFrame.healthbar, TargetFrame.manabar
+Rect(hpb, 0, 10, 100, 10); Rect(mpb, 0, 0, 100, 10)
+hpb.TextString, hpb.LeftText, hpb.RightText = Text("950 / 1850", 50, 15), Text("51%", 10, 15), Text("950", 90, 15, 0.7)
+mpb.TextString = Text("20 / 100", 50, 5)
+hpb.lockShow = 0; mpb.lockShow = 0
+local other, name, buff, absorb = Text("51%", 60, 14), Text("Angry Boar", 50, 15), Text("3", 50, -30), Text("950", 50, 15)
+local child = Magic(); child._shown = true
+child.GetRegions = function() return other, name, buff end
+child.GetChildren = function() end
+local forbidden = Magic(); forbidden.IsForbidden = function() return true end
+forbidden.GetRegions = function() error("forbidden") end
+TargetFrame.GetRegions = function() end
+TargetFrame.GetChildren = function() return forbidden, child end
+T.power = 1 -- a rage user: we show no mana
+FONTS = {}
+local function OurHP() for _, f in ipairs(FONTS) do if f._shown and f._text == "950 / 1,850" then return true end end return false end
+T.hp, T.hpMax = 950, 1850
+Load(); Fire("PLAYER_TARGET_CHANGED")
+check("the game's HP numbers hidden under ours", OurHP() and hpb.TextString._alpha == 0 and hpb.LeftText._alpha == 0 and hpb.RightText._alpha == 0)
+check("another addon's number on the bar hidden too", other._alpha == 0)
+check("names and numbers off the bar left alone", name._alpha == 1 and buff._alpha == 1)
+check("rage numbers stay: we show nothing there", mpb.TextString._alpha == 1)
+other._alpha = 1; Fire("UNIT_HEALTH", "target")
+check("an addon that shows its text again is hidden again", other._alpha == 0)
+T.power, T.mana, T.manaMax = 0, 20, 100
+Fire("PLAYER_TARGET_CHANGED")
+check("mana numbers hidden when ours show", mpb.TextString._alpha == 0)
+UnitIsDeadOrGhost = function() return true end
+Fire("PLAYER_TARGET_CHANGED")
+check("no HP numbers over the word Dead", not OurHP())
+UnitIsDeadOrGhost = nil
+PROXIES["ICMOBSTATS_BARTEXT"].set(false)
+check("our numbers off: everything back as it was", hpb.TextString._alpha == 1 and hpb.RightText._alpha == 0.7 and other._alpha == 1 and mpb.TextString._alpha == 1 and not OurHP())
+PROXIES["ICMOBSTATS_BARTEXT"].set(true)
+check("on again: hidden again", hpb.TextString._alpha == 0 and OurHP())
+SlashCmdList.ICMOBSTATS("off")
+check("/icmob off gives them back", hpb.TextString._alpha == 1 and other._alpha == 1)
+SlashCmdList.ICMOBSTATS("on")
+PROXIES["ICMOBSTATS_REPLACEOTHERS"].set(false)
+check("setting off: we stay off a bar with numbers", hpb.TextString._alpha == 1 and other._alpha == 1 and not OurHP())
+Fire("UNIT_HEALTH", "target")
+check("...also as HP changes", hpb.TextString._alpha == 1 and not OurHP())
+CVARS.statusText = "0"; other._shown = false
+for _, f in ipairs({ hpb.TextString, hpb.LeftText, hpb.RightText }) do f._shown = false end
+Fire("PLAYER_TARGET_CHANGED")
+check("...but show ours when nothing else does", OurHP())
+check("no errors along the way", not ns.errShown)
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

@@ -1,7 +1,7 @@
 -- Idiot Check - Mob Stats: core, saved data, mob IDs, magic schools, secret-value helpers
 local ADDON, ns = ...
 IdiotCheckMobStats = ns
-ns.version = "1.0.0"
+ns.version = "1.2.0"
 
 local issecret = issecretvalue or function() return false end
 ns.issecret = issecret
@@ -77,11 +77,13 @@ end
 local DEFAULTS = {
   enabled = true,
   barText = true,        -- HP / mana numbers on the target frame's bars
+  replaceOthers = true,  -- hide the game's and other addons' numbers on those bars while ours show
   infoLine = true,       -- level, type and mob ID under the target frame
   icons = true,          -- resist icons beside the portrait
   minSamples = 3,        -- attempts needed before an icon is shown
   showGuesses = true,    -- name-based guesses (faded) until real data exists
   abilities = true,      -- icons for what the mob does: fear, stun, sleep, charm, heals, flees...
+  enragedNow = true,     -- "ENRAGED" above the target while it is
   autoCombatLog = true,  -- turn on /combatlog at login for the companion
   iconSize = 22,
   panelPos = nil,        -- only used when the standard target frame isn't there

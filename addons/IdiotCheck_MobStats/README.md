@@ -1,12 +1,20 @@
-# Idiot Check - Mob Stats 1.1.0 (WoW: Forever)
+# Idiot Check - Mob Stats 1.2.0 (WoW: Forever)
 
 Mob HP and mana on your target frame, an info line, icons for what each mob resists, and icons for the
-dangerous things it does (fear, stun, sleep, charm...), all learned from your own fights.
+dangerous things it does (enrage, fear, stun, sleep, charm...), all learned from your own fights.
 
 ## What you see
 - **HP and mana numbers** on the target frame's bars (current / max). Works in combat too: the game
   hides the raw numbers from addons there, but still lets them be shown. Max HP of mobs you've seen
   out of combat is remembered.
+  - **No doubled numbers:** while they show, the game's own Status Text (also the mouse-over one) and other
+    addons' numbers on the same bars are hidden. No game setting is changed, so they come back when you turn
+    Idiot Check's numbers off. Prefer the others? Turn off **Hide Other HP and Mana Numbers** and Idiot Check
+    stays off any bar that already has numbers.
+  - Not covered: an addon that replaces the whole target frame with its own keeps its numbers, and so does text
+    an addon draws over the target frame without attaching it. `/icmob status` says what's being hidden.
+- **ENRAGED** in red above the target frame while your target has an enrage on it. This relies on the game marking
+  the buff as an enrage; if it doesn't, it shows for a few seconds when the mob's emote says so (open world only).
 - **Info line** above the target frame: level, Elite/Rare/Boss, creature type, and the **mob ID**.
 - **Resist icons** in a column beside the target portrait, one per school the mob resists:
   Fire, Frost, Nature, Shadow, Arcane, Holy, and **Physical** (lots of dodges/parries/blocks/misses, or immune).
@@ -19,9 +27,11 @@ dangerous things it does (fear, stun, sleep, charm...), all learned from your ow
   - A mob it has learned that resists nothing gets **"no resists (24 hits)"** on the info line, so you can tell
     "doesn't resist" from "no data yet". Hover the info line for the details.
 - **Ability icons** in a column beside the resist icons, for what the mob has been seen doing:
-  **CHARM, FEAR, SLEEP, POLY, STUN, SILENCE, ROOT, DISARM, KNOCK, DRAIN, HEALS, ENRAGE, SUMMON, POISON, DISEASE,
-  CURSE**, and **FLEES** for mobs that run away at low health. Each shows the spell's own icon.
+  **ENRAGE, CHARM, FEAR, SLEEP, POLY, STUN, SILENCE, ROOT, DISARM, KNOCK, EXPLODE, THRASH** (extra attacks),
+  **THORNS** (hurts attackers), **SHIELD, DRAIN, HEALS, SUMMON, SUNDER, CLEAVE, POISON, DISEASE, CURSE**, plus
+  **HELP** (calls for help) and **FLEES** (runs away at low health) from the mob's emotes. Each shows the spell's own icon.
   - The kind comes from the game's own description of the spell (so "Dream Venom" counts as a stun), or its name.
+  - ENRAGE comes first, and covers any buff a mob puts on itself to hit harder or faster ("Battle Fury").
   - Hover for every spell the mob used: how often, how often it landed on you, and which ones it buffed itself with.
 - If another addon replaces the standard target frame, everything shows in a small panel instead
   (Shift-drag to move it).

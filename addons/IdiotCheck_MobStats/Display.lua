@@ -1,8 +1,9 @@
 -- Idiot Check - Mob Stats: what you see
---   * HP and mana numbers on the target frame's bars
+--   * HP and mana numbers on the target frame's bars, in place of any others there (Overlap.lua)
+--   * "ENRAGED" above that while the target is enraged
 --   * an info line above the target frame: level, elite/rare, creature type, mob ID
 --   * resist icons in a column beside the target portrait (hover for the numbers)
---   * beside those, a column for the dangerous things the mob does: fear, stun, sleep, charm... (and FLEES)
+--   * beside those, a column for the dangerous things the mob does: enrage, fear, stun, sleep, charm... (and FLEES)
 -- If another addon replaces the standard target frame, everything shows in a small movable panel.
 local _, ns = ...
 local D = {}
@@ -56,6 +57,14 @@ end
 local function HideValueText(t)
   if not t then return end
   for _, fs in pairs(t) do fs:Hide() end
+end
+
+-- a number text on top of one of the target frame's bars
+local function OnBar(bar)
+  local o = CreateFrame("Frame", nil, bar)
+  o:SetAllPoints(); o:SetFrameLevel(bar:GetFrameLevel() + 5)
+  ns.Overlap.mine[o] = true
+  return MakeValueText(o, "TextStatusBarText")
 end
 
 ---------------------------------------------------------------- finding the standard target frame
@@ -124,7 +133,7 @@ function D.ShowTooltip(owner)
   if not any then GameTooltip:AddLine("No fights recorded against this mob yet.", 0.7, 0.7, 0.7, true) end
   local list = ns.Abilities and ns.Abilities.List(id) or {}
   local m = id and ns.db.mobs[id]
-  if #list > 0 or (m and (m.flee or 0) > 0) then
+  if #list > 0 or (m and (m.flee or 0) + (m.rage or 0) + (m.help or 0) > 0) then
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Abilities seen")
     for i, e in ipairs(list) do
@@ -136,6 +145,12 @@ function D.ShowTooltip(owner)
       if e.b > 0 then what[#what + 1] = "buffs itself" end
       GameTooltip:AddDoubleLine((e.name or ("Spell " .. tostring(e.id))) .. (e.kind and ("  |cffffffff(" .. e.kind.name .. ")|r") or ""),
         table.concat(what, ", "), c[1], c[2], c[3], 0.85, 0.85, 0.85)
+    end
+    if m and (m.rage or 0) > 0 then
+      GameTooltip:AddLine(format("Says it's enraged (seen %d time%s)", m.rage, m.rage == 1 and "" or "s"), 1, 0.2, 0.2)
+    end
+    if m and (m.help or 0) > 0 then
+      GameTooltip:AddLine(format("Calls for help (seen %d time%s)", m.help, m.help == 1 and "" or "s"), 0.9, 0.9, 0.3)
     end
     if m and (m.flee or 0) > 0 then
       GameTooltip:AddLine(format("Runs away at low health (seen %d time%s)", m.flee, m.flee == 1 and "" or "s"), 1, 0.85, 0.2)
@@ -149,6 +164,12 @@ function D.ShowTooltip(owner)
   GameTooltip:Show()
 end
 
+-- for kinds learned from an emote, which have no spell to take an icon from
+local KIND_ICON = {
+  flee = "Interface\\Icons\\Ability_Rogue_Sprint",
+  enrage = "Interface\\Icons\\Spell_Shadow_UnholyFrenzy",
+  help = "Interface\\Icons\\Ability_Warrior_BattleShout",
+}
 local ORDER = { immune = 1, high = 2, resists = 3 }
 
 local function UpdateIcons(id, name, ctype)
@@ -198,7 +219,7 @@ local function UpdateIcons(id, name, ctype)
         local ok, t = pcall(C_Spell.GetSpellTexture, it.ability.spell.id)
         if ok then tex = t end
       end
-      b.tex:SetTexture(tex or (k.key == "flee" and "Interface\\Icons\\Ability_Rogue_Sprint") or "Interface\\Icons\\INV_Misc_QuestionMark")
+      b.tex:SetTexture(tex or KIND_ICON[k.key] or "Interface\\Icons\\INV_Misc_QuestionMark")
       b.edge:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
       b.guess = false
       b:SetAlpha(1)
@@ -246,6 +267,77 @@ function D.NoResistText(id)
   return format("|cff66cc66no resists|r |cff888888(%d hits)|r", total)
 end
 
+---------------------------------------------------------------- ENRAGED, right now
+-- In combat the game hides a mob's buffs from addons, but it will colour a text by a buff's type for us without
+-- telling us the answer. So there's one "ENRAGED" per buff, all in the same place, see-through unless that buff
+-- is an enrage. The mob's own "becomes enraged!" emote shows it too, for buffs the game doesn't mark as enrages.
+local ENRAGE_TYPE = 9   -- the game's dispel type for enrages
+local EMOTE_SECONDS = 8
+local rage, rageCurve
+local rageTexts, rageUntil = {}, 0
+
+local function RageCurve()
+  if rageCurve == nil then
+    rageCurve = false
+    if C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor and Enum and Enum.LuaCurveType then
+      pcall(function()
+        local c = C_CurveUtil.CreateColorCurve()
+        c:SetType(Enum.LuaCurveType.Step)
+        c:AddPoint(0, CreateColor(1, 0.15, 0.15, 0))
+        c:AddPoint(ENRAGE_TYPE, CreateColor(1, 0.15, 0.15, 1))
+        c:AddPoint(ENRAGE_TYPE + 1, CreateColor(1, 0.15, 0.15, 0))
+        rageCurve = c
+      end)
+    end
+  end
+  return rageCurve
+end
+
+local function RageText(i)
+  local t = rageTexts[i]
+  if not t then
+    t = rage:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    t:SetPoint("BOTTOMLEFT")
+    t:SetText("ENRAGED")
+    rageTexts[i] = t
+  end
+  return t
+end
+
+function D.UpdateEnraged()
+  if not rage then return end
+  local s = ns.db.settings
+  local on = s.enabled and s.enragedNow and ns.Read(UnitExists, "target") and not ns.Read(UnitIsPlayer, "target")
+  if not on then rage:Hide(); return end
+  local n = 0
+  if GetTime and GetTime() < rageUntil then
+    n = 1
+    local t = RageText(1); t:SetTextColor(1, 0.15, 0.15, 1); t:Show()
+  end
+  local curve = RageCurve()
+  if curve and C_UnitAuras and C_UnitAuras.GetUnitAuraInstanceIDs and C_UnitAuras.GetAuraDispelTypeColor then
+    local ok, ids = pcall(C_UnitAuras.GetUnitAuraInstanceIDs, "target", "HELPFUL")
+    if ok and type(ids) == "table" and not ns.issecret(ids) then
+      for _, auraId in ipairs(ids) do
+        local t = RageText(n + 1)
+        local shown = pcall(function()
+          local c = C_UnitAuras.GetAuraDispelTypeColor("target", auraId, curve)
+          t:SetTextColor(c.r, c.g, c.b, c.a)
+        end)
+        if shown then n = n + 1; t:Show() end
+      end
+    end
+  end
+  for i = n + 1, #rageTexts do rageTexts[i]:Hide() end
+  rage:Show()
+end
+
+-- the target just said so in an emote
+function D.JustEnraged()
+  rageUntil = (GetTime and GetTime() or 0) + EMOTE_SECONDS
+  D.UpdateEnraged()
+end
+
 ---------------------------------------------------------------- the update
 local lastAnchor
 local function Anchor()
@@ -278,6 +370,8 @@ function D.Update(valuesOnly)
   if not s.enabled or not exists then
     holder:Hide(); info:Hide(); panel:Hide()
     HideValueText(hpText); HideValueText(mpText)
+    ns.Overlap.Release("hp"); ns.Overlap.Release("mp")
+    if rage then rage:Hide() end
     return
   end
   local onFrame = Anchor()
@@ -288,7 +382,7 @@ function D.Update(valuesOnly)
   local level = ns.Read(UnitLevel, "target")
   local class = ns.Read(UnitClassification, "target")
   D.currentId, D.currentName = id, name
-  if id and name then ns.Learn.MobRecord(id, name) end
+  if id and name then ns.Learn.MobRecord(id, name); ns.Abilities.nameToId[name] = id end
 
   -- HP / mana
   local hp, hpMax = nil, nil
@@ -312,20 +406,23 @@ function D.Update(valuesOnly)
   end
 
   local hpBar, mpBar = TargetBars()
+  local fresh = not valuesOnly
+  if fresh then ns.Overlap.Release("hp"); ns.Overlap.Release("mp") end
   if s.barText and onFrame and hpBar then
-    if not hpText then
-      local o = CreateFrame("Frame", nil, hpBar); o:SetAllPoints(); o:SetFrameLevel(hpBar:GetFrameLevel() + 5)
-      hpText = MakeValueText(o, "TextStatusBarText")
-    end
-    SetValueText(hpText, hp, hpMax, cachedMax)
+    if not hpText then hpText = OnBar(hpBar) end
+    -- the frame writes "Dead" in the middle of the bar: leave it room
+    if ns.Overlap.Claim("hp", hpBar, fresh) and not ns.Read(UnitIsDeadOrGhost, "target") then
+      SetValueText(hpText, hp, hpMax, cachedMax)
+    else HideValueText(hpText) end
     if mpBar and isMana then
-      if not mpText then
-        local o = CreateFrame("Frame", nil, mpBar); o:SetAllPoints(); o:SetFrameLevel(mpBar:GetFrameLevel() + 5)
-        mpText = MakeValueText(o, "TextStatusBarText")
-      end
-      SetValueText(mpText, mana, manaMax)
-    else HideValueText(mpText) end
+      if not mpText then mpText = OnBar(mpBar) end
+      if ns.Overlap.Claim("mp", mpBar, fresh) then SetValueText(mpText, mana, manaMax) else HideValueText(mpText) end
+    else
+      ns.Overlap.Release("mp") -- rage or energy: we show nothing there, so the game's numbers stay
+      HideValueText(mpText)
+    end
   else
+    ns.Overlap.Release("hp"); ns.Overlap.Release("mp")
     HideValueText(hpText); HideValueText(mpText)
   end
 
@@ -358,8 +455,8 @@ function D.Update(valuesOnly)
     info:Hide()
   end
 
-  if not valuesOnly then UpdateIcons(id, name, ctype) end
   holder:Show()
+  if not valuesOnly then UpdateIcons(id, name, ctype); D.UpdateEnraged() end
 end
 
 ---------------------------------------------------------------- setup
@@ -375,6 +472,11 @@ function D.Init()
   info:EnableMouse(true) -- hover the info line for the resist and ability details too
   info:SetScript("OnEnter", function(self) if D.currentId then D.ShowTooltip(self) end end)
   info:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  rage = CreateFrame("Frame", "IdiotCheckMobStatsEnraged", holder)
+  rage:SetSize(100, 18)
+  rage:SetPoint("BOTTOMLEFT", info, "TOPLEFT", 0, 1)
+  rage:Hide()
 
   -- fallback panel, used only when the standard target frame isn't showing
   panel = CreateFrame("Frame", "IdiotCheckMobStatsPanel", UIParent, "BackdropTemplate")
@@ -406,15 +508,20 @@ function D.Init()
     "UNIT_DISPLAYPOWER", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED", "PLAYER_REGEN_ENABLED" }) do
     local valuesOnly = e == "UNIT_HEALTH" or e == "UNIT_POWER_UPDATE"
     ns.On(e, function(unit)
+      if e == "PLAYER_TARGET_CHANGED" then rageUntil = 0 end
       if e == "PLAYER_TARGET_CHANGED" or e == "PLAYER_REGEN_ENABLED" then D.Update()
       elseif unit == "target" then D.Update(valuesOnly) end
     end)
   end
+  ns.On("UNIT_AURA", function(unit) if unit == "target" then D.UpdateEnraged() end end)
   -- refresh icons now and then while fighting (live learning changes the numbers)
   local acc = 0
   holder:SetScript("OnUpdate", function(_, dt)
     acc = acc + dt
-    if acc >= 1 then acc = 0; if D.currentId then UpdateIcons(D.currentId, D.currentName, ns.Read(UnitCreatureType, "target")) end end
+    if acc >= 1 then
+      acc = 0
+      D.Update() -- also catches another addon adding its numbers after we looked
+    end
   end)
   D.Update()
 end
