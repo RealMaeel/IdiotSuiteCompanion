@@ -12,6 +12,9 @@ ns.talkedTo = {}      -- people you've whispered this session: their whispers ar
 
 local RECENT_MAX = 400
 local HISTORY_MAX = 200
+local SETTLED_MIN = 100    -- when the list is full, settled items go first, down to this many
+local KNOWN_MAX = 1000     -- exact messages you decided on
+local WAIT_DAYS = 2        -- how long a gray message waits for the companion before it is yours to review
 local PASSED_SAMPLE = 0.05 -- share of passed messages kept for review
 local SNAPSHOTS_MAX = 5
 
@@ -146,6 +149,88 @@ function ns.AddRecent(e)
   end
 end
 
+---------------------------------------------------------------- settled messages
+-- Exact messages somebody already decided on, so the same message never needs a second look.
+-- db.known holds your own decisions (they always win); the companion's are in LearnedModel.lua.
+function ns.Remember(msg, cls)
+  local k = ns.Model.TextKey(msg)
+  if not k then return end
+  local known = ns.db.known
+  known[k] = { cls = cls, t = time(), msg = msg }
+  local n, oldest = 0, nil
+  for key, v in pairs(known) do
+    n = n + 1
+    if key ~= k and (not oldest or v.t < known[oldest].t) then oldest = key end
+  end
+  if n > KNOWN_MAX and oldest then known[oldest] = nil end
+end
+
+-- "junk" / "fine" and who decided ("you" / "llm"), or nil
+function ns.KnownVerdict(msg)
+  local k = ns.Model.TextKey(msg)
+  if not k then return nil end
+  local mine = ns.db.known[k]
+  if mine then return mine.cls, "you" end
+  local L = ns.learned and ns.learned.known
+  local v = type(L) == "table" and L[k]
+  if v == "junk" or v == "fine" then return v, "llm" end
+end
+
+-- Returns true when the message is decided and the model and topics can be skipped.
+function ns.ApplyKnown(e)
+  local cls, who = ns.KnownVerdict(e.raw)
+  if not cls then return false end
+  local reasons = { { "known:" .. who, 0 } }
+  if cls == "junk" then
+    -- the LLM alone never fully hides trade posts, links, group calls or questions; you can
+    local careful = who == "llm" and (e.ch == "trade" or (e.cat and ns.db.settings.protectCategories))
+    e.p, e.action, e.reasons, e.settled = 1, careful and "dim" or "hide", reasons, true
+    if careful then ns.Topics.Apply(e) end
+    return true
+  end
+  e.p, e.action, e.reasons, e.settled = 0, "pass", reasons, true
+  if who == "llm" then ns.Topics.Apply(e) end -- fine chat can still be on a topic you filter
+  return true
+end
+
+-- What a listed decision still needs: "you", "companion" (it will check), or nil (settled).
+-- Hides are confident calls, and rules, topics and known messages are your own choices.
+function ns.Needs(item)
+  if item.action ~= "hide" and item.action ~= "dim" then return nil end
+  if item.ai == "unsure" then return "you" end
+  if item.ai or item.settled or item.topic or item.action == "hide" then return nil end
+  local r = item.reasons and item.reasons[1] and item.reasons[1][1]
+  if type(r) == "string" and r:find("^rule:") then return nil end
+  local db, now = ns.db, time()
+  if ns.learned and ns.learned.reviews and now - (db.lastImportTime or 0) < 7 * 86400
+     and now - (item.t or 0) < WAIT_DAYS * 86400 then
+    return "companion"
+  end
+  return "you"
+end
+
+-- your decision on one message settles every open copy of it in the list
+function ns.SettleCopies(item)
+  local k = ns.Model.TextKey(item.msg or "")
+  if not k then return end
+  for _, o in ipairs(ns.db.history) do
+    if o ~= item and o.ch ~= "whisper" and (o.action == "hide" or o.action == "dim")
+       and ns.Model.TextKey(o.msg or "") == k then
+      o.settled, o.ai = true, nil
+    end
+  end
+end
+
+-- the companion's LLM looked at the list after your last session: note what it decided
+function ns.ImportReviews()
+  local R = ns.learned and ns.learned.reviews
+  if type(R) ~= "table" then return end
+  for _, item in ipairs(ns.db.history) do
+    local v = R[item.n .. ":" .. (item.t or 0)]
+    if (v == "junk" or v == "fine" or v == "unsure") and not item.settled then item.ai = v end
+  end
+end
+
 ---------------------------------------------------------------- decision history
 function ns.AddHistory(e)
   local db = ns.db
@@ -153,11 +238,17 @@ function ns.AddHistory(e)
   local item = {
     n = db.seq, t = e.wall, sender = e.sender, ch = e.ch, msg = e.raw,
     action = e.action, score = math.floor((e.p or 0) * 100 + 0.5), reasons = e.reasons, topic = e.topic,
+    settled = e.settled,
   }
   local list = db.history
   list[#list + 1] = item
   while #list > HISTORY_MAX do
-    local old = table.remove(list, 1)
+    -- keep what still needs a look: drop the oldest settled item first
+    local settled, first = 0, nil
+    for i, it in ipairs(list) do
+      if not ns.Needs(it) then settled = settled + 1; first = first or i end
+    end
+    local old = table.remove(list, settled > SETTLED_MIN and first or 1)
     ns.liveHistory[old.n] = nil
   end
   ns.liveHistory[item.n] = e
@@ -226,7 +317,8 @@ function ns.Snapshot(trigger)
   for _ in pairs(db.manualDelta.fine) do count = count + 1 end
   local list = db.snapshots
   list[#list + 1] = { t = time(), trigger = trigger, count = count,
-    data = { manual = deepCopy(db.manualDelta), topics = deepCopy(db.topics), rules = deepCopy(db.rules) } }
+    data = { manual = deepCopy(db.manualDelta), topics = deepCopy(db.topics), rules = deepCopy(db.rules),
+      known = deepCopy(db.known) } }
   while #list > SNAPSHOTS_MAX do table.remove(list, 1) end
   db.manualDirty = nil
 end
@@ -240,6 +332,7 @@ function ns.RestoreSnapshot(i)
     ns.db.manualDelta = deepCopy(data.manual)
     if data.topics then ns.db.topics = deepCopy(data.topics); ns.Topics.Rebuild() end
     if data.rules then ns.db.rules = deepCopy(data.rules) end
+    if data.known then ns.db.known = deepCopy(data.known) end
   else
     ns.db.manualDelta = deepCopy(data) -- older backups held only the flags
   end
@@ -322,12 +415,14 @@ function ns.RemoveRule(kind, value)
   ns.db.manualDirty = true
 end
 
+-- how many need you, and how many the companion will check first
 function ns.UnreviewedCount()
-  local n = 0
+  local you, companion = 0, 0
   for _, item in ipairs(ns.db.history) do
-    if item.action == "hide" or item.action == "dim" then n = n + 1 end
+    local who = ns.Needs(item)
+    if who == "you" then you = you + 1 elseif who then companion = companion + 1 end
   end
-  return n
+  return you, companion
 end
 
 function ns.MarkReviewed()
@@ -400,7 +495,7 @@ function ns.Evaluate(msg, author, key, lineID, guid)
     e.p, e.action, e.reasons, e.ruled = 1, "hide", { { "rule:always", 0, detail } }, true
   elseif rule == "avoid" then
     e.p, e.action, e.reasons, e.ruled = 1, "hide", { { "rule:notes", 0 } }, true
-  else
+  elseif not ns.ApplyKnown(e) then
     ns.Model.Decide(e)
     ns.Topics.Apply(e)
   end
@@ -425,7 +520,7 @@ function ns.Evaluate(msg, author, key, lineID, guid)
     stats.passed = stats.passed + 1
     if not e.protected then
       if math.random() < PASSED_SAMPLE then ns.AddHistory(e) end
-      if s.learnLive and not e.ruled and e.p < 0.15 and not e.labeled then
+      if s.learnLive and not e.ruled and not e.settled and e.p < 0.15 and not e.labeled then
         ns.Model.Label(e, "fine", 0.05, "background") -- what normal chat looks like (this session only)
       end
     end
@@ -573,6 +668,8 @@ local function InitDB()
   db.senders = db.senders or {}
   db.history = db.history or {}
   db.snapshots = db.snapshots or {}
+  local firstKnown = db.known == nil
+  db.known = db.known or {}
   db.fp = db.fp or {}
   db.fp.window = db.fp.window or {}
   db.fp.adj = db.fp.adj or 0
@@ -584,6 +681,14 @@ local function InitDB()
   db.stats = db.stats or { hidden = 0, dimmed = 0, passed = 0, since = time() }
   db.lastReview = db.lastReview or time()
   ns.db = db
+  if firstKnown then -- decisions from before 1.4 that are still in the list
+    for _, item in ipairs(db.history) do
+      if item.ch ~= "whisper" and type(item.msg) == "string" then
+        if item.action == "confirmed" then ns.Remember(item.msg, "junk")
+        elseif item.action == "rescued" then ns.Remember(item.msg, "fine") end
+      end
+    end
+  end
 
   ns.Topics.Init()
   ns.Seed() -- starter examples live in memory, never in saved data
@@ -600,6 +705,7 @@ local function InitDB()
       ns.Model.DecayAuto()
       db.lastImport = stamp
       db.lastImportTime = time()
+      ns.ImportReviews()
     end
   end
 end

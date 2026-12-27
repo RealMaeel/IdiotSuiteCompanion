@@ -81,6 +81,12 @@ class ChatFilterTab(QWidget):
         self.enabled.setChecked(bool(self.cfg.get("enabled", True)))
         self.enabled.toggled.connect(lambda v: self._set("enabled", v))
         form.addRow(self.enabled)
+        self.review = QCheckBox("Let the LLM decide on hidden and grayed-out messages")
+        self.review.setToolTip("It reads the conversation around each one and follows your own Confirm and Rescue "
+                               "choices. Only the ones it isn't sure about stay under Needs you in game.")
+        self.review.setChecked(bool(self.cfg.get("review", True)))
+        self.review.toggled.connect(lambda v: self._set("review", v))
+        form.addRow(self.review)
         self.channels = QLineEdit(self.cfg.get("channels", "general,trade"))
         self.channels.setToolTip("Comma list of channel names, e.g. general,trade")
         self.channels.editingFinished.connect(lambda: self._set("channels", self.channels.text().strip()))
@@ -128,10 +134,11 @@ class ChatFilterTab(QWidget):
 
     def refresh(self):
         if self.eng.ctx.llm_on:
-            self.llm_note.setText(f"Labeling with {self.eng.settings.llm.get('model')} through your local Ollama.")
+            self.llm_note.setText(f"Labeling and deciding with {self.eng.settings.llm.get('model')} through your local Ollama.")
         else:
             self.llm_note.setText("The local LLM is off (Settings tab), so this module doesn't run. Idiot Filter "
-                                  "still learns in game from your own hide and rescue clicks.")
+                                  "still filters, and remembers what you Confirm or Rescue. With the LLM on, it also "
+                                  "reads the conversation and decides on gray messages for you.")
 
 
 class MobStatsTab(QWidget):

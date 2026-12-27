@@ -32,6 +32,7 @@ DEFAULTS = {
             "channels": "general,trade",
             "batch": 25,
             "chatter": "skip",
+            "review": True,           # the LLM settles what the addon hid or dimmed; only unsure ones are left
             "max_features": 25000,
             "max_log_mb": 10,
             "every_lines": 200,       # while playing: train after this many new lines
