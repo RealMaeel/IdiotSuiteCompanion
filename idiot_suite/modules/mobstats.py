@@ -12,10 +12,31 @@ import time
 
 from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
+from ..core.sharing import add_counts
 from ..vendor import mobstats_core as M
 
 LOG_GLOB = "WoWCombatLog*.txt"
 OLD_NAME = "WoWCombatLog.txt"
+
+
+SCHOOLS = {name for _, name in M.SCHOOLS}
+
+
+def shared_mobs(data):
+    """Another computer's counts, checked: only what write_lua can put in the addon's file."""
+    def count(v):
+        return isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 10 ** 9
+
+    out = {}
+    for nid, m in (data.get("mobs") or {}).items():
+        if not (isinstance(m, dict) and str(nid).isdecimal() and isinstance(m.get("name"), str)):
+            continue
+        s = {k: {f: n for f, n in t.items() if f in "nhrpidabm" and len(f) == 1 and count(n)}
+             for k, t in (m.get("s") or {}).items() if k in SCHOOLS and isinstance(t, dict)}
+        ab = {k: {"name": str(a.get("name") or ""), **{f: a[f] for f in ("n", "d", "b", "sc") if count(a.get(f))}}
+              for k, a in (m.get("ab") or {}).items() if str(k).isdecimal() and isinstance(a, dict)}
+        out[nid] = {"name": m["name"], "s": s, **({"ab": ab} if ab else {})}
+    return out
 
 
 class MobStats(Module):
@@ -39,6 +60,8 @@ class MobStats(Module):
         return files
 
     def needs_run(self, ctx, playing=False):
+        if not playing and ctx.sharing.due(self.state(ctx), "mobs"):
+            return True
         st = self.state(ctx)
         offsets = self._offsets(atomic.read_json(self.data_path(ctx)))
         new = any(logs.has_new(p, offsets.get(os.path.basename(p), 0)) for p in self.log_files(ctx))
@@ -76,6 +99,11 @@ class MobStats(Module):
                 del offsets[name]  # file is gone: forget its position
         mobs = data.get("mobs", {})
         atomic.write_json(self.data_path(ctx), data)
+        # only our own counts go out; the others' are added for the addon and never saved with ours
+        ctx.sharing.put("mobs", {"mobs": mobs})
+        ctx.sharing.mark(self.state(ctx), "mobs")
+        for other in ctx.sharing.others("mobs"):
+            mobs = add_counts(mobs, shared_mobs(other))
         M.write_lua(os.path.join(paths.addon_dir(wow, self.addon), "MobStatsLearned.lua"), mobs)
         self.state(ctx).set("mobs", len(mobs))
         say(f"Wrote MobStatsLearned.lua with {len(mobs)} mobs. /reload in game to use it.")

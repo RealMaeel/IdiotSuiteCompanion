@@ -12,6 +12,25 @@ from ..core import autostart, llm, migrate, paths
 from .common import STATE_WORDS, ago, open_path, state_icon
 
 
+SHARE_NOTE = (
+    "Makes Idiot Filter, your player notes and what the companion learned the same on all your computers, through a "
+    "folder that Google Drive, OneDrive or similar keeps in sync. Pick the same folder in the companion on each PC. "
+    "What you change in game leaves this PC when you log out or /reload, and shows on the other one at its next "
+    "login or /reload.")
+SHARE_ASK = (
+    "The companion will save copies of this data in the folder you pick, and your sync app will upload them:\n\n"
+    "- Idiot Filter: your Confirm and Rescue choices with the text of those messages, rules, whitelisted players, "
+    "topics and settings\n"
+    "- What the local LLM learned from chat: words, phrases and settled messages, but not the chat log or who said it\n"
+    "- Player notes, categories and imported lists, with the players' names\n"
+    "- Mob Stats counts\n"
+    "- Play tips: counts per character, your comments and hidden tips\n\n"
+    "Everyone who can open that folder can read this, so don't pick one you share with others.\n\n"
+    "Staying on this PC: your WoW folder and account, the LLM and its model, when the companion runs, and gear "
+    "sims.\n\nThe newest change wins, and learned counts are added up. The first PC you turn this on for sets the "
+    "starting point, so begin with the one whose filter you like best. Go ahead?")
+
+
 def _wrap(text=""):
     lab = QLabel(text)
     lab.setWordWrap(True)
@@ -37,7 +56,7 @@ class HomeTab(QWidget):
         top.addWidget(run)
         lay.addLayout(top)
         self.cards = {}
-        for m in self.eng.modules:
+        for m in (m for m in self.eng.modules if m.listed):
             box = QGroupBox(m.name)
             v = QVBoxLayout(box)
             labels = {k: _wrap() for k in ("status", "last", "summary", "details")}
@@ -51,7 +70,7 @@ class HomeTab(QWidget):
 
     def refresh(self):
         self.state.setText(self.win.state_text)
-        for m in self.eng.modules:
+        for m in (m for m in self.eng.modules if m.listed):
             c = self.cards[m.id]
             reason = m.inactive_reason(self.eng.ctx)
             st = m.state(self.eng.ctx)
@@ -283,6 +302,25 @@ class SettingsTab(QWidget):
         v.addWidget(self.llm_note)
         lay.addWidget(g)
 
+        g = QGroupBox("Share between your computers (optional)")
+        v = QVBoxLayout(g)
+        v.addWidget(_wrap(SHARE_NOTE))
+        row = QHBoxLayout()
+        self.share_btn = QPushButton("Pick a folder...")
+        self.share_btn.clicked.connect(lambda: self.pick_shared())
+        row.addWidget(self.share_btn)
+        self.share_now = QPushButton("Sync now")
+        self.share_now.clicked.connect(lambda: self.sync_now())
+        row.addWidget(self.share_now)
+        self.share_off = QPushButton("Turn off")
+        self.share_off.clicked.connect(lambda: self.stop_sharing())
+        row.addWidget(self.share_off)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.share_note = _wrap()
+        v.addWidget(self.share_note)
+        lay.addWidget(g)
+
         g = QGroupBox("App")
         v = QVBoxLayout(g)
         self.autostart = QCheckBox("Start with Windows (in the tray)")
@@ -315,6 +353,49 @@ class SettingsTab(QWidget):
         lay.addStretch(1)
         self._fill_accounts()
         self._wow_note()
+        self._share_state()
+
+    # -- sharing
+    def _share_state(self):
+        sharing = self.eng.ctx.sharing
+        on = sharing.on()
+        self.share_btn.setText("Change folder..." if on else "Pick a folder...")
+        self.share_now.setVisible(on)
+        self.share_off.setVisible(on)
+        text = self.eng.module("sharing").note(self.eng.ctx)
+        self.share_note.setText(f"Folder: {sharing.picked}\n{text}" if on else text)
+
+    def pick_shared(self):
+        from ..core import sharing
+        from ..modules.shared import folder_problem
+        s = self.eng.settings
+        if not self.eng.ctx.sharing.on() and QMessageBox.question(
+                self, "Share between your computers?", SHARE_ASK) != QMessageBox.Yes:
+            return False
+        d = QFileDialog.getExistingDirectory(self, "Pick a folder that Google Drive, OneDrive or similar syncs",
+                                             self.eng.ctx.sharing.picked or sharing.suggest_folder())
+        if not d:
+            return False
+        problem = folder_problem(d, s.wow_dir, self.eng.data_dir)
+        if problem:
+            QMessageBox.information(self, APP_NAME, problem)
+            return False
+        self._set("sharing", {"folder": os.path.normpath(d)})
+        self.eng.activity.add("Sharing with your other computers is on.", "app")
+        self.sync_now()
+        return True
+
+    def sync_now(self):
+        self.eng.runner.sync_now()
+        self.share_note.setText("Syncing...")
+
+    def stop_sharing(self):
+        folder = self.eng.ctx.sharing.picked
+        self._set("sharing", {"folder": ""})
+        self.eng.activity.add("Sharing with your other computers is off.", "app")
+        self._share_state()
+        QMessageBox.information(self, APP_NAME, "Sharing is off. This PC keeps everything it has so far.\n\nThe files "
+                                f"already in {folder} stay there until you delete them.")
 
     # -- helpers
     def _set(self, key, value):
@@ -493,7 +574,7 @@ class SettingsTab(QWidget):
                                 "Nothing new to import (the app already has its own data).")
 
     def refresh(self):
-        pass
+        self._share_state()
 
 
 class ActivityTab(QWidget):
@@ -531,9 +612,9 @@ class AboutTab(QWidget):
         lay = QVBoxLayout(self)
         lab = QLabel(
             f"<h2>{APP_NAME}</h2><p>Version {VERSION}</p>"
-            "<p>A free, local helper for the Idiot Suite addons for WoW Forever. Everything stays on this PC: "
-            "no account, no telemetry, no cloud AI. It reads the files WoW writes and writes data files the "
-            "addons load; it never touches the game itself.</p>"
+            "<p>A free, local helper for the Idiot Suite addons for WoW Forever. Everything stays on this PC, "
+            "unless you pick a synced folder to share with your other computers: no account, no telemetry, "
+            "no cloud AI. It reads the files WoW writes and writes data files the addons load; it never touches the game itself.</p>"
             f"<p>Source code: <a href='https://github.com/{REPO}'>github.com/{REPO}</a></p>"
             "<p>Optional local LLM: <a href='https://ollama.com'>Ollama</a>.</p>"
             "<p>Built with Qt for Python (PySide6, LGPL).</p>")

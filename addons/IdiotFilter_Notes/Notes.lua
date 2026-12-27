@@ -270,6 +270,27 @@ _G.IdiotFilterNotes = {
   SetEntry = function(name, tag, note) if ns.db then return ns.SetEntry(name, tag, note) end end,
 }
 
+---------------------------------------------------------------- your other computers
+-- Synced.lua lists what you changed on your other computers: "was this, make it that". An entry whose "was"
+-- doesn't fit any more is skipped (you changed it here meanwhile), and each list is taken over only once.
+local function same(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+  for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
+function ns.ApplySynced(db)
+  local S = IdiotFilterNotes_Synced
+  if type(S) ~= "table" or type(S.changes) ~= "table" or S.stamp == db.synced then return end
+  db.synced = S.stamp
+  local tables = { player = db.players, cat = db.categories, list = db.imported, set = db.settings }
+  for _, c in ipairs(S.changes) do
+    local t = tables[c.kind]
+    if t and same(t[c.key], c.was) then t[c.key] = c.now end
+  end
+end
+
 ---------------------------------------------------------------- saved data
 local function Init()
   IdiotFilterNotesDB = IdiotFilterNotesDB or {}
@@ -288,6 +309,9 @@ local function Init()
       db.categories[id] = copy
     end
   end
+  -- which saved data this is, so the companion can tell a fresh start from things you removed
+  db.born = db.born or time() .. "-" .. GetTime()
+  ns.ApplySynced(db)
   for id, c in pairs(DEFAULT_CATEGORIES) do -- the three fallbacks always exist
     if c.core and not db.categories[id] then
       local copy = {}

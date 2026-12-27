@@ -17,6 +17,7 @@ import time
 
 from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
+from ..core.sharing import add_counts
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags, seconds
 from .mobstats import LOG_GLOB
 
@@ -402,11 +403,33 @@ class Play(Module):
     def data(self, ctx):
         return atomic.read_json(self.data_path(ctx))
 
+    def chars(self, ctx):
+        """Every character's counts: ours plus what the player's other computers counted."""
+        data = self.data(ctx)
+        chars = data.get("chars", {}) if data.get("version") == VERSION else {}
+        for other in ctx.sharing.others("play"):
+            if other.get("version") == VERSION:  # another version counts differently
+                chars = add_counts(chars, {g: c for g, c in (other.get("chars") or {}).items() if self._sound(c)})
+        return chars
+
+    @staticmethod
+    def _sound(ch):
+        """True if this looks like a character's counts (it comes from a shared file)."""
+        def counts(v):
+            return isinstance(v, dict) and all(isinstance(n, int) for n in v.values())
+
+        return (isinstance(ch, dict) and isinstance(ch.get("name"), str) and isinstance(ch.get("days"), dict)
+                and all(isinstance(d, dict) and all(
+                    isinstance(v, dict) and all(counts(x) for x in v.values()) if kind in ("failed", "switched")
+                    else counts(v) for kind, v in d.items()) for d in ch["days"].values()))
+
     def log_files(self, ctx):
         return sorted(glob.glob(os.path.join(glob.escape(paths.logs_dir(ctx.wow_dir)), LOG_GLOB)),
                       key=lambda p: (os.path.getmtime(p), p))
 
     def needs_run(self, ctx, playing=False):
+        if not playing and ctx.sharing.due(self.state(ctx), "play"):
+            return True
         data = self.data(ctx)
         offsets = data.get("offsets", {}) if data.get("version") == VERSION else {}
         if not any(logs.has_new(p, offsets.get(os.path.basename(p), 0)) for p in self.log_files(ctx)):
@@ -437,6 +460,9 @@ class Play(Module):
                 del ch["days"][day]
         data["offsets"] = offsets  # files that are gone drop out
         atomic.write_json(self.data_path(ctx), data)
+        ctx.sharing.put("play", {"version": VERSION, "chars": chars})
+        ctx.sharing.mark(self.state(ctx), "play")
+        chars = self.chars(ctx)
         if not files:
             say("No combat log yet. Mob Stats turns combat logging on in game (or type /combatlog).")
             return RunResult(True, "No combat log yet.")
@@ -451,16 +477,16 @@ class Play(Module):
 
     def characters(self, ctx):
         """[(guid, name)], most recently played first."""
-        chars = self.data(ctx).get("chars", {})
+        chars = self.chars(ctx)
         order = sorted(chars, key=lambda g: (max(chars[g]["days"], default=""), chars[g]["name"]), reverse=True)
         return [(g, chars[g]["name"]) for g in order]
 
     def totals(self, ctx, guid):
-        return totals(self.data(ctx).get("chars", {}).get(guid, {}))
+        return totals(self.chars(ctx).get(guid, {}))
 
     def tips(self, ctx, guid, hidden=False):
         """Tips still to show (hidden=False), or the ones the player hid."""
-        ch = self.data(ctx).get("chars", {}).get(guid)
+        ch = self.chars(ctx).get(guid)
         if not ch:
             return []
         found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]),

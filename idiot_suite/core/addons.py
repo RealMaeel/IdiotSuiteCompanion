@@ -12,7 +12,8 @@ from . import paths
 
 # files the companion writes into an addon folder: kept as they are on every update
 GENERATED = {
-    "IdiotFilter": ("LearnedModel.lua", "IdiotFilter_Report.md"),
+    "IdiotFilter": ("LearnedModel.lua", "IdiotFilter_Report.md", "Synced.lua"),
+    "IdiotFilter_Notes": ("Synced.lua",),
     "IdiotCheck_MobStats": ("MobStatsLearned.lua",),
     "IdiotCheck_Gear": ("GearWeights.lua",),
 }

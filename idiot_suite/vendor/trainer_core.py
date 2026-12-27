@@ -597,6 +597,16 @@ def known_texts(con, yours=(), limit=KNOWN_MAX, use_reviews=True):
     return {k: out[k] for k in best if k not in yours}
 
 
+def strongest(junk, fine, max_features):
+    """Keep the strongest clues only."""
+    totals = {}
+    for tbl in (junk, fine):
+        for f, v in tbl.items():
+            totals[f] = totals.get(f, 0.0) + v
+    keep = {f for f, v in sorted(totals.items(), key=lambda kv: -kv[1])[:max_features] if v >= 1.0}
+    return {f: v for f, v in junk.items() if f in keep}, {f: v for f, v in fine.items() if f in keep}
+
+
 def train(con, chatter_as, max_features, yours=None):
     junk, fine = {}, {}
     topics = {}
@@ -637,14 +647,7 @@ def train(con, chatter_as, max_features, yours=None):
             for w in content_words(feats):
                 words[w] = words.get(w, 0.0) + TOPIC_WEIGHT
 
-    # keep the strongest clues only
-    totals = {}
-    for tbl in (junk, fine):
-        for f, v in tbl.items():
-            totals[f] = totals.get(f, 0.0) + v
-    keep = {f for f, v in sorted(totals.items(), key=lambda kv: -kv[1])[:max_features] if v >= 1.0}
-    junk = {f: v for f, v in junk.items() if f in keep}
-    fine = {f: v for f, v in fine.items() if f in keep}
+    junk, fine = strongest(junk, fine, max_features)
     # topic words: need at least two LLM sightings (2 x 0.5), top 400 per topic
     for tid in list(topics):
         best = sorted(((w, v) for w, v in topics[tid].items() if v >= 1.0), key=lambda kv: -kv[1])[:400]

@@ -18,7 +18,7 @@ changes in plain words, keep answers short, and ask before anything hard to undo
 
 | Path | What |
 |---|---|
-| `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (chatfilter, play, mobstats, gear), `gui/`, `vendor/` |
+| `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (shared, chatfilter, play, mobstats, gear), `gui/`, `vendor/` |
 | `addons/` | The five addons as shipped: IdiotFilter, IdiotFilter_Notes, IdiotCheck_Range, IdiotCheck_MobStats, IdiotCheck_Gear. Each also carries the shared `IdiotSuiteButton.lua` (minimap button) |
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
 | `tests/` | Companion tests (pytest; a stand-in Qt when PySide6 isn't installed) |
@@ -49,14 +49,16 @@ companion version so installed copies update.
 ## Rules that must not be broken
 
 - **Addons stay free and readable**: no obfuscation, no ads, no in-game donation asks.
-- **The companion stays local.** No cloud AI: chat logs hold other players' messages. The LLM (Ollama) is
+- **The companion stays local.** No cloud AI: chat logs hold other players' messages. The one way out is sharing between
+  the player's own computers (`core/sharing.py`): off until they pick a synced folder, plain files only, and never the
+  chat log or who said something. The LLM (Ollama) is
   always optional and only ever talks to `127.0.0.1`; never install for, or send to, any other address.
 - **No scraping** of Wowhead, Icy Veins, Blizzard or similar. Downloads only from the WoWSims Forever GitHub
   repo/releases, Ollama's official GitHub releases, and this repo's releases, and only after the player
   agreed (settings `gear.downloads_ok`, `llm.allow_install`). Verify checksums/signatures before running
   anything downloaded.
 - **Never overwrite what the companion learned** when updating addons: `IdiotFilter/LearnedModel.lua`,
-  `IdiotCheck_MobStats/MobStatsLearned.lua`, `IdiotCheck_Gear/GearWeights.lua` (see `core/addons.py`).
+  `IdiotCheck_MobStats/MobStatsLearned.lua`, `IdiotCheck_Gear/GearWeights.lua` and the `Synced.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.
 - **Credit MIT code**: WoWSims Forever (sim engine) and WowSimsExporter (talent export in
   `IdiotCheck_Gear/Talents.lua`, with its license file).

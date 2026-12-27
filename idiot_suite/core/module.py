@@ -8,6 +8,7 @@ class Context:
     activity: object              # core.activity.Activity
     data_dir: str
     states: dict = field(default_factory=dict)   # module id -> ModuleState
+    sharing: object = None        # core.sharing.Sharing
 
     @property
     def wow_dir(self):
@@ -36,6 +37,8 @@ class Module:
     # True: safe to run while WoW is open, because its input only changes on logout or /reload
     # (SavedVariables) and its output is only read at login. Runs as soon as that input changes.
     run_while_wow_open = False
+    always_watch = False  # True: look for new input at every check, also while nothing else is going on
+    listed = True         # False: not one of the modules shown on Home and in setup
 
     def cfg(self, ctx):
         return ctx.settings.module(self.id)

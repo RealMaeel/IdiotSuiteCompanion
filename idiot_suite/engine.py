@@ -4,6 +4,7 @@ from .core.activity import Activity
 from .core.module import Context
 from .core.runner import Runner
 from .core.settings import Settings
+from .core.sharing import Sharing
 from .core.state import ModuleState
 from .modules.registry import all_modules
 
@@ -15,7 +16,7 @@ class Engine:
         self.activity = Activity(self.data_dir, echo=echo)
         self.modules = all_modules()
         states = {m.id: ModuleState(self.data_dir, m.id) for m in self.modules}
-        self.ctx = Context(self.settings, self.activity, self.data_dir, states)
+        self.ctx = Context(self.settings, self.activity, self.data_dir, states, Sharing(self.data_dir, self.settings))
         self.runner = Runner(self.ctx, self.modules, on_state=on_state)
 
     def module(self, mid):

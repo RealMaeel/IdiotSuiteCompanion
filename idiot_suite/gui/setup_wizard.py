@@ -108,7 +108,7 @@ class AddonsPage(QWizardPage):
         self.install.toggled.connect(lambda _on: self._update_boxes())
         lay.addWidget(self.install)
         self.boxes = {}
-        for m in eng.modules:
+        for m in (m for m in eng.modules if m.listed):
             cb = QCheckBox(f"{m.name} (for {paths.SUITE_ADDONS.get(m.addon, m.addon)})")
             self.boxes[m.id] = cb
             lay.addWidget(cb)
@@ -127,7 +127,7 @@ class AddonsPage(QWizardPage):
 
     def _update_boxes(self):
         everything = bool(self.install.isChecked())
-        for m in self.eng.modules:
+        for m in (m for m in self.eng.modules if m.listed):
             has = everything or m.addon in getattr(self, "inst", [])
             self.boxes[m.id].setChecked(has)
             self.boxes[m.id].setEnabled(has)
@@ -254,7 +254,7 @@ class SetupWizard(QWizard):
             from ..core import addons
             addons.install_all(s.data["wow_dir"], say=lambda t: self.eng.activity.add(t, "app"))
         s.data["account"] = self.p_acct.account()
-        for m in self.eng.modules:
+        for m in (m for m in self.eng.modules if m.listed):
             s.module(m.id)["enabled"] = bool(self.p_addons.boxes[m.id].isChecked())
         folder = self.p_import.folder()
         if folder:

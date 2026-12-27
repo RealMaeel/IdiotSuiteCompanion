@@ -14,8 +14,9 @@ import urllib.request
 from bisect import bisect_left
 from calendar import timegm
 
-from ..core import atomic, logs, paths
+from ..core import atomic, choices, logs, paths
 from ..core.module import Module, RunResult
+from ..core.sharing import add_counts
 from ..vendor import trainer_core as T
 
 LOG_NAME = "WoWChatLog.txt"
@@ -39,6 +40,7 @@ def watched_channels(cfg):
     return {c.strip().lower() for c in str(cfg.get("channels", "general,trade")).split(",") if c.strip()}
 
 
+YOUR_WEIGHT = 3.0  # one Confirm or Rescue, same as M.MANUAL_W in Model.lua
 LLM_TIMEOUT = 300  # seconds per batch
 WARM_TIMEOUT = 600  # loading a model from disk can take minutes on a slower PC
 MIN_BATCH = 5
@@ -102,6 +104,42 @@ def player_decisions(dbs):
                 if isinstance(v, dict):
                     put(v.get("msg"), v.get("cls"), v.get("t") or 0)
     return out
+
+
+def with_shared(yours, ctx):
+    """Add what the player decided on their other computers. Returns (all decisions, the ones made elsewhere)."""
+    if not ctx.sharing.version("choices"):
+        return yours, {}
+    made, gone = choices.load(ctx.sharing).decisions()
+    out = {k: v for k, v in yours.items() if k in made or gone.get(k, -1) < v[1]}
+    elsewhere = {}
+    for k, (cls, t, msg, here) in made.items():
+        if k not in out or t >= out[k][1]:
+            out[k] = (cls, t, msg)
+            if not here:
+                elsewhere[k] = (cls, t, msg)
+    return out, elsewhere
+
+
+def made_elsewhere(ctx):
+    return {k: v[0] for k, v in with_shared({}, ctx)[1].items()}
+
+
+def shared_model(data):
+    """Another computer's counts, checked: only what write_model can put in the addon's file."""
+    def counts(v):
+        return {k: float(n) for k, n in v.items() if isinstance(n, (int, float)) and 0 < n < 1e9} \
+            if isinstance(v, dict) else {}
+
+    def total(v):
+        return float(v) if isinstance(v, (int, float)) and 0 <= v < 1e9 else 0.0
+
+    topics = data.get("topics") if isinstance(data.get("topics"), dict) else {}
+    known = data.get("known") if isinstance(data.get("known"), dict) else {}
+    return {"junk": counts(data.get("junk")), "fine": counts(data.get("fine")),
+            "n_junk": total(data.get("n_junk")), "n_fine": total(data.get("n_fine")), "lines": total(data.get("lines")),
+            "topics": {t: counts(w) for t, w in topics.items() if t in T.TOPICS},
+            "known": {k: v for k, v in known.items() if v in ("junk", "fine")}}
 
 
 def item_key(it):
@@ -190,6 +228,13 @@ class ChatFilter(Module):
     def db_path(self, ctx):
         return self.state(ctx).file("labels.sqlite")
 
+    def inactive_reason(self, ctx):
+        reason = super().inactive_reason(ctx)
+        if reason and not ctx.llm_on and ctx.sharing.version("chat") and self.enabled(ctx) and ctx.wow_dir \
+                and self.addon_installed(ctx):
+            return ""  # no LLM here, but another of the player's computers has learned something to use
+        return reason
+
     # -- scheduling ------------------------------------------------------
     def pending_lines(self, ctx):
         """New watched-channel lines since the last run, counted without consuming them.
@@ -219,12 +264,19 @@ class ChatFilter(Module):
         return cache["count"]
 
     def needs_run(self, ctx, playing=False):
+        if not playing and self.shared_due(ctx):
+            return True
         path = self.log_path(ctx)
-        if not os.path.isfile(path):
+        if not ctx.llm_on or not os.path.isfile(path):
             return False
         if playing:
             return self.pending_lines(ctx) >= max(1, int(self.cfg(ctx).get("every_lines", 200)))
         return logs.has_new(path, self.state(ctx).get("offset", 0))
+
+    def shared_due(self, ctx):
+        """Another computer sent something new to learn from, or sharing was just turned on."""
+        st = self.state(ctx)
+        return ctx.sharing.due(st, "chat") or (ctx.sharing.on() and st.get("elsewhere", {}) != made_elsewhere(ctx))
 
     # -- the LLM settles what the addon flagged ----------------------------
     def review(self, con, dbs, yours, ask, say):
@@ -268,14 +320,17 @@ class ChatFilter(Module):
         watched = watched_channels(cfg)
 
         from ..core import llm as llmcheck
-        if not llmcheck.is_local_url(llm.get("url", "")):
+        if ctx.llm_on and not llmcheck.is_local_url(llm.get("url", "")):
             say("The Ollama address is not on this PC; refusing to send chat there.", "error")
             return RunResult(False, "Ollama address is not local.")
 
+        review = bool(ctx.llm_on and cfg.get("review", True))
         con = open_db(self.db_path(ctx))
         new_items = []
         old_offset = st.get("offset", 0)
-        if not os.path.isfile(log_path):
+        if not ctx.llm_on:
+            pass  # only what the other computers learned; the chat log waits until the LLM is on
+        elif not os.path.isfile(log_path):
             say(f"No chat log yet. Idiot Filter turns chat logging on in game (or type /chatlog).")
         else:
             lines, new_offset = logs.read_new(log_path, old_offset)
@@ -313,7 +368,7 @@ class ChatFilter(Module):
                                (ch, CONTEXT_BEFORE)).fetchall()
             earlier[ch] = [dict(zip(("stamp", "ch", "sender", "msg"), r)) for r in reversed(rows)]
         dbs = T.read_addon_dbs(wow)
-        yours = player_decisions(dbs)
+        yours, elsewhere = with_shared(player_decisions(dbs), ctx)
 
         labeled = 0
         model, url, keep = llm.get("model", "phi4-mini"), llm.get("url"), llm.get("keep_alive", "1m")
@@ -324,7 +379,7 @@ class ChatFilter(Module):
         def ask(fn, items, examples, **kw):
             return fn(items, model=model, url=url, keep_alive=keep, timeout=LLM_TIMEOUT, examples=examples, **kw)
 
-        if new_items or (cfg.get("review", True) and unasked(con, dbs)):
+        if new_items or (review and unasked(con, dbs)):
             try:
                 say("Loading the model...")
                 warm_up(url, model, keep)
@@ -372,7 +427,7 @@ class ChatFilter(Module):
                 ch, start = next(iter(order[order.index(ch) + 1:]), None), 0
 
         settled = unsure = 0
-        if cfg.get("review", True) and not failed:
+        if review and not failed:
             settled, unsure, ex = self.review(con, dbs, yours, ask, say)
             if ex:
                 failed, reason = True, llm_error_reason(ex, model)
@@ -384,7 +439,11 @@ class ChatFilter(Module):
         st.save()
 
         total = con.execute("SELECT COUNT(*) FROM lines WHERE label IS NOT NULL").fetchone()[0]
-        if total == 0:
+        others = [shared_model(d) for d in ctx.sharing.others("chat")]
+        ctx.sharing.mark(st, "chat")
+        st.set("elsewhere", made_elsewhere(ctx))
+        if total == 0 and not others and not elsewhere:
+            ctx.sharing.put("chat", {})
             # nothing learned yet: leave LearnedModel.lua as it is rather than writing an empty one over it
             con.close()
             st.save()
@@ -397,8 +456,22 @@ class ChatFilter(Module):
             junk, fine, nj, nf, topics = T.train(con, cfg.get("chatter", "skip"),
                                                  int(cfg.get("max_features", 25000)), yours)
             known = T.known_texts(con, yours, use_reviews=bool(cfg.get("review", True)))
+            # only what was learned here goes out; the others' share is added below and never sent back
+            ctx.sharing.put("chat", {"junk": junk, "fine": fine, "n_junk": nj, "n_fine": nf, "topics": topics,
+                                     "known": known, "lines": total})
+            for o in others:
+                junk, fine = add_counts(junk, o["junk"], ()), add_counts(fine, o["fine"], ())
+                nj, nf, topics = nj + o["n_junk"], nf + o["n_fine"], add_counts(topics, o["topics"], ())
+                differ = {k for k, v in o["known"].items() if known.get(k, v) != v}
+                known = {k: v for k, v in {**known, **o["known"]}.items() if k not in differ and k not in yours}
+            for cls, _, msg in elsewhere.values():  # counts as much as a Confirm or Rescue made here
+                side = junk if cls == "junk" else fine
+                for f in T.prepare(msg):
+                    side[f] = side.get(f, 0.0) + YOUR_WEIGHT
+                nj, nf = (nj + YOUR_WEIGHT, nf) if cls == "junk" else (nj, nf + YOUR_WEIGHT)
+            junk, fine = T.strongest(junk, fine, int(cfg.get("max_features", 25000)))
             reviews = None
-            if cfg.get("review", True):
+            if review:
                 listed = {item_key(it) for db in dbs for it in T.as_list(db.get("history")) if isinstance(it, dict)}
                 reviews = {k: d for k, d in con.execute("SELECT item, decision FROM reviews") if k in listed}
             total = con.execute("SELECT COUNT(*) FROM lines WHERE label IS NOT NULL").fetchone()[0]
@@ -416,6 +489,9 @@ class ChatFilter(Module):
         st.set("labeled_total", total)
         st.set("clues", len(junk) + len(fine))
         summary = f"{labeled} new lines labeled; model has {len(junk) + len(fine)} clues from {total} lines."
+        far = int(sum(o["lines"] for o in others))
+        if others:
+            summary = summary[:-1] + f" here and {far} on your other computers."
         if settled or unsure:
             summary += f" Settled {settled} flagged messages" + (f", {unsure} left for you." if unsure else ", none left for you.")
         st.set("settled_total", (st.get("settled_total") or 0) + settled)
@@ -432,7 +508,8 @@ class ChatFilter(Module):
         if st.get("settled_total"):
             d.append(f"{st.get('settled_total')} hidden or dimmed messages settled for you")
         if not ctx.llm_on:
-            d.append("Labeling is off because the LLM is off. The addon still learns from your own clicks in game.")
+            d.append("Labeling is off because the LLM is off. The addon still learns from your own clicks in game"
+                     + (", and uses what your other computers learned." if ctx.sharing.version("chat") else "."))
         return {"line": st.get("last_summary") or "Not run yet.", "details": d}
 
     def report_path(self, ctx):

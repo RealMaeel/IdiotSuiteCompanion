@@ -78,6 +78,20 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   (stops to cast a named spell), hide the tip, or just be kept; it applies to later logs too. The app looks for a spell
   name in the text and the player confirms the effect, so it works without the LLM. Stopping a cast to use a Missile
   Barrage proc is seen in the log and never counts. Arcane Missiles is logged once per missile and counted per cast.
+- **Sharing between the player's own computers** (RealMaeel, December 27, 2026). Off until the player picks a folder that Google
+  Drive, OneDrive or similar syncs; the companion has no sign-in and sends nothing itself. This is the one exception to
+  "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players
+  (names), the text of messages the player confirmed or rescued, rules, topics, settings, Play tab comments, and learned
+  counts. Never the chat log, or who said something. Settings of the PC itself (paths, account, LLM and model, run mode)
+  and gear sims stay local; so do the weights of single clicks in the addon, but Confirm and Rescue decisions made
+  elsewhere are learned from again.
+  Each computer writes only its own files (`core/sharing.py`), so there are no conflict copies. Choices are merged item
+  by item, newest change first, and removals are remembered (`core/choices.py`); counts are kept apart per computer and
+  added up by the reader. The addons take over changes from `Synced.lua` at login or `/reload`, and skip any the player
+  changed there meanwhile. When two computers start sharing with different settings, the one that started first wins.
+  Changes count from the logout or `/reload` that saved them. A wiped WTF folder removes nothing elsewhere. A computer
+  without the LLM uses what the others' LLM learned. With several WoW accounts on one PC, only the account picked in
+  Settings is shared, but `Synced.lua` loads for whichever account logs in next.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

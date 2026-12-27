@@ -6,6 +6,8 @@ after_logout (default): wait until WoW Forever is closed, wait a few seconds for
     that input is only written at logout or /reload, e.g. while you sit at character select.
 while_playing: check every poll interval and run modules whose own threshold is met
     (Chat Filter: N new lines; Mob Stats: every few minutes). Results show after /reload.
+    Sharing (always_watch) is also looked at while nothing else is going on, so what another computer
+    wrote is ready before you log in.
 manual: only when asked (Run now).
 """
 import threading
@@ -29,6 +31,7 @@ class Runner:
         self.run_lock = threading.Lock()
         self.paused = False
         self.force_next = False
+        self.sync_next = False
         self.state = IDLE
         self.thread = None
         self._was_running = None
@@ -100,6 +103,11 @@ class Runner:
         if self.force_next:
             self.force_next = False
             return self.run_modules(force=True)
+        if self.sync_next:
+            self.sync_next = False
+            self.run_modules(force=True, only={m.id for m in self.modules if m.always_watch})
+            if not self.paused and self.ctx.settings.get("run_mode") != "manual" and not self.wow_running():
+                return self.run_modules()
         if self.paused:
             return {}
         mode = self.ctx.settings.get("run_mode")
@@ -123,7 +131,17 @@ class Runner:
                 self.ctx.activity.add("WoW closed: catching up.", "app")
                 self.sleep(max(0, float(self.ctx.settings.get("settle_seconds", 3))))
             return self.run_modules()
+        # nothing going on: only sharing keeps looking. When it brings something in, the others use it now.
+        if self._due(m for m in self.modules if m.always_watch):
+            return self.run_modules()
         return {}
+
+    def _due(self, modules):
+        try:
+            return any(not m.inactive_reason(self.ctx) and m.needs_run(self.ctx) for m in modules)
+        except Exception as ex:
+            self.ctx.activity.add(f"Couldn't check for new input: {ex}", "app", "debug")
+            return False
 
     # -- background loop ---------------------------------------------------
     def start(self):
@@ -146,6 +164,11 @@ class Runner:
     def run_now(self):
         """Ask the loop to run every active module now, regardless of WoW."""
         self.force_next = True
+        self.wake_event.set()
+
+    def sync_now(self):
+        """Ask the loop to look at the shared folder now, in every run mode."""
+        self.sync_next = True
         self.wake_event.set()
 
     def poke(self):

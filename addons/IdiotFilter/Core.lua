@@ -643,6 +643,65 @@ local function fixLayer(l, withEvents)
   return l
 end
 
+---------------------------------------------------------------- your other computers
+-- Synced.lua lists what you changed on your other computers: "was this, make it that". An entry whose "was"
+-- doesn't fit any more is skipped (you changed it here meanwhile), and each list is taken over only once.
+local function same(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+  for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
+local TOPIC_FIELDS = { "name", "enabled", "threshold", "action", "strong", "context", "seeded", "hideLfg", "tagAnchor" }
+
+local function syncTopic(topics, c)
+  local t = topics[c.key]
+  local here
+  if t then
+    here = {}
+    for _, k in ipairs(TOPIC_FIELDS) do here[k] = t[k] end
+  end
+  if not same(here, c.was) then return end
+  if not c.now then topics[c.key] = nil; return end
+  t = t or { tokens = {} }
+  for _, k in ipairs(TOPIC_FIELDS) do t[k] = deepCopy(c.now[k]) end
+  topics[c.key] = t
+end
+
+local function syncPhrase(list, c)
+  for i, p in ipairs(list) do
+    if p == c.key then
+      if not c.now then table.remove(list, i) end
+      return
+    end
+  end
+  if c.now then list[#list + 1] = c.key end
+end
+
+function ns.ApplySynced(db)
+  local S = IdiotFilter_Synced
+  if type(S) ~= "table" or type(S.changes) ~= "table" or S.stamp == db.synced then return end
+  db.synced = S.stamp
+  for _, c in ipairs(S.changes) do
+    local t, key = nil, c.key
+    if c.kind == "known" then t = db.known
+    elseif c.kind == "white" then t = db.rules.whitelist
+    elseif c.kind == "set" then t = db.settings
+    elseif c.kind == "chan" then t = db.settings.channels
+    elseif c.kind == "word" then t, key = db.topics[c.key] and db.topics[c.key].tokens, c.word
+    elseif c.kind == "topic" then syncTopic(db.topics, c)
+    elseif c.kind == "always" or c.kind == "never" then syncPhrase(db.rules[c.kind], c) end
+    if t and same(t[key], c.was) then t[key] = deepCopy(c.now) end
+  end
+  local keys = {}
+  for k in pairs(db.known) do keys[#keys + 1] = k end
+  if #keys > KNOWN_MAX then
+    table.sort(keys, function(a, b) return db.known[a].t > db.known[b].t end)
+    for i = KNOWN_MAX + 1, #keys do db.known[keys[i]] = nil end
+  end
+end
+
 local function InitDB()
   IdiotFilterDB = IdiotFilterDB or {}
   local db = IdiotFilterDB
@@ -693,7 +752,13 @@ local function InitDB()
     end
   end
 
+  -- which saved data this is, so the companion can tell a fresh start from things you removed
+  db.born = db.born or time() .. "-" .. GetTime()
   ns.Topics.Init()
+  if type(IdiotFilter_Synced) == "table" then
+    ns.ApplySynced(db)
+    ns.Topics.Init() -- fills in and indexes topics that just arrived
+  end
   ns.Seed() -- starter examples live in memory, never in saved data
 
   -- trainer model: when a new one appears, back up your flags and fade old live learning
