@@ -142,7 +142,7 @@ def test_chatfilter_end_to_end(data_dir, fake_wow, ollama):
     con = sqlite3.connect(cf.db_path(eng.ctx))
     labels = dict(con.execute("SELECT sender, label FROM lines"))
     assert labels == {"Bob": "useful", "Cow": "meme", "Troll": "troll", "Ann": "useful"}  # guild skipped
-    assert len(handler.calls) == 1 and handler.calls[0]["keep_alive"] == "1m"
+    assert len(handler.calls) == 2 and handler.calls[0]["keep_alive"] == "1m"  # one per channel
     # nothing new -> not due, no LLM call
     assert not cf.needs_run(eng.ctx)
     assert eng.runner.run_modules() == {}

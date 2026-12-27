@@ -30,8 +30,9 @@ DEFAULTS = {
         "chatfilter": {
             "enabled": True,
             "channels": "general,trade",
-            "batch": 25,
+            "batch": 10,              # small models mix lines up in bigger batches
             "chatter": "skip",
+            "review": True,           # the LLM settles what the addon hid or dimmed; only unsure ones are left
             "max_features": 25000,
             "max_log_mb": 10,
             "every_lines": 200,       # while playing: train after this many new lines
@@ -69,6 +70,11 @@ class Settings:
         self.folder = folder or paths.data_dir()
         self.path = os.path.join(self.folder, "settings.json")
         self.data = _merge(DEFAULTS, atomic.read_json(self.path))
+        cf = self.data["modules"]["chatfilter"]
+        if not self.data.get("batch_10_done"):  # 25 was the default before 0.4.0; small models mislabel that many
+            if cf.get("batch") == 25:
+                cf["batch"] = 10
+            self.data["batch_10_done"] = True
         if self.data.get("run_mode") not in RUN_MODES:
             self.data["run_mode"] = "after_logout"
 

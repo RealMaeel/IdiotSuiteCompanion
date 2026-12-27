@@ -30,6 +30,11 @@ local function Movable(f, name)
   if name then tinsert(UISpecialFrames, name) end
 end
 
+local function Saved(name, tag)
+  ns.Print(format("%s saved as %s.", name, ns.TagText(tag)))
+  if ns.FirstNameOnly(name) then ns.Print("notes need the player's first and last name to show up. Add the last name with Edit.") end
+end
+
 ---------------------------------------------------------------- note editor
 local function CreateEditor()
   local f = CreateFrame("Frame", "IdiotFilterNotesEditor", UIParent, "BasicFrameTemplateWithInset")
@@ -68,13 +73,17 @@ local function CreateEditor()
   f.save:SetScript("OnClick", function()
     local name = f.name:GetText():gsub("^%s+", ""):gsub("%s+$", "")
     if name == "" or not ns.Cat(f.tag) then ns.Print("enter a name and pick a category."); return end
+    if f.editKey and ns.db.players[f.editKey] and ns.Key(name) ~= f.editKey and not ns.RenameEntry(f.editKey, name) then
+      ns.Print(name .. " already has a note. Edit or remove that one first.")
+      return
+    end
     ns.SetEntry(name, f.tag, f.note:GetText())
-    ns.Print(format("%s saved as %s.", name, ns.TagText(f.tag)))
+    Saved(name, f.tag)
     f:Hide()
   end)
   f.remove = Button(f, "Remove", 90, 22); f.remove:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
   f.remove:SetScript("OnClick", function()
-    local key = ns.Key(f.name:GetText())
+    local key = f.editKey or ns.Key(f.name:GetText())
     if key and ns.db.players[key] then ns.RemoveEntry(key); ns.Print("removed.") end
     f:Hide()
   end)
@@ -106,6 +115,7 @@ function UI.Edit(name)
   if not editor then CreateEditor() end
   local e, src = ns.Lookup(name)
   editor.name:SetText(name or "")
+  editor.editKey = e and not src and ns.Key(name) or nil
   editor.tag = e and e.tag or "avoid"
   if not ns.Cat(editor.tag) then editor.tag = "caution" end
   editor.note:SetText(e and e.note or "")
@@ -380,7 +390,7 @@ local function RowInit(row, d)
   row.d = d
   local shade = d.i % 2 == 0 and 0x14 / 255 or 0x1b / 255
   row.bg:SetColorTexture(shade, shade, shade, 0.9)
-  row.name:SetText(d.e.name or d.key)
+  row.name:SetText((d.e.name or d.key) .. (ns.FirstNameOnly(d.key) and " |cff999999(no last name)|r" or ""))
   row.tag:SetText(ns.TagText(d.e.tag, d.src ~= nil))
   row.when:SetText(d.src and ("from " .. d.src) or date("%m/%d/%y", d.e.updated or d.e.added or time()))
   row.note:SetText(d.e.note or "")
@@ -539,7 +549,7 @@ local function Slash(input)
     local name = table.concat(nameParts, " ")
     if not tag then UI.Edit(name); return end
     ns.SetEntry(name, tag, table.concat(noteParts, " "))
-    ns.Print(format("%s saved as %s.", name, ns.TagText(tag)))
+    Saved(name, tag)
   elseif cmd == "remove" then
     local key = ns.Key(rest)
     if key and ns.db.players[key] then ns.RemoveEntry(key); ns.Print(rest .. " removed.") else ns.Print("not in your notes.") end

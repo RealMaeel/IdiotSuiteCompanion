@@ -497,12 +497,16 @@ def path(picks, level, db, cli, request, base, workdir):
     return steps
 
 
-def lucky(picks, steps):
-    """Random drops worth grabbing if they turn up: better than anything the path has for that slot now."""
+def lucky(picks, steps, base):
+    """What the path can't plan but beats what it has for that slot now: random drops, and (with "own" set to the
+    profession) gear only its crafter can wear while we don't know the character's professions."""
     ids = {i["id"] for s in steps if s["when"] == "now" for i in s["items"]}
     have = {p["slot"]: p["gain"] for p in picks if p["id"] in ids}
-    return [{"name": p["name"], "slot": p["slot"], "gain": p["gain"], "from": p["from"]} for p in picks
-            if p["kind"] == "random" and (p.get("gain") or 0) > have.get(p["slot"], 0)][:3]
+    better = [{"name": p["name"], "slot": p["slot"], "gain": p["gain"], "from": p["from"],
+               "own": p["place"] if p.get("maybe") else ""} for p in picks
+              if (p["kind"] == "random" or p.get("maybe"))
+              and (p.get("gain") or 0) - have.get(p["slot"], 0) > base * MIN_GAIN]
+    return [p for p in better if not p["own"]][:3] + [p for p in better if p["own"]][:3]
 
 
 def step_place(s):
@@ -515,7 +519,7 @@ def step_place(s):
 
 
 def path_lines(steps, luck=()):
-    heads = {"now": "Your path, biggest gains first (each step counts the ones before it):",
+    heads = {"now": "Your path, in this order (each step counts the ones before it):",
              "later": "Later, when you're high enough:", "raid": "Then raids:"}
     out, last = [], None
     for n, s in enumerate(steps, 1):
@@ -529,9 +533,16 @@ def path_lines(steps, luck=()):
             if s["place"]:  # the place is in the line above
                 where = where.replace(f" in {s['place']}", "").replace(f" ({s['place']})", "")
             out.append(f"     {i['slot']}: {i['name']}" + ("" if s["kind"] == "crafted" else f" - {where}"))
-    if luck:
-        out.append("Can't be planned, but grab it if you see it: "
-                   + "; ".join(f"{p['name']} (+{p['gain']:g} DPS, {p['from']})" for p in luck))
+    drops, own = [p for p in luck if not p.get("own")], [p for p in luck if p.get("own")]
+    if drops:
+        same = len({p["from"] for p in drops}) == 1  # say where once
+        out.append("Can't be planned, but grab it if you see it"
+                   + (f" ({drops[0]['from']})" if same else "") + ": "
+                   + "; ".join(f"{p['name']} (+{p['gain']:g} DPS" + ("" if same else f", {p['from']}") + ")"
+                               for p in drops))
+    if own:
+        out.append("Only if you have the profession (the addon saves yours when you log out): "
+                   + "; ".join(f"{p['name']} ({p['own']}, +{p['gain']:g} DPS)" for p in own))
     return out
 
 

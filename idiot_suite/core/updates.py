@@ -99,14 +99,22 @@ def start_installer(path, popen=subprocess.Popen, pid=None, log=None):
     """Run the installer once this app has quit: a hidden PowerShell step waits for this process to end
     (the installer won't run while the companion is open, and with no questions it would just cancel),
     then starts it with a progress window and no questions. The installer updates the app, writes its log
-    next to itself, and starts the companion again. The caller quits right after this."""
+    next to itself, and starts the companion again. The caller quits right after this.
+    Raises UpdateError if the hidden step didn't stay running: then quitting would leave nothing to install."""
     log = log or os.path.splitext(path)[0] + ".log"
     script = ("Wait-Process -Id ([int]$env:ISC_PID) -Timeout 120 -ErrorAction SilentlyContinue; "
               "Start-Sleep -Seconds 1; "
               "Start-Process -FilePath $env:ISC_SETUP -ArgumentList @('/SILENT', '/SP-', '/SUPPRESSMSGBOXES', "
               "'/NORESTART', '/CLOSEAPPLICATIONS', ('/LOG=\"' + $env:ISC_LOG + '\"'))")
     env = dict(os.environ, ISC_PID=str(pid or os.getpid()), ISC_SETUP=path, ISC_LOG=log)
-    popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script],
-          env=env, close_fds=True,
-          creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-    return log
+    # CREATE_NO_WINDOW, not DETACHED_PROCESS: PowerShell needs a console, even a hidden one
+    step = popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script],
+                 env=env, close_fds=True,
+                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                 | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    try:
+        code = step.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        return log  # it's waiting for this app to close, as it should
+    raise UpdateError(f"the step that runs the installer stopped (code {code}). "
+                      f"Quit the companion and run {path} yourself.")

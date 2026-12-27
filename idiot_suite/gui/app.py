@@ -225,7 +225,7 @@ class AppController:
         try:
             log = updates.start_installer(path)
             self.eng.activity.add(f"If it doesn't come back, the installer's log is {log}", "app")
-        except OSError as e:
+        except (OSError, updates.UpdateError) as e:
             self.win.about.show_update(f"Couldn't start the installer: {e}", True)
             self.win.about.update_btn.setEnabled(True)
             return

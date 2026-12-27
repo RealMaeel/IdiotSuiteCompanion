@@ -613,7 +613,7 @@ class Gear(Module):
                     say(f"{name}: simming {len(rows)} possible upgrades...")
                 advice["picks"] = P.sim_picks(cli, request, base, rows, snap, db, workdir)
                 advice["path"] = P.path(advice["picks"], snap["level"], db, cli, request, base, workdir)
-                advice["lucky"] = P.lucky(advice["picks"], advice["path"])
+                advice["lucky"] = P.lucky(advice["picks"], advice["path"], base)
                 if advice["picks"]:
                     best = advice["picks"][0]
                     say(f"{name}: best upgrade found is {best['name']} (+{best['gain']:g} DPS), {best['from']}.")
@@ -688,7 +688,7 @@ class Gear(Module):
         if want["kinds"] is not None and not want["slots"] and not want["places"]:
             steps = P.path(picks, snap["level"], db, cli, request, base, workdir)
             if steps:  # "I can't raid, what next": a path that fits
-                return "\n".join([f"What fits ({A.scope(want)}):"] + P.path_lines(steps, P.lucky(picks, steps))
+                return "\n".join([f"What fits ({A.scope(want)}):"] + P.path_lines(steps, P.lucky(picks, steps, base))
                                  + trouble)
         shown = picks if want["items"] else [p for p in picks if p["gain"] > 0]
         if len(shown) > 1:

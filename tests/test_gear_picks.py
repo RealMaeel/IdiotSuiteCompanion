@@ -167,8 +167,12 @@ def test_path_is_ordered_by_what_the_level_can_do(monkeypatch):
     # Stratholme is three levels off: nothing for now that it replaces right after
     near = P.path(picks, 54, db, "", request, 100.0, "")
     assert [i["name"] for i in near[0]["items"]] == ["Keep Belt"] and near[1]["place"] == "Stratholme"
-    assert [p["name"] for p in P.lucky(picks, steps)] == ["Lucky Ring"]
-    assert P.path_lines(steps, P.lucky(picks, steps))[-1].startswith("Can't be planned, but grab it if you see it: Lucky")
+    luck = P.lucky(picks, steps, 100.0)
+    assert [(p["name"], bool(p["own"])) for p in luck] == [("Lucky Ring", False), ("Own Legs", True)]
+    drop, own = P.path_lines(steps, luck)[-2:]
+    assert drop.startswith("Can't be planned, but grab it if you see it (random") and "Lucky Ring (+90 DPS)" in drop
+    assert own.startswith("Only if you have the profession") and "Own Legs (" in own and "+8 DPS" in own
+    assert not P.lucky([dict(p, gain=0.1) for p in picks], [], 100.0)   # too small to bother with
 
 
 def test_gear_only_the_crafter_can_wear():
