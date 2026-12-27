@@ -186,7 +186,7 @@ class Sharing:
 
     def version(self, part):
         """Changes whenever another computer's data for this part does ('' while there is none)."""
-        return ",".join(f"{c[:8]}:{p[part]['written']}" for c, p in sorted(self.index().items()) if part in p)
+        return ",".join(f"{c[:8]}:{p[part]['written']}" for c, p in sorted(list(self.index().items())) if part in p)
 
     def others(self, part):
         """[data] of the other computers for this part. Treat as read-only."""
@@ -211,7 +211,7 @@ class Sharing:
     def computers(self):
         """[(name, time of its newest file)], newest first."""
         out = [(max(p.values(), key=lambda x: x["written"])["name"], max(x["written"] for x in p.values()))
-               for p in self.index().values() if p]
+               for p in list(self.index().values()) if p]
         return sorted(out, key=lambda x: -x[1])
 
 
