@@ -12,12 +12,15 @@ There is one file per computer and part:
   mobs      this computer's own Mob Stats counts    } added up by whoever reads them, so each computer
   play      this computer's own Play Tips counts    } only ever writes what it counted itself
 """
+import functools
 import gzip
 import hashlib
 import json
 import os
+import math
 import platform
 import re
+import threading
 import time
 import uuid
 import zlib
@@ -34,19 +37,25 @@ def pack(doc):
     return gzip.compress(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode("utf-8"), 6, mtime=0)
 
 
+def _no_constant(name):
+    raise ValueError(f"{name} isn't a number we use")  # Python reads NaN and Infinity, Lua can't
+
+
 def unpack(path):
-    """A shared file's content, or None if it isn't one of ours (or hasn't fully synced yet)."""
+    """A shared file's content, or None if it isn't one of ours (or hasn't fully synced yet).
+    Raises OSError when it can't be read right now, e.g. while the sync app holds it."""
     try:
         with gzip.open(path, "rb") as f:
             raw = f.read(MAX_BYTES + 1)
-        doc = json.loads(raw.decode("utf-8")) if len(raw) <= MAX_BYTES else None
-    except (OSError, EOFError, ValueError, zlib.error, RecursionError):
+        doc = json.loads(raw.decode("utf-8"), parse_constant=_no_constant) if len(raw) <= MAX_BYTES else None
+    except (gzip.BadGzipFile, EOFError, ValueError, zlib.error, RecursionError):
         return None
     if not isinstance(doc, dict) or doc.get("app") != "IdiotSuite" or doc.get("part") not in PARTS:
         return None
     if not re.fullmatch(r"[0-9a-f]{32}", str(doc.get("computer"))) or not isinstance(doc.get("data"), dict):
         return None
-    if not isinstance(doc.get("written"), (int, float)) or not isinstance(doc.get("format"), int):
+    if type(doc.get("written")) not in (int, float) or not math.isfinite(doc["written"]) \
+            or type(doc.get("format")) is not int:
         return None
     doc["name"] = str(doc.get("name") or "another computer")[:60]
     return doc
@@ -69,13 +78,25 @@ def shared_dir(picked):
     return picked if os.path.basename(picked).lower() == FOLDER.lower() else os.path.join(picked, FOLDER)
 
 
+def locked(fn):
+    @functools.wraps(fn)
+    def call(self, *a, **k):
+        with self.lock:
+            return fn(self, *a, **k)
+    return call
+
+
 class Sharing:
+    """Used by the runner's thread and by the window, so everything that touches its tables takes the lock."""
+
     def __init__(self, data_dir, settings):
         self.dir = os.path.join(data_dir, "sharing")
         self.settings = settings
+        self.lock = threading.RLock()
         self._me = None
         self._index = None    # {computer: {part: {"written", "name"}}}: the others' files we have copies of
         self._looked = {}     # file name -> (time, size) already looked at
+        self._folder = ""
         self._cache = {}      # part -> (version, data)
         self.newer = set()    # computers whose companion is newer than this one can read
 
@@ -94,6 +115,7 @@ class Sharing:
         return os.path.join(self.dir, *names)
 
     @property
+    @locked
     def me(self):
         """This computer: {"id", "name", "joined"}, made the first time sharing is used."""
         if self._me is None:
@@ -108,10 +130,16 @@ class Sharing:
         return f"{name}-{self.me['id'][:8]}-{part}.json.gz"
 
     # -- out
+    @locked
     def put(self, part, data):
-        """Offer this computer's own data to the others. Does nothing when it hasn't changed."""
+        """Offer this computer's own data to the others. Does nothing when it hasn't changed.
+        data None: there is nothing (yet); a part that was never sent then stays unsent."""
         if not self.on():
             return
+        if data is None:
+            if part not in atomic.read_json(self._path("out.json")):
+                return
+            data = {}
         body = hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8")).hexdigest()
         state = atomic.read_json(self._path("out.json"))
         if state.get(part, {}).get("body") != body or not os.path.isfile(self._path("out", part + ".gz")):
@@ -122,6 +150,7 @@ class Sharing:
             atomic.write_json(self._path("out.json"), state)
         self.push()
 
+    @locked
     def unsent(self):
         """Parts whose newest version isn't in the shared folder yet."""
         folder = shared_dir(self.picked)
@@ -129,6 +158,7 @@ class Sharing:
         return [p for p in PARTS if p in state and (state[p].get("sent") != folder
                                                     or not os.path.isfile(os.path.join(folder, self._file_name(p))))]
 
+    @locked
     def push(self):
         if not self.reachable():
             return
@@ -145,16 +175,21 @@ class Sharing:
             atomic.write_json(self._path("out.json"), state)
 
     # -- in
+    @locked
     def index(self):
         if self._index is None:
             self._index = atomic.read_json(self._path("others.json"))
         return self._index
 
+    @locked
     def pull(self):
         """Copy what other computers wrote since the last look. True if there was anything new."""
         folder = shared_dir(self.picked)
         if not self.reachable() or not os.path.isdir(folder):
             return False
+        if folder != self._folder:
+            self._folder = folder
+            self._looked, self.newer = {}, set()
         new = False
         try:
             entries = [e for e in os.scandir(folder) if e.name.endswith(".json.gz") and not e.name.startswith(".")]
@@ -163,12 +198,12 @@ class Sharing:
         for e in entries:
             try:
                 info = e.stat()
-                sig = (folder, info.st_mtime_ns, info.st_size)
+                sig = (info.st_mtime_ns, info.st_size)
                 if self._looked.get(e.name) == sig:
                     continue
                 doc = unpack(e.path)
             except OSError:
-                continue
+                continue  # looked at again next time
             self._looked[e.name] = sig
             if not doc or doc["computer"] == self.me["id"]:
                 continue
@@ -184,15 +219,21 @@ class Sharing:
             new = True
         return new
 
+    @locked
     def version(self, part):
         """Changes whenever another computer's data for this part does ('' while there is none)."""
-        return ",".join(f"{c[:8]}:{p[part]['written']}" for c, p in sorted(list(self.index().items())) if part in p)
+        return ",".join(f"{c[:8]}:{p[part]['written']}" for c, p in sorted(self.index().items()) if part in p)
 
+    @locked
     def others(self, part):
         """[data] of the other computers for this part. Treat as read-only."""
         v = self.version(part)
         if self._cache.get(part, ("", None))[0] != v:
-            docs = [unpack(self._path("others", f"{c}-{part}.gz")) for c, p in sorted(self.index().items()) if part in p]
+            docs = []
+            for c, p in sorted(self.index().items()):
+                path = self._path("others", f"{c}-{part}.gz")
+                if part in p and os.path.isfile(path):
+                    docs.append(unpack(path))
             self._cache[part] = (v, [d["data"] for d in docs if d])
         return self._cache[part][1] if v else []
 
@@ -208,10 +249,15 @@ class Sharing:
             state.set("shared", self._token(part))
 
     # -- for the window
+    @locked
+    def newer_ones(self):
+        return sorted(self.newer)
+
+    @locked
     def computers(self):
         """[(name, time of its newest file)], newest first."""
         out = [(max(p.values(), key=lambda x: x["written"])["name"], max(x["written"] for x in p.values()))
-               for p in list(self.index().values()) if p]
+               for p in self.index().values() if p]
         return sorted(out, key=lambda x: -x[1])
 
 

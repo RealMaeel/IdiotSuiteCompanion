@@ -228,9 +228,14 @@ class ChatFilter(Module):
     def db_path(self, ctx):
         return self.state(ctx).file("labels.sqlite")
 
+    @staticmethod
+    def from_others(ctx):
+        """True if the player's other computers sent something this module can use."""
+        return bool(ctx.sharing.version("chat") or ctx.states["sharing"].get("elsewhere"))
+
     def inactive_reason(self, ctx):
         reason = super().inactive_reason(ctx)
-        if reason and not ctx.llm_on and ctx.sharing.version("chat") and self.enabled(ctx) and ctx.wow_dir \
+        if reason and not ctx.llm_on and self.from_others(ctx) and self.enabled(ctx) and ctx.wow_dir \
                 and self.addon_installed(ctx):
             return ""  # no LLM here, but another of the player's computers has learned something to use
         return reason
@@ -443,7 +448,7 @@ class ChatFilter(Module):
         ctx.sharing.mark(st, "chat")
         st.set("elsewhere", made_elsewhere(ctx))
         if total == 0 and not others and not elsewhere:
-            ctx.sharing.put("chat", {})
+            ctx.sharing.put("chat", None)
             # nothing learned yet: leave LearnedModel.lua as it is rather than writing an empty one over it
             con.close()
             st.save()
@@ -458,11 +463,12 @@ class ChatFilter(Module):
             known = T.known_texts(con, yours, use_reviews=bool(cfg.get("review", True)))
             # only what was learned here goes out; the others' share is added below and never sent back
             ctx.sharing.put("chat", {"junk": junk, "fine": fine, "n_junk": nj, "n_fine": nf, "topics": topics,
-                                     "known": known, "lines": total})
+                                     "known": known, "lines": total} if total else None)
+            differ = set()
             for o in others:
                 junk, fine = add_counts(junk, o["junk"], ()), add_counts(fine, o["fine"], ())
                 nj, nf, topics = nj + o["n_junk"], nf + o["n_fine"], add_counts(topics, o["topics"], ())
-                differ = {k for k, v in o["known"].items() if known.get(k, v) != v}
+                differ |= {k for k, v in o["known"].items() if known.get(k, v) != v}
                 known = {k: v for k, v in {**known, **o["known"]}.items() if k not in differ and k not in yours}
             for cls, _, msg in elsewhere.values():  # counts as much as a Confirm or Rescue made here
                 side = junk if cls == "junk" else fine
@@ -488,9 +494,10 @@ class ChatFilter(Module):
         con.close()
         st.set("labeled_total", total)
         st.set("clues", len(junk) + len(fine))
+        st.set("far_total", int(sum(o["lines"] for o in others)))
         summary = f"{labeled} new lines labeled; model has {len(junk) + len(fine)} clues from {total} lines."
         far = int(sum(o["lines"] for o in others))
-        if others:
+        if far:
             summary = summary[:-1] + f" here and {far} on your other computers."
         if settled or unsure:
             summary += f" Settled {settled} flagged messages" + (f", {unsure} left for you." if unsure else ", none left for you.")
@@ -504,12 +511,13 @@ class ChatFilter(Module):
         st = self.state(ctx)
         d = []
         if st.get("labeled_total") is not None:
-            d.append(f"{st.get('labeled_total')} labeled lines, {st.get('clues', 0)} clues in the model")
+            far = f" here, {st.get('far_total')} on your other computers" if st.get("far_total") else ""
+            d.append(f"{st.get('labeled_total')} labeled lines{far}, {st.get('clues', 0)} clues in the model")
         if st.get("settled_total"):
             d.append(f"{st.get('settled_total')} hidden or dimmed messages settled for you")
         if not ctx.llm_on:
             d.append("Labeling is off because the LLM is off. The addon still learns from your own clicks in game"
-                     + (", and uses what your other computers learned." if ctx.sharing.version("chat") else "."))
+                     + (", and uses what your other computers learned." if self.from_others(ctx) else "."))
         return {"line": st.get("last_summary") or "Not run yet.", "details": d}
 
     def report_path(self, ctx):

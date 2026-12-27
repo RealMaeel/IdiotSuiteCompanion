@@ -96,18 +96,24 @@ class Shared(Module):
         signature = self._signature(ctx)
         c = choices.load(sharing)
         c.merge(sharing.others("choices"))
-        waiting = 0
+        waiting, first = 0, []
         for doc, (addon, var, out, items) in ADDONS.items():
             p = self.saved_path(ctx, addon)
             at = os.path.getmtime(p) if p else 0
             db = read_saved(p, var) if p else None
-            if db is None:
-                continue  # not played here yet, or being written right now
-            handed = (st.get("handed") or {}).get(addon) or {}
-            if handed and db.get("synced") == handed["stamp"]:
-                c.applied(doc, handed["changes"])
+            if db is None:  # not played here yet, or being written right now
+                if not p and os.path.isdir(paths.addon_dir(ctx.wow_dir, addon)) and c.live(doc):
+                    first.append(paths.SUITE_ADDONS[addon])
+                if not p:
+                    st.set("handed", {a: h for a, h in (st.get("handed") or {}).items() if a != addon})
+                continue
+            for h in (st.get("handed") or {}).get(addon) or []:
+                if db.get("synced") == h["stamp"]:
+                    c.applied(doc, h["changes"])
             c.scan(doc, items(db), at, db.get("born"))
-            waiting += self._hand_over(ctx, addon, out, c.pending(doc))
+            waiting += self._hand_over(ctx, addon, out, c.pending(doc), db.get("born"))
+        st.set("first", first)
+        st.set("elsewhere", any(by != c.me and v and p.startswith("known|") for p, (v, _, by) in c.table["filter"].items()))
         self._play(ctx, c)
         c.forget()
         atomic.write_json(table, c.save())
@@ -118,6 +124,8 @@ class Shared(Module):
         text = ("Up to date with " + ", ".join(names) + "." if names else "Nothing from another computer yet.")
         if waiting:
             text += f" {waiting} change{'' if waiting == 1 else 's'} will load at your next login or /reload."
+        if first:
+            text += " " + self._first(first)
         if text != st.get("last_summary"):
             say(text)
         return RunResult(True, text)
@@ -141,24 +149,34 @@ class Shared(Module):
             lines.append(f"{name}: newest data from {time.strftime('%b %d %H:%M', time.localtime(when))}.")
         if not lines:
             lines = ["On. Nothing from another computer yet: pick the same folder in the companion on your other PC."]
-        waiting = sum(len(h["changes"]) for h in (st.get("handed") or {}).values())
+        waiting = sum(len(h[-1]["changes"]) for h in (st.get("handed") or {}).values() if h)
         if waiting:
             lines.append(f"{waiting} change{'' if waiting == 1 else 's'} from there will load at your next login or /reload.")
-        lines += [f"{n} has a newer companion. Update this one to use its data." for n in sorted(sharing.newer)]
+        if st.get("first"):
+            lines.append(self._first(st.get("first")))
+        lines += [f"{n} has a newer companion. Update this one to use its data." for n in sharing.newer_ones()]
         return "\n".join(lines)
 
-    def _hand_over(self, ctx, addon, name, changes):
+    @staticmethod
+    def _first(names):
+        return (f"{' and '.join(names)}: play once on this PC and log out, then log in again. The addon has to save "
+                "its data here before it can take over what you have elsewhere.")
+
+    def _hand_over(self, ctx, addon, name, changes, born):
         folder = paths.addon_dir(ctx.wow_dir, addon)
         if not os.path.isdir(folder):
-            return 0
+            changes = []
         st = self.state(ctx)
         sent = dict(st.get("handed") or {})
         body = [list(x) for x in changes]
         path = os.path.join(folder, "Synced.lua")
-        if not choices.same(sent.get(addon, {}).get("changes", []), body) or (body and not os.path.isfile(path)):
+        before = sent.get(addon) or []
+        if not choices.same(before[-1]["changes"] if before else [], body) or (body and not os.path.isfile(path)):
             stamp = f"{time.time():.3f}"
-            atomic.write_text(path, choices.changes_lua(name, changes, stamp))
-            sent[addon] = {"stamp": stamp, "changes": body}
+            if os.path.isdir(folder):
+                atomic.write_text(path, choices.changes_lua(name, changes, stamp, born))
+            # a few back: the game may be running with an earlier one
+            sent[addon] = before[-9:] + [{"stamp": stamp, "changes": body}]
             st.set("handed", sent)
         return len(changes)
 

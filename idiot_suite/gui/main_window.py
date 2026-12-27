@@ -18,7 +18,8 @@ SHARE_NOTE = (
     "What you change in game leaves this PC when you log out or /reload, and shows on the other one at its next "
     "login or /reload.")
 SHARE_ASK = (
-    "The companion will save copies of this data in the folder you pick, and your sync app will upload them:\n\n"
+    "The companion will save copies of this data in a folder named \"Idiot Suite Sharing\" inside the "
+    "one you pick, and your sync app will upload them:\n\n"
     "- Idiot Filter: your Confirm and Rescue choices with the text of those messages, rules, whitelisted players, "
     "topics and settings\n"
     "- What the local LLM learned from chat: words, phrases and settled messages, but not the chat log or who said it\n"
@@ -154,6 +155,9 @@ class ChatFilterTab(QWidget):
     def refresh(self):
         if self.eng.ctx.llm_on:
             self.llm_note.setText(f"Labeling and deciding with {self.eng.settings.llm.get('model')} through your local Ollama.")
+        elif self.eng.module("chatfilter").from_others(self.eng.ctx):
+            self.llm_note.setText("The local LLM is off on this PC (Settings tab), so nothing is labeled here. Idiot "
+                                  "Filter uses what your other computers learned.")
         else:
             self.llm_note.setText("The local LLM is off (Settings tab), so this module doesn't run. Idiot Filter "
                                   "still filters, and remembers what you Confirm or Rescue. With the LLM on, it also "
@@ -382,15 +386,18 @@ class SettingsTab(QWidget):
             return False
         self._set("sharing", {"folder": os.path.normpath(d)})
         self.eng.activity.add("Sharing with your other computers is on.", "app")
+        self._share_state()
         self.sync_now()
         return True
 
     def sync_now(self):
         self.eng.runner.sync_now()
-        self.share_note.setText("Syncing...")
+        if not self.eng.module("sharing").inactive_reason(self.eng.ctx):
+            self.share_note.setText("Syncing...")
 
     def stop_sharing(self):
-        folder = self.eng.ctx.sharing.picked
+        from ..core.sharing import shared_dir
+        folder = shared_dir(self.eng.ctx.sharing.picked)
         self._set("sharing", {"folder": ""})
         self.eng.activity.add("Sharing with your other computers is off.", "app")
         self._share_state()

@@ -42,6 +42,9 @@ FOCUS = ("Polymorph", "Counterspell")
 CHANNELS = ("Arcane Missiles", "Blizzard", "Evocation")
 NO_TARGET = ("No target", "You have no target", "Invalid target", "Your target is dead")
 
+# counts per spell; "failed" and "switched" go one level deeper
+FLAT = ("cast", "started", "on_friend", "on_enemy", "kicked", "died", "proc")
+
 
 # ---------------------------------------------------------------- counting
 class Counter:
@@ -408,20 +411,20 @@ class Play(Module):
         data = self.data(ctx)
         chars = data.get("chars", {}) if data.get("version") == VERSION else {}
         for other in ctx.sharing.others("play"):
-            if other.get("version") == VERSION:  # another version counts differently
-                chars = add_counts(chars, {g: c for g, c in (other.get("chars") or {}).items() if self._sound(c)})
+            if other.get("version") == VERSION and isinstance(other.get("chars"), dict):  # another version counts differently
+                chars = add_counts(chars, {g: c for g, c in other["chars"].items() if self._sound(c)})
         return chars
 
     @staticmethod
     def _sound(ch):
         """True if this looks like a character's counts (it comes from a shared file)."""
         def counts(v):
-            return isinstance(v, dict) and all(isinstance(n, int) for n in v.values())
+            return isinstance(v, dict) and all(type(n) is int for n in v.values())
 
         return (isinstance(ch, dict) and isinstance(ch.get("name"), str) and isinstance(ch.get("days"), dict)
                 and all(isinstance(d, dict) and all(
                     isinstance(v, dict) and all(counts(x) for x in v.values()) if kind in ("failed", "switched")
-                    else counts(v) for kind, v in d.items()) for d in ch["days"].values()))
+                    else kind in FLAT and counts(v) for kind, v in d.items()) for d in ch["days"].values()))
 
     def log_files(self, ctx):
         return sorted(glob.glob(os.path.join(glob.escape(paths.logs_dir(ctx.wow_dir)), LOG_GLOB)),
@@ -460,10 +463,10 @@ class Play(Module):
                 del ch["days"][day]
         data["offsets"] = offsets  # files that are gone drop out
         atomic.write_json(self.data_path(ctx), data)
-        ctx.sharing.put("play", {"version": VERSION, "chars": chars})
+        ctx.sharing.put("play", {"version": VERSION, "chars": chars} if chars else None)
         ctx.sharing.mark(self.state(ctx), "play")
         chars = self.chars(ctx)
-        if not files:
+        if not files and not chars:
             say("No combat log yet. Mob Stats turns combat logging on in game (or type /combatlog).")
             return RunResult(True, "No combat log yet.")
         found = sum(len(self.tips(ctx, g)) for g in chars)

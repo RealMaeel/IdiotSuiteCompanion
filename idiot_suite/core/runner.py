@@ -105,9 +105,10 @@ class Runner:
             return self.run_modules(force=True)
         if self.sync_next:
             self.sync_next = False
-            self.run_modules(force=True, only={m.id for m in self.modules if m.always_watch})
+            res = self.run_modules(force=True, only={m.id for m in self.modules if m.always_watch})
             if not self.paused and self.ctx.settings.get("run_mode") != "manual" and not self.wow_running():
-                return self.run_modules()
+                res.update(self.run_modules())
+            return res
         if self.paused:
             return {}
         mode = self.ctx.settings.get("run_mode")

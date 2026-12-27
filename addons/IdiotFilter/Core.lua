@@ -682,6 +682,7 @@ end
 function ns.ApplySynced(db)
   local S = IdiotFilter_Synced
   if type(S) ~= "table" or type(S.changes) ~= "table" or S.stamp == db.synced then return end
+  if S.born and S.born ~= db.born then return end -- meant for another account on this computer
   db.synced = S.stamp
   for _, c in ipairs(S.changes) do
     local t, key = nil, c.key

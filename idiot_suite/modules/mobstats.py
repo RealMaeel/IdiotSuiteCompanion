@@ -27,14 +27,17 @@ def shared_mobs(data):
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 10 ** 9
 
+    def table(v):
+        return v if isinstance(v, dict) else {}
+
     out = {}
-    for nid, m in (data.get("mobs") or {}).items():
+    for nid, m in table(data.get("mobs")).items():
         if not (isinstance(m, dict) and str(nid).isdecimal() and isinstance(m.get("name"), str)):
             continue
         s = {k: {f: n for f, n in t.items() if f in "nhrpidabm" and len(f) == 1 and count(n)}
-             for k, t in (m.get("s") or {}).items() if k in SCHOOLS and isinstance(t, dict)}
+             for k, t in table(m.get("s")).items() if k in SCHOOLS and isinstance(t, dict)}
         ab = {k: {"name": str(a.get("name") or ""), **{f: a[f] for f in ("n", "d", "b", "sc") if count(a.get(f))}}
-              for k, a in (m.get("ab") or {}).items() if str(k).isdecimal() and isinstance(a, dict)}
+              for k, a in table(m.get("ab")).items() if str(k).isdecimal() and isinstance(a, dict)}
         out[nid] = {"name": m["name"], "s": s, **({"ab": ab} if ab else {})}
     return out
 
@@ -100,7 +103,7 @@ class MobStats(Module):
         mobs = data.get("mobs", {})
         atomic.write_json(self.data_path(ctx), data)
         # only our own counts go out; the others' are added for the addon and never saved with ours
-        ctx.sharing.put("mobs", {"mobs": mobs})
+        ctx.sharing.put("mobs", {"mobs": mobs} if mobs else None)
         ctx.sharing.mark(self.state(ctx), "mobs")
         for other in ctx.sharing.others("mobs"):
             mobs = add_counts(mobs, shared_mobs(other))

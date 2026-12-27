@@ -21,6 +21,8 @@ DOCS = ("filter", "notes", "play")
 TOPIC_FIELDS = {"name": str, "enabled": bool, "threshold": float, "action": str, "strong": list, "context": list,
                 "seeded": bool, "hideLfg": bool, "tagAnchor": bool}
 THIS_PC_ONLY = {"showPill"}  # what a window looks like is this computer's business
+KINDS = {"filter": ("known", "always", "never", "white", "topic", "word", "set", "chan"),
+         "notes": ("player", "cat", "list", "set"), "play": ("hidden", "note")}
 KEEP = ("set", "chan")       # never "removed": a missing setting only means another addon version
 
 
@@ -40,13 +42,14 @@ def _fits(v, kind):
     return _num(v) if kind is float else isinstance(v, kind) and (kind is not list or all(isinstance(x, str) for x in v))
 
 
-def valid(path, v):
+def valid(doc, path, v):
     """True if this can safely be handed to an addon. Shared files are read as strictly as anything from outside."""
     kind, _, key = path.partition("|")
-    if not key:
+    if not key or kind not in KINDS[doc]:
         return False
     if kind == "known":
-        return isinstance(v, dict) and v.get("cls") in ("junk", "fine") and isinstance(v.get("msg"), str) and _num(v.get("t"))
+        return isinstance(v, dict) and set(v) == {"cls", "msg", "t"} and v["cls"] in ("junk", "fine") \
+            and isinstance(v["msg"], str) and _num(v["t"])
     if kind in ("always", "never"):
         return v is True
     if kind == "hidden":
@@ -67,11 +70,12 @@ def valid(path, v):
         return isinstance(v, dict) and all(isinstance(v.get(k), str) for k in ("name", "icon", "kind")) and \
             all(_flat(x) for x in v.values()) and _num(v.get("order", 1))
     if kind == "list":
-        return isinstance(v, dict) and isinstance(v.get("entries"), dict) and _num(v.get("at", 0)) and all(
+        return isinstance(v, dict) and set(v) <= {"at", "entries"} and isinstance(v.get("entries"), dict) and _num(v.get("at", 0)) and all(
             isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("name", "tag"))
             and all(_flat(x) for x in e.values()) for e in v["entries"].values())
     if kind == "note":
-        return "|" in key and isinstance(v, dict) and all(isinstance(v.get(k), str) for k in ("title", "text", "action", "spell"))
+        return "|" in key and isinstance(v, dict) and set(v) == {"title", "text", "action", "spell"} and \
+            all(isinstance(x, str) for x in v.values())
     return False
 
 
@@ -100,7 +104,7 @@ def filter_items(db):
             out[f"set|{k}"] = v
     for k, v in _dict(settings.get("channels")).items():
         out[f"chan|{k}"] = v
-    return {p: v for p, v in out.items() if valid(p, v)}
+    return {p: v for p, v in out.items() if valid("filter", p, v)}
 
 
 def notes_items(db):
@@ -109,13 +113,13 @@ def notes_items(db):
     for k, v in _dict(db.get("imported")).items():
         out[f"list|{k}"] = dict(_dict(v), entries=_dict(_dict(v).get("entries")))
     out.update({f"set|{k}": v for k, v in _dict(db.get("settings")).items()})
-    return {p: v for p, v in out.items() if valid(p, v)}
+    return {p: v for p, v in out.items() if valid("notes", p, v)}
 
 
 def play_items(state):
     out = {f"hidden|{g}|{t}": True for g, tips in _dict(state.get("hidden")).items() for t in tips}
     out.update({f"note|{g}|{t}": n for g, tips in _dict(state.get("notes")).items() for t, n in _dict(tips).items()})
-    return {p: v for p, v in out.items() if valid(p, v)}
+    return {p: v for p, v in out.items() if valid("play", p, v)}
 
 
 def own_time(path, v):
@@ -151,7 +155,8 @@ class Choices:
                     if not (isinstance(row, list) and len(row) == 3 and _num(row[1]) and isinstance(row[2], str)):
                         continue
                     v, t, by = row
-                    if t > now + 86400 or (v is not None and not valid(path, v)):
+                    if t > now + 86400 or (v is not None and not valid(doc, path, v)) \
+                            or path.partition("|")[0] not in KINDS[doc]:
                         continue  # a clock that is days ahead would win forever
                     have = mine.get(path)
                     if have is None or (t, by) > (have[1], have[2]):
@@ -172,9 +177,11 @@ class Choices:
         table, seen = self.table[doc], self.seen.get(doc)
         old = self.born.get(doc)
         if seen is None or (old and born != old):
-            # first look, or the saved data was wiped or replaced: nothing that's missing was removed by the player
+            # first look, or the saved data was wiped or replaced: nothing that's missing was removed by the player,
+            # and an addon that starts over with its defaults must not win from what was chosen before
+            claim = 0 if table or seen is not None else self.claim
             for path, v in items.items():
-                t = max(own_time(path, v), self.claim)
+                t = max(own_time(path, v), claim)
                 have = table.get(path)
                 if have is None or (have[0] != v and t > have[1]):
                     table[path] = [v, t, self.me]
@@ -287,10 +294,10 @@ def lua(v):
     return "{ " + ", ".join(lua(x) for x in v) + " }"
 
 
-def changes_lua(name, changes, stamp):
+def changes_lua(name, changes, stamp, born):
     lines = ["-- Written by the Idiot Suite Companion: what you changed on your other computers.",
              "-- The addon takes each change over once, at login or /reload.",
-             f"{name} = {{ stamp = {lua(stamp)}, changes = {{"]
+             f"{name} = {{ stamp = {lua(stamp)}, born = {lua(born)}, changes = {{"]
     for path, was, now in changes:
         kind, _, key = path.partition("|")
         sub = ""

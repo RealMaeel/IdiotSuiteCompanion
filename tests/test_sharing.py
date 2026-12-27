@@ -174,6 +174,78 @@ def test_a_fresh_or_wiped_game_folder_removes_nothing_elsewhere(joined):
 
 
 @needs_lua
+def test_undoing_a_loaded_change_counts_even_when_more_arrived_meanwhile(joined):
+    a, b = joined
+    a.play(START + 1000, 'ns.db.settings.throttleMinutes = 7')
+    a.sync(), b.sync()
+    old = {f: (f.read_bytes(), f.stat().st_mtime) for f in b.saved.iterdir()}
+    b.play(START + 2000, 'ns.db.settings.throttleMinutes = 5')
+    new = {f: (f.read_bytes(), f.stat().st_mtime) for f in b.saved.iterdir()}
+
+    def on_disk(files):
+        for f, (data, at) in files.items():
+            f.write_bytes(data)
+            os.utime(f, (at, at))
+    on_disk(old)     # during that session the game hasn't saved yet, and a second change comes in
+    first = b.synced()
+    a.play(START + 1500, 'ns.db.settings.threshold = 0.8')
+    a.sync(), b.sync()
+    assert b.synced() != first and "threshold" in b.synced()
+    on_disk(new)     # logout
+    b.sync(), a.sync()
+    a.play(START + 3000), b.play(START + 3000)
+    assert a.filter()["settings"]["throttleMinutes"] == b.filter()["settings"]["throttleMinutes"] == 5
+    assert b.filter()["settings"]["threshold"] == 0.8
+
+
+@needs_lua
+def test_an_addon_added_later_on_the_first_pc_does_not_bring_its_defaults(pcs):
+    a, b = pcs
+    a.play(START), b.play(START, 'notes.db.settings.plateBig = false')
+    (a.saved / "IdiotFilter_Notes.lua").unlink()
+    a.share(START + 1), b.share(START + 2)
+    a.sync(), b.sync(), a.sync()
+    assert "play once on this PC" in a.eng.module("sharing").note(a.eng.ctx)
+    a.play(START + 1000)
+    a.sync(), b.sync()
+    a.play(START + 2000), b.play(START + 2000)
+    assert a.notes()["settings"]["plateBig"] is b.notes()["settings"]["plateBig"] is False
+
+
+@needs_lua
+def test_another_account_on_the_same_pc_is_left_alone(joined):
+    a, b = joined
+    a.play(START + 1000, 'notes.SetEntry("New One", "friend", "")')
+    a.sync(), b.sync()
+    for f in b.saved.iterdir():
+        f.unlink()
+    b.play(START + 2000)  # someone else's fresh saved data
+    assert "players" in b.notes() and not b.notes()["players"]
+
+
+@needs_lua
+def test_confirm_and_rescue_teach_without_any_llm(joined):
+    a, b = joined
+    assert "chatfilter" not in a.eng.runner.run_modules(force=True)
+    assert b.eng.runner.run_modules(force=True)["chatfilter"].ok and model(b)["junk"]["w:cow"] == 3
+
+
+def test_a_file_the_sync_app_holds_is_read_later(pcs, monkeypatch):
+    a, b = pcs
+    write_lines(a.wow / "Logs" / "WoWCombatLog-121926_200000.txt", COMBAT_LINES)
+    a.share(1), b.share(2)
+    a.sync(), a.sync()
+    real = gzip.open
+
+    def busy(*args, **kw):
+        raise PermissionError("in use")
+    monkeypatch.setattr(gzip, "open", busy)
+    assert b.sharing.pull() is False
+    monkeypatch.setattr(gzip, "open", real)
+    assert b.sharing.pull() is True
+
+
+@needs_lua
 def test_reset_learning_clears_decisions_everywhere(joined):
     a, b = joined
     a.play(START + 1000, "ns.Model.ResetLearning()")
@@ -325,7 +397,13 @@ def test_files_from_the_folder_are_not_trusted(pcs, tmp_path):
     (folder / "choices.json.gz").write_bytes(sharing.pack({**head, "part": "choices", "data": {"filter": {
         "known|" + evil: [{"cls": "junk", "t": 5, "msg": evil}, 5, "e"], "known|bad": [{"cls": evil}, 5, "e"],
         "set|threshold": ["loud", 5, "e"], "topic|x": [{"name": 3}, 5, "e"], "always|soon": [True, 1e12, "e"],
-        "nonsense": [1], "word|x": [[1, 2], 5, "e"]}}}))
+        "nonsense": [1], "word|x": [[1, 2], 5, "e"]}, "play": {"always|spam": [True, 5, "e"], "hidden": [None, 5, "e"]}}}))
+    (folder / "inf.json.gz").write_bytes(gzip.compress(json.dumps({**head, "computer": "d" * 32, "part": "choices", "data": {
+        "filter": {"set|threshold": [float("inf"), 5, "d"]}}}).encode()))
+    (folder / "play.json.gz").write_bytes(sharing.pack({**head, "part": "play", "data": {"version": PLAY_VERSION, "chars": {
+        "g": {"name": "x", "days": {"2026-12-20": {"odd": {"x": 1}}}}, "h": {"name": "x", "days": {"d": {"cast": {"x": True}}}}}}}))
+    (folder / "chars.json.gz").write_bytes(sharing.pack({**head, "computer": "c" * 32, "part": "play", "data": {
+        "version": PLAY_VERSION, "chars": [1]}}))
     a.share(1)
     a.sync()
     assert all(r.ok for r in a.eng.runner.run_modules(force=True).values())
@@ -333,6 +411,7 @@ def test_files_from_the_folder_are_not_trusted(pcs, tmp_path):
     assert "fire = { h = 1 }" in text and "[13]" not in text and T.lua_str(evil) in text
     table = choices.load(a.sharing).table["filter"]
     assert set(table) == {"known|" + evil}
+    assert a.eng.module("play").chars(a.eng.ctx) == {} and shared_mobs({"mobs": [1]}) == {}
     assert "New PC has a newer companion" in a.eng.module("sharing").note(a.eng.ctx)
     assert shared_mobs({"mobs": {"1": {"name": "a", "s": {"fire": {"n": True}}}}})["1"]["s"]["fire"] == {}
 

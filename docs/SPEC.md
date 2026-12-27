@@ -91,7 +91,7 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   changed there meanwhile. When two computers start sharing with different settings, the one that started first wins.
   Changes count from the logout or `/reload` that saved them. A wiped WTF folder removes nothing elsewhere. A computer
   without the LLM uses what the others' LLM learned. With several WoW accounts on one PC, only the account picked in
-  Settings is shared, but `Synced.lua` loads for whichever account logs in next.
+  Settings is shared.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview
