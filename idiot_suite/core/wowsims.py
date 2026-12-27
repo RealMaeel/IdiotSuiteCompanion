@@ -36,7 +36,10 @@ def find_cli(data_dir, configured=""):
 
 
 def _run(args, cwd=None, timeout=600):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+    # DO_NOT_TRACK: when a sim fails, the engine otherwise sends its developers a crash report with the whole
+    # setup (gear, talents, level, race). Nothing about the player leaves this PC.
+    env = dict(os.environ, DO_NOT_TRACK="1")
+    return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
