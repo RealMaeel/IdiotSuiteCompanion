@@ -1,5 +1,6 @@
 """Gear tab: the sim engine, accuracy, and each character's simmed weights with a Pawn copy button."""
 import threading
+import time
 
 from PySide6.QtCore import Qt, QObject, Signal
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
@@ -9,6 +10,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDia
 from .. import APP_NAME
 from ..core import wowsims
 from ..modules import gear as G
+from .common import ago
 
 SURVIVAL_LABELS = {
     "Stamina": "Stamina", "Armor": "Armor", "DefenseRating": "Defense", "DodgeRating": "Dodge (per 1%)",
@@ -16,6 +18,31 @@ SURVIVAL_LABELS = {
     "Hp5": "Health per 5 sec", "FireResist": "Fire resistance", "NatureResist": "Nature resistance",
     "FrostResist": "Frost resistance", "ShadowResist": "Shadow resistance", "ArcaneResist": "Arcane resistance",
 }
+
+
+def last_simmed(r, exact=False):
+    """When a character was last simmed ("12 min ago", or the date after a day); "" if it never was.
+
+    exact=True adds the date and time to the "ago" form.
+    """
+    if not r.get("spec_name"):  # healers, tanks and characters without gear have a saved date too
+        return ""
+    try:
+        ts = time.mktime(time.strptime(r.get("generated") or "", "%Y-%m-%d %H:%M"))
+    except (TypeError, ValueError, OverflowError):
+        return ""
+    text = ago(ts)
+    stamp = time.strftime("%b %d %H:%M", time.localtime(ts))
+    return f"{text} ({stamp})" if exact and text != stamp else text
+
+
+def row_text(name, r):
+    """A character's line in the list."""
+    text = f"{name}: {r.get('spec_name') or 'not simmed'}"
+    if r.get("level"):
+        text += f", level {r['level']}"
+    when = last_simmed(r)
+    return f"{text} - last simmed {when}" if when else text
 
 
 class _Done(QObject):
@@ -206,8 +233,10 @@ class GearTab(QWidget):
         surv = G.survival_weights(self.cfg)
         final = G.final_scale(r, surv)
         if final:
-            lines.append(f"{r['spec_name']}, level {r['level']}, simmed {r['generated']}"
-                         f" ({r.get('base_dps', '?')} DPS as geared)")
+            lines.append(f"{r['spec_name']}, level {r['level']} ({r.get('base_dps', '?')} DPS as geared)")
+            when = last_simmed(r, exact=True)
+            if when:
+                lines.append(f"Last simmed: {when}")
             lines.append("Simmed weights (best main stat = 1.00; * = your override). In game these replace the "
                          "same stats in Pawn's starter scale for this spec, lined up on the main stat; every "
                          "other stat keeps Pawn's value:")
@@ -239,15 +268,17 @@ class GearTab(QWidget):
         names = sorted(res)
         if names != self.names:
             cur = int(self.chars.currentRow())
+            picked = self.names[cur] if 0 <= cur < len(self.names) else None
             self.names = names
             self.chars.blockSignals(True)
             self.chars.clear()
             for n in names:
-                r = res[n]
-                self.chars.addItem(f"{n}: {r.get('spec_name') or 'not simmed'}" +
-                                   (f", level {r['level']}" if r.get("level") else ""))
+                self.chars.addItem(row_text(n, res[n]))
             self.chars.blockSignals(False)
-            self.chars.setCurrentRow(cur if 0 <= cur < len(names) else (0 if names else -1))
+            self.chars.setCurrentRow(names.index(picked) if picked in names else (0 if names else -1))
+        else:
+            for i, n in enumerate(names):  # same characters: update the times in place, keeping the selection
+                self.chars.item(i).setText(row_text(n, res[n]))
         self._show_char(self.chars.currentRow())
         if not names:
             self.detail.setPlainText("No characters yet. Install Idiot Check - Gear, log in on a character, "
