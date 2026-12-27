@@ -288,11 +288,10 @@ def test_app_controller(qt, data_dir, fake_wow, monkeypatch):
     InstanceLock(str(data_dir)).acquire().release()   # lock released on quit
 
 
-def test_play_tab(qt, data_dir, fake_wow, monkeypatch):
+def test_play_tab(qt, data_dir, fake_wow):
     from conftest import ME, combat_line
     from idiot_suite.engine import Engine
     from idiot_suite.gui import common, main_window
-    from idiot_suite.modules import play as P
 
     eng = Engine(str(data_dir))
     eng.settings.data.update(wow_dir=str(fake_wow), account="TESTACCT")
@@ -307,10 +306,6 @@ def test_play_tab(qt, data_dir, fake_wow, monkeypatch):
     if qt == "real":
         assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"]
         assert "Me" in tab.who.currentText()
-        assert tab.ask_box.isVisibleTo(tab) is False and "Settings" in tab.ask_off.text()
-        eng.settings.llm["enabled"] = True
-        tab.refresh()
-        assert tab.ask_box.isVisibleTo(tab)
         tab.guid = ME
         tab._dismiss("cursor:Blizzard")
         assert tab.shown == [] and "1 dismissed" in tab.dismissed.text()
@@ -319,9 +314,6 @@ def test_play_tab(qt, data_dir, fake_wow, monkeypatch):
         assert [t["id"] for t in tab.old] == ["cursor:Blizzard"]
         tab._restore_all()
         assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"]
-    tab._answered("text", True)
-    monkeypatch.setattr(P, "read_question", lambda *a, **k: ("Blizzard", "used"))
-    assert eng.module("play").ask(eng.ctx, ME, "how often?") == "You cast Blizzard 5 times."
     tab._set("enabled", False)
     tab.refresh()
     assert eng.settings.module("play")["enabled"] is False

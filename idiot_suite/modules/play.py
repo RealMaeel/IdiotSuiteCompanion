@@ -1,23 +1,19 @@
 """Play tips module: counts what went wrong with your own casts and suggests macros.
 
 Reads the same combat logs as Mob Stats, each with its own saved position. The app does all the counting,
-and every macro comes from a fixed template below, so nothing here is written by an LLM. The optional LLM
-only reads a typed question into fixed choices (see read_question); the answer comes from the counts.
+and every macro comes from a fixed template below. No LLM involved.
 
 The log shows finished casts, failed casts and the game's reason. It doesn't show key presses, macros used
 or the current target, so no tip claims to know those.
 """
 import csv
 import datetime
-import difflib
 import glob
-import json
 import os
 import re
 import time
-import urllib.request
 
-from ..core import atomic, llm, logs, paths, wowproc
+from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags, seconds
 from .mobstats import LOG_GLOB
@@ -291,122 +287,6 @@ def mage_tips(t, bodies, failed, every):
     return out
 
 
-# ---------------------------------------------------------------- questions (optional LLM)
-TOPICS = {
-    "stopped": "casts that were interrupted, cancelled or didn't finish",
-    "failed": "casts that failed, gave an error, weren't ready, were out of range or didn't go off",
-    "used": "how often a spell was cast, or which spells are used most",
-    "macro": "asking for a macro or a keybind trick",
-    "improve": "what to do better with the spells they cast, general advice on their play",
-    "other": "anything else: damage numbers, gear, talents, leveling, bosses, other players, how the game works",
-}
-
-
-CLEAR = (  # words that settle the topic without the LLM; the first match wins
-    ("macro", r"macros?|mouse ?over|keybinds?|bind"),
-    ("other", r"dps|damage|talents?|gear|staff|wand|sword|trinket|boss|quest|gold|healer|tank"),
-    ("stopped", r"interrupt\w*|cancel\w*|stop(s|ped|ping)?|finish\w*"),
-    ("failed", r"fail\w*|errors?|out of range|not ready|not enough mana|too far"),
-)
-EXAMPLES = (("why do my casts get cut off", "stopped"), ("it says I can't do that yet", "failed"),
-            ("nothing happens when I press it", "failed"), ("do I use my cooldowns enough", "used"),
-            ("which spell do I rely on", "used"), ("one button for two spells", "macro"),
-            ("what mistakes do I make", "improve"), ("how do I get better at this", "improve"),
-            ("is spirit a good stat", "other"), ("where can I buy a mount", "other"),
-            ("is my guild any good", "other"), ("what level should I be for the next zone", "other"))
-
-
-def clear_topic(question):
-    for topic, words in CLEAR:
-        if re.search(rf"\b({words})\b", question.lower()):
-            return topic
-    return ""
-
-
-def named_spell(question, spells):
-    """The spell a question names ('' if none), allowing plurals and small typos. Done here and not by the
-    LLM, because phi4-mini names spells the player never mentioned."""
-    words = re.findall(r"[a-z']+", question.lower())
-    best, score = "", 0.86
-    for s in sorted(spells, key=lambda x: (-len(x), x)):  # the longest name wins a tie
-        n = len(s.split())
-        for i in range(len(words) - n + 1):
-            said = " ".join(words[i:i + n])
-            r = 1.0 if said in (s.lower(), s.lower() + "s") else difflib.SequenceMatcher(None, said, s.lower()).ratio()
-            if r > score:
-                best, score = s, r
-    return best
-
-
-def read_question(question, spells, url, model, keep_alive="1m", timeout=60):
-    """Which spell and topic a question is about: (spell or '', topic). Clear words settle the topic; the
-    local LLM picks it for the rest, from fixed choices, as phi4-mini makes things up when it writes answers."""
-    if not llm.is_local_url(url):
-        raise ValueError("The companion only talks to an Ollama on this PC.")
-    topic = clear_topic(question)
-    if topic:
-        return named_spell(question, spells), topic
-    schema = {"type": "object", "required": ["topic"], "properties": {
-        "topic": {"type": "string", "enum": list(TOPICS)}}}
-    system = ("You sort a World of Warcraft player's question about their own play. Reply with JSON only.\n"
-              "topic: one of these:\n" + "\n".join(f"- {k}: {v}" for k, v in TOPICS.items()))
-    shots = []
-    for q, a in EXAMPLES:
-        shots += [{"role": "user", "content": q}, {"role": "assistant", "content": json.dumps({"topic": a})}]
-    body = {"model": model, "stream": False, "format": schema, "keep_alive": keep_alive,
-            "options": {"temperature": 0, "num_ctx": 4096},
-            "messages": [{"role": "system", "content": system}, *shots, {"role": "user", "content": question[:500]}]}
-    req = urllib.request.Request(url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        got = json.loads(json.loads(r.read().decode("utf-8"))["message"]["content"])
-    topic = got.get("topic")
-    return named_spell(question, spells), (topic if topic in TOPICS else "other")
-
-
-def answer(t, found, spell, topic):
-    """The answer to a sorted question, only from the counts and the tips."""
-    if topic == "other":
-        return ("The combat log counts can't answer that. Try asking about casts that failed or stopped, how "
-                "often you use a spell, or a macro.")
-    mine = [x for x in found if not spell or x["id"].endswith(":" + spell)]
-    if topic == "macro":
-        mine = [x for x in mine if x["macro"]]
-        if not mine:
-            return f"No macro to suggest{' for ' + spell if spell else ''} from your log."
-    if topic in ("macro", "improve"):
-        if not mine:
-            return f"Nothing stands out{' about ' + spell if spell else ''} in your log."
-        return "\n\n".join(f"{x['title']}. {x['seen']} {x['try']}" + (f"\n{x['macro']}" if x["macro"] else "")
-                           for x in mine[:3])
-    if topic == "used":
-        if spell:
-            return f"You cast {spell} {times(t['cast'].get(spell, 0))}." if t["cast"].get(spell) else \
-                f"The log shows no finished casts of {spell}."
-        top = sorted(t["cast"].items(), key=lambda kv: (-kv[1], kv[0]))[:5]
-        return "Your most used: " + ", ".join(f"{s} ({n})" for s, n in top) + "."
-    counts = {}
-    for s, why in t["failed"].items():
-        if spell and s != spell:
-            continue
-        for reason, n in why.items():
-            if (reason == "Interrupted") == (topic == "stopped"):
-                key = reason if spell else s if topic == "stopped" else f"{s}, {reason}"
-                counts[key] = counts.get(key, 0) + n
-    what = "stopped before finishing" if topic == "stopped" else "failed"
-    if not counts:
-        return f"The log shows no {spell + ' ' if spell else ''}casts that {what}."
-    total = sum(counts.values())
-    text = f"{spell or 'Your casts'} {what} {times(total)}."
-    if topic == "stopped":
-        if spell:
-            text += (f" {t['died'].get(spell, 0)} as something you were fighting died, "
-                     f"{t['kicked'].get(spell, 0)} to an enemy interrupt. The log doesn't say why the rest stopped.")
-            return text
-    top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
-    return text + " Most often: " + "; ".join(f"{k} ({n})" for k, n in top) + "."
-
-
 # ---------------------------------------------------------------- the module
 class Play(Module):
     id = "play"
@@ -495,13 +375,3 @@ class Play(Module):
         gone.pop(guid, None)
         self.state(ctx).set("hidden", gone)
         self.state(ctx).save()
-
-    def ask(self, ctx, guid, question):
-        """Answer a typed question. Needs the LLM; raises OSError/ValueError if it can't be reached."""
-        t = self.totals(ctx, guid)
-        seen = set(t["cast"]) | set(t["failed"])
-        cfg = ctx.settings.llm
-        keep = "10s" if wowproc.forever_running(ctx.wow_dir) else cfg.get("keep_alive", "1m")  # give WoW its memory back
-        spell, topic = read_question(question, sorted(seen), cfg.get("url", ""), cfg.get("model", "phi4-mini"),
-                                     keep)
-        return answer(t, self.tips(ctx, guid), spell, topic)

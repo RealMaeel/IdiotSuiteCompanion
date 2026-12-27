@@ -1,10 +1,9 @@
-"""Play tab: tips from your own combat log, macros to copy, and questions through the optional LLM."""
+"""Play tab: tips from your own combat log, with macros to copy."""
 import json
-import threading
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit,
+                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from ..modules.play import show_name
 from .common import ago
@@ -20,10 +19,6 @@ def _wrap(text=""):
     return lab
 
 
-class _Answer(QObject):
-    ready = Signal(str, bool)
-
-
 class PlayTab(QWidget):
     def __init__(self, win):
         super().__init__()
@@ -32,8 +27,6 @@ class PlayTab(QWidget):
         self.cfg = self.eng.settings.module("play")
         self.guid, self.chars, self.shown, self.old = "", [], [], []
         self.show_old, self._drawn = False, None
-        self.answer = _Answer()
-        self.answer.ready.connect(self._answered)
         lay = QVBoxLayout(self)
 
         self.enabled = QCheckBox("Find tips in my combat log")
@@ -69,26 +62,6 @@ class PlayTab(QWidget):
         row.addStretch(1)
         lay.addLayout(row)
 
-        self.ask_off = _wrap("Turn on the local LLM in Settings to ask questions about your play.")
-        lay.addWidget(self.ask_off)
-        self.ask_box = QWidget()
-        v = QVBoxLayout(self.ask_box)
-        v.setContentsMargins(0, 0, 0, 0)
-        row = QHBoxLayout()
-        self.question = QLineEdit()
-        self.question.setPlaceholderText("Ask about your casts, like: why does Arcane Blast keep stopping?")
-        self.question.returnPressed.connect(lambda: self._ask())
-        row.addWidget(self.question, 1)
-        self.ask_btn = QPushButton("Ask")
-        self.ask_btn.clicked.connect(lambda: self._ask())
-        row.addWidget(self.ask_btn)
-        v.addLayout(row)
-        self.reply = _wrap()
-        self.reply.setVisible(False)
-        v.addWidget(self.reply)
-        v.addWidget(_wrap("The LLM on this PC works out what you're asking. The answer comes from the counts."))
-        lay.addWidget(self.ask_box)
-
     def _set(self, key, value):
         self.cfg[key] = value
         self.eng.settings.save()
@@ -99,7 +72,6 @@ class PlayTab(QWidget):
         i = int(i)
         if 0 <= i < len(self.chars):
             self.guid = self.chars[i][0]
-            self.reply.setVisible(False)
             self.refresh()
 
     def _dismiss(self, tip_id):
@@ -207,36 +179,7 @@ class PlayTab(QWidget):
         self.dismissed.setText(f"{n} dismissed tip{'' if n == 1 else 's'} - {'hide' if self.show_old else 'show'}")
         self.dismissed.setVisible(n > 0)
         self.restore.setVisible(n > 0 and self.show_old)
-        llm_on = bool(ctx.llm_on)
-        self.ask_off.setVisible(not llm_on)
-        self.ask_box.setVisible(llm_on and bool(self.guid))
         want = json.dumps([self.shown, self.old if self.show_old else len(self.old), on, len(chars)])
         if want != self._drawn:  # keep the scroll position when nothing changed
             self._drawn = want
             self._draw()
-
-    # -- questions
-    def _ask(self):
-        q = self.question.text().strip()
-        if not q or not self.guid:
-            return
-        self.ask_btn.setEnabled(False)
-        self.ask_btn.setText("Thinking...")
-        guid = self.guid
-
-        def work():
-            try:
-                self.answer.ready.emit(self.mod.ask(self.eng.ctx, guid, q), True)
-            except OSError:
-                self.answer.ready.emit("The local LLM isn't answering. Check that Ollama is running (Settings, Check "
-                                       "Ollama), then ask again.", False)
-            except Exception as ex:  # shown to the player, never crashes the app
-                self.answer.ready.emit(f"Couldn't get an answer from the local LLM: {ex}", False)
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def _answered(self, text, _ok):
-        self.ask_btn.setEnabled(True)
-        self.ask_btn.setText("Ask")
-        self.reply.setText(text)
-        self.reply.setVisible(True)

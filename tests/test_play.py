@@ -1,6 +1,4 @@
-"""Play tips: counting the player's own casts, the macro templates, and sorting questions."""
-import json
-
+"""Play tips: counting the player's own casts, and the macro templates."""
 import pytest
 
 from conftest import ME, MOB, ME_DST, MOB_SRC, combat_line, mob_line, write_lines
@@ -146,63 +144,3 @@ def test_reads_logs_before_mob_stats_deletes_them(eng, fake_wow):
     eng.runner.run_modules()
     assert not log.exists()
     assert eng.module("play").totals(eng.ctx, ME)["cast"]["Blizzard"] == 5
-
-
-def test_answers_come_from_the_counts():
-    t, _ = count(MAGE + [start("Arcane Blast")] * 4 + [failed("Arcane Blast", "Interrupted")] * 3
-                 + [failed("Fire Blast", "Out of range")] * 2 + [cast("Blizzard")] * 5)
-    found = P.tips(t)
-    assert P.answer(t, found, "Arcane Blast", "stopped").startswith("Arcane Blast stopped before finishing 3 times.")
-    assert P.answer(t, found, "Fire Blast", "failed") == "Fire Blast failed twice. Most often: Out of range (2)."
-    assert P.answer(t, found, "", "failed") == "Your casts failed twice. Most often: Fire Blast, Out of range (2)."
-    assert "no Blizzard casts that failed" in P.answer(t, found, "Blizzard", "failed")
-    assert P.answer(t, found, "Blizzard", "used") == "You cast Blizzard 5 times."
-    assert "/cast [@cursor] Blizzard" in P.answer(t, found, "Blizzard", "macro")
-    assert "No macro to suggest for Fire Blast" in P.answer(t, found, "Fire Blast", "macro")
-    assert "can't answer" in P.answer(t, found, "", "other")
-
-
-def test_question_stays_local_and_in_the_choices(monkeypatch):
-    with pytest.raises(ValueError):
-        P.read_question("hi", ["Fireball"], "http://192.168.1.5:11434", "m")
-    sent = {}
-
-    class R:
-        def __init__(self, got):
-            self.got = got
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            pass
-
-        def read(self):
-            return json.dumps({"message": {"content": json.dumps(self.got)}}).encode()
-
-    def fake(got):
-        def go(req, timeout=0):
-            sent.update(json.loads(req.data))
-            return R(got)
-        monkeypatch.setattr(P.urllib.request, "urlopen", go)
-        return P.read_question("whats up with fireball?", ["Fireball"], "http://127.0.0.1:11434", "m")
-
-    assert fake({"topic": "stopped"}) == ("Fireball", "stopped")
-    assert list(sent["format"]["properties"]) == ["topic"]
-    assert fake({"topic": "dps"})[1] == "other"
-
-
-def test_clear_words_settle_the_topic():
-    for q, want in (("blizzard macro pls", "macro"), ("what's my dps?", "other"), ("do I cancel too often", "stopped"),
-                    ("fire blast says out of range", "failed"), ("what should I do better?", "")):
-        assert P.clear_topic(q) == want, q
-    # settled without asking the model at all
-    assert P.read_question("fireball macro", ["Fireball"], "http://127.0.0.1:1", "m") == ("Fireball", "macro")
-
-
-def test_spell_named_in_a_question():
-    spells = ["Arcane Blast", "Arcane Missiles", "Blizzard", "Fire Blast", "Shoot", "Blink"]
-    for q, want in (("why do my arcane blasts stop?", "Arcane Blast"), ("arcane misiles not ready", "Arcane Missiles"),
-                    ("fire blast!", "Fire Blast"), ("what errors do I get the most?", ""), ("blizard macro", "Blizzard"),
-                    ("is there a macro that would help me?", ""), ("what should I do", ""), ("", "")):
-        assert P.named_spell(q, spells) == want, q
