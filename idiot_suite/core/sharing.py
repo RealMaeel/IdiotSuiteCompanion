@@ -8,9 +8,11 @@ folder first: when the shared folder can't be reached, or sharing is turned off,
 
 There is one file per computer and part:
   choices   what the player decided (see choices.py); the newest change wins
+  flags     word counts from the player's own clicks in game (Confirm, Rescue, right-click)
   chat      word counts learned from chat labels, and settled messages (no chat log, no senders)
-  mobs      this computer's own Mob Stats counts    } added up by whoever reads them, so each computer
-  play      this computer's own Play Tips counts    } only ever writes what it counted itself
+  mobs      this computer's own Mob Stats counts
+  play      this computer's own Play Tips counts
+Counts are added up by whoever reads them, so each computer only ever writes what it counted itself.
 """
 import functools
 import gzip
@@ -29,7 +31,7 @@ from . import atomic
 
 FOLDER = "Idiot Suite Sharing"
 FORMAT = 1
-PARTS = ("choices", "chat", "mobs", "play")
+PARTS = ("choices", "flags", "chat", "mobs", "play")
 MAX_BYTES = 200 * 1024 * 1024   # unpacked; anything bigger isn't ours
 
 
@@ -238,15 +240,15 @@ class Sharing:
         return self._cache[part][1] if v else []
 
     # -- for the modules: run once more when others sent something, or sharing was just turned on
-    def _token(self, part):
-        return f"{shared_dir(self.picked)}|{self.version(part)}"
+    def _token(self, parts):
+        return "|".join([shared_dir(self.picked), *(self.version(p) for p in parts)])
 
-    def due(self, state, part):
-        return self.on() and state.get("shared") != self._token(part)
+    def due(self, state, *parts):
+        return self.on() and state.get("shared") != self._token(parts)
 
-    def mark(self, state, part):
+    def mark(self, state, *parts):
         if self.on():
-            state.set("shared", self._token(part))
+            state.set("shared", self._token(parts))
 
     # -- for the window
     @locked

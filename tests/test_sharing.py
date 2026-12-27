@@ -223,11 +223,36 @@ def test_another_account_on_the_same_pc_is_left_alone(joined):
     assert "players" in b.notes() and not b.notes()["players"]
 
 
+ANSWER = ('local it = { n = 1, t = time(), sender = "Some One", ch = "general", msg = "purple cow parade", action = "dim", '
+          'score = 90, reasons = { { "w:x", 1 } } } table.insert(ns.db.history, it) ns.ConfirmJunk(it)')
+
+
 @needs_lua
-def test_confirm_and_rescue_teach_without_any_llm(joined):
+def test_answers_teach_the_other_computer_without_any_llm(joined):
     a, b = joined
-    assert "chatfilter" not in a.eng.runner.run_modules(force=True)
-    assert b.eng.runner.run_modules(force=True)["chatfilter"].ok and model(b)["junk"]["w:cow"] == 3
+    a.play(START + 1000, ANSWER)
+    a.play(START + 1100, "ns.db.known = {}; wipe(ns.db.history)")  # answered long ago: only the words are left
+    a.sync()
+    assert "chatfilter" in b.sync() and "chatfilter" not in a.sync()
+    assert model(b)["junk"]["w:purple"] == 3 and model(b)["nJunk"] == 3
+    # not counted twice after a round trip, and both computers' answers add up
+    b.play(START + 2000, ANSWER)
+    for _ in range(3):
+        a.sync(), b.sync()
+    assert model(a)["junk"]["w:purple"] == model(b)["junk"]["w:purple"] == 3
+    # a wiped game folder loses nothing, here or there
+    shutil.rmtree(a.saved)
+    a.saved.mkdir()
+    a.play(START + 3000)
+    for _ in range(3):
+        a.sync(), b.sync()
+    assert model(b)["junk"]["w:purple"] == 3
+    a.eng.runner.run_modules(force=True)
+    assert model(a)["junk"]["w:purple"] == 6
+    # Reset learning there takes its share back out
+    b.play(START + 4000, "ns.Model.ResetLearning()")
+    b.sync(), a.sync()
+    assert model(a)["junk"]["w:purple"] == 3
 
 
 def test_a_file_the_sync_app_holds_is_read_later(pcs, monkeypatch):

@@ -14,6 +14,7 @@ import os
 import time
 
 from . import atomic
+from .sharing import add_counts
 
 KNOWN_MAX = 1000          # same as in Idiot Filter's Core.lua
 FORGET_REMOVED = 400 * 86400
@@ -258,15 +259,15 @@ class Choices:
                 del table[path]
 
     def decisions(self):
-        """The player's Confirm / Rescue choices: {text key: (cls, time, message, made here?)}, and removed ones
+        """The player's Confirm / Rescue choices: {text key: (cls, time, message)}, and removed ones
         as {text key: time}."""
         made, gone = {}, {}
-        for path, (v, t, by) in self.table["filter"].items():
+        for path, (v, t, _) in self.table["filter"].items():
             if path.startswith("known|"):
                 if v is None:
                     gone[path[6:]] = t
                 else:
-                    made[path[6:]] = (v["cls"], v["t"], v["msg"], by == self.me)
+                    made[path[6:]] = (v["cls"], v["t"], v["msg"])
         return made, gone
 
 
@@ -276,6 +277,39 @@ def load(sharing):
 
 def path_of(sharing):
     return os.path.join(sharing.dir, "choices.json")
+
+
+# ---------------------------------------------------------------- what single clicks taught
+def flag_counts(v):
+    """The word counts of Idiot Filter's manualDelta, checked. A clue the player reset is a negative count."""
+    v = _dict(v)
+    out = {side: {k: float(n) for k, n in _dict(v.get(side)).items() if isinstance(k, str) and _num(n) and abs(n) < 1e6}
+           for side in ("junk", "fine")}
+    out.update({n: max(0.0, float(v[n])) if _num(v.get(n)) else 0.0 for n in ("nJunk", "nFine")})
+    return out
+
+
+class Flags:
+    """This computer's clicks. The addon keeps the counts in its saved data; when that is wiped, what it held is
+    kept here, so nothing learned is lost on any computer."""
+
+    def __init__(self, sharing):
+        self.path = os.path.join(sharing.dir, "flags.json")
+        data = atomic.read_json(self.path)
+        self.born, self.now, self.kept = data.get("born"), flag_counts(data.get("now")), flag_counts(data.get("kept"))
+
+    def update(self, db):
+        now, born = flag_counts(db.get("manualDelta")), db.get("born")
+        if self.born and born != self.born:
+            self.kept = add_counts(self.kept, self.now)
+        elif any(self.now.values()) and not any(now.values()):
+            self.kept = flag_counts({})  # Reset learning in game
+        self.now, self.born = now, born or self.born
+        atomic.write_json(self.path, {"born": self.born, "now": self.now, "kept": self.kept})
+
+    def all(self):
+        both = add_counts(self.kept, self.now)
+        return both if any(both.values()) else None
 
 
 # ---------------------------------------------------------------- items -> Lua

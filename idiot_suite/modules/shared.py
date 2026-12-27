@@ -110,10 +110,13 @@ class Shared(Module):
             for h in (st.get("handed") or {}).get(addon) or []:
                 if db.get("synced") == h["stamp"]:
                     c.applied(doc, h["changes"])
+            if doc == "filter":
+                flags = choices.Flags(sharing)
+                flags.update(db)
+                sharing.put("flags", flags.all())
             c.scan(doc, items(db), at, db.get("born"))
             waiting += self._hand_over(ctx, addon, out, c.pending(doc), db.get("born"))
         st.set("first", first)
-        st.set("elsewhere", any(by != c.me and v and p.startswith("known|") for p, (v, _, by) in c.table["filter"].items()))
         self._play(ctx, c)
         c.forget()
         atomic.write_json(table, c.save())

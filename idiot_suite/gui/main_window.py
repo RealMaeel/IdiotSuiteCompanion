@@ -22,7 +22,7 @@ SHARE_ASK = (
     "one you pick, and your sync app will upload them:\n\n"
     "- Idiot Filter: your Confirm and Rescue choices with the text of those messages, rules, whitelisted players, "
     "topics and settings\n"
-    "- What the local LLM learned from chat: words, phrases and settled messages, but not the chat log or who said it\n"
+    "- What the local LLM and your clicks taught it about chat: words, phrases and settled messages, but not the chat log or who said it\n"
     "- Player notes, categories and imported lists, with the players' names\n"
     "- Mob Stats counts\n"
     "- Play tips: counts per character, your comments and hidden tips\n\n"

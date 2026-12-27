@@ -85,8 +85,8 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players
   (names), the text of messages the player confirmed or rescued, rules, topics, settings, Play tab comments, and learned
   counts. Never the chat log, or who said something. Settings of the PC itself (paths, account, LLM and model, run mode)
-  and gear sims stay local; so do the weights of single clicks in the addon, but Confirm and Rescue decisions made
-  elsewhere are learned from again.
+  and gear sims stay local. What clicks in game taught (Confirm, Rescue, right-click, reset clues) travels as word
+  counts, so older answers count too.
   Each computer writes only its own files (`core/sharing.py`), so there are no conflict copies. Choices are merged item
   by item, newest change first, and removals are remembered (`core/choices.py`); counts are kept apart per computer and
   added up by the reader. The addons take over changes from `Synced.lua` at login or `/reload`, and skip any the player

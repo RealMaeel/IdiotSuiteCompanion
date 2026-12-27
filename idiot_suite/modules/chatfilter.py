@@ -40,7 +40,6 @@ def watched_channels(cfg):
     return {c.strip().lower() for c in str(cfg.get("channels", "general,trade")).split(",") if c.strip()}
 
 
-YOUR_WEIGHT = 3.0  # one Confirm or Rescue, same as M.MANUAL_W in Model.lua
 LLM_TIMEOUT = 300  # seconds per batch
 WARM_TIMEOUT = 600  # loading a model from disk can take minutes on a slower PC
 MIN_BATCH = 5
@@ -107,22 +106,15 @@ def player_decisions(dbs):
 
 
 def with_shared(yours, ctx):
-    """Add what the player decided on their other computers. Returns (all decisions, the ones made elsewhere)."""
+    """Add what the player decided on their other computers; the newest decision on a message wins."""
     if not ctx.sharing.version("choices"):
-        return yours, {}
+        return yours
     made, gone = choices.load(ctx.sharing).decisions()
     out = {k: v for k, v in yours.items() if k in made or gone.get(k, -1) < v[1]}
-    elsewhere = {}
-    for k, (cls, t, msg, here) in made.items():
-        if k not in out or t >= out[k][1]:
-            out[k] = (cls, t, msg)
-            if not here:
-                elsewhere[k] = (cls, t, msg)
-    return out, elsewhere
-
-
-def made_elsewhere(ctx):
-    return {k: v[0] for k, v in with_shared({}, ctx)[1].items()}
+    for k, v in made.items():
+        if k not in out or v[1] >= out[k][1]:
+            out[k] = v
+    return out
 
 
 def shared_model(data):
@@ -231,7 +223,7 @@ class ChatFilter(Module):
     @staticmethod
     def from_others(ctx):
         """True if the player's other computers sent something this module can use."""
-        return bool(ctx.sharing.version("chat") or ctx.states["sharing"].get("elsewhere"))
+        return bool(ctx.sharing.version("chat") or ctx.sharing.version("flags"))
 
     def inactive_reason(self, ctx):
         reason = super().inactive_reason(ctx)
@@ -280,8 +272,7 @@ class ChatFilter(Module):
 
     def shared_due(self, ctx):
         """Another computer sent something new to learn from, or sharing was just turned on."""
-        st = self.state(ctx)
-        return ctx.sharing.due(st, "chat") or (ctx.sharing.on() and st.get("elsewhere", {}) != made_elsewhere(ctx))
+        return ctx.sharing.due(self.state(ctx), "chat", "flags")
 
     # -- the LLM settles what the addon flagged ----------------------------
     def review(self, con, dbs, yours, ask, say):
@@ -373,7 +364,7 @@ class ChatFilter(Module):
                                (ch, CONTEXT_BEFORE)).fetchall()
             earlier[ch] = [dict(zip(("stamp", "ch", "sender", "msg"), r)) for r in reversed(rows)]
         dbs = T.read_addon_dbs(wow)
-        yours, elsewhere = with_shared(player_decisions(dbs), ctx)
+        yours = with_shared(player_decisions(dbs), ctx)
 
         labeled = 0
         model, url, keep = llm.get("model", "phi4-mini"), llm.get("url"), llm.get("keep_alive", "1m")
@@ -445,9 +436,11 @@ class ChatFilter(Module):
 
         total = con.execute("SELECT COUNT(*) FROM lines WHERE label IS NOT NULL").fetchone()[0]
         others = [shared_model(d) for d in ctx.sharing.others("chat")]
-        ctx.sharing.mark(st, "chat")
-        st.set("elsewhere", made_elsewhere(ctx))
-        if total == 0 and not others and not elsewhere:
+        # clicks on the other computers; the ones made here are in the addon's own saved data, unless that was wiped
+        clicks = [choices.flag_counts(d) for d in ctx.sharing.others("flags")] + [choices.Flags(ctx.sharing).kept]
+        clicks = [c for c in clicks if any(c.values())]
+        ctx.sharing.mark(st, "chat", "flags")
+        if total == 0 and not others and not clicks:
             ctx.sharing.put("chat", None)
             # nothing learned yet: leave LearnedModel.lua as it is rather than writing an empty one over it
             con.close()
@@ -470,11 +463,9 @@ class ChatFilter(Module):
                 nj, nf, topics = nj + o["n_junk"], nf + o["n_fine"], add_counts(topics, o["topics"], ())
                 differ |= {k for k, v in o["known"].items() if known.get(k, v) != v}
                 known = {k: v for k, v in {**known, **o["known"]}.items() if k not in differ and k not in yours}
-            for cls, _, msg in elsewhere.values():  # counts as much as a Confirm or Rescue made here
-                side = junk if cls == "junk" else fine
-                for f in T.prepare(msg):
-                    side[f] = side.get(f, 0.0) + YOUR_WEIGHT
-                nj, nf = (nj + YOUR_WEIGHT, nf) if cls == "junk" else (nj, nf + YOUR_WEIGHT)
+            for c in clicks:
+                junk, fine = add_counts(junk, c["junk"], ()), add_counts(fine, c["fine"], ())
+                nj, nf = nj + c["nJunk"], nf + c["nFine"]
             junk, fine = T.strongest(junk, fine, int(cfg.get("max_features", 25000)))
             reviews = None
             if review:
