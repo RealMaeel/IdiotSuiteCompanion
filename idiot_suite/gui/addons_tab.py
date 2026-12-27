@@ -14,8 +14,8 @@ class AddonsTab(QWidget):
         self.win, self.eng = win, win.eng
         lay = QVBoxLayout(self)
         note = QLabel("The Idiot Suite addons come with the companion. Updating keeps what the companion has learned "
-                      "(Chat Filter model, Mob Stats data, gear weights) and your settings. After installing, "
-                      "/reload in game or log in again.")
+                      "(Chat Filter model, Mob Stats data, gear weights) and your settings. If WoW is open while you "
+                      "install, close it and start it again.")
         note.setWordWrap(True)
         lay.addWidget(note)
         self.table = QTableWidget(0, 4)
@@ -32,7 +32,7 @@ class AddonsTab(QWidget):
         row.addWidget(self.button)
         row.addStretch(1)
         lay.addLayout(row)
-        self.auto = QCheckBox("Update the addons I have when the companion starts (not while WoW is running)")
+        self.auto = QCheckBox("Update the addons I have when the companion starts (if WoW is running, once it closes)")
         self.auto.setChecked(bool(self.eng.settings.data.get("addons", {}).get("auto_update", True)))
         self.auto.toggled.connect(self._auto)
         lay.addWidget(self.auto)
@@ -55,7 +55,7 @@ class AddonsTab(QWidget):
         if not res:
             lines.append("Everything is up to date.")
         elif wowproc.forever_running(wow):
-            lines.append("WoW is running: type /reload to load them.")
+            lines.append("WoW is running: close it and start it again to load them.")
         self.msg.setText("\n".join(lines))
         if any(err for _, _, err in res):
             QMessageBox.warning(self, "Addons", "\n".join(lines))

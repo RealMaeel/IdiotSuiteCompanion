@@ -35,6 +35,8 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   `surname`, not `server`; reading the wrong one saved first names only, so chat icons never matched. Old
   first-name notes are kept but not guessed at: the player's menu offers "Use Your Old ... Note", or add the last
   name with Edit. The chat icon now sits inside the name's brackets.
+- **Addon updates wait for WoW to close** (December 27, 2026). The companion updates the installed addons when it
+  starts; if WoW is open then, it says so and does it as soon as WoW closes. Before, it skipped them silently.
 - **Idiot Suite minimap button** shared by all the addons, with an option to hide it.
 - **Working on it:** the repo is set up for Claude Code (builds) and Gemini through the Antigravity CLI (design
   and review); see `AGENTS.md`.

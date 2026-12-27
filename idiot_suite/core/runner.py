@@ -29,6 +29,7 @@ class Runner:
         self.run_lock = threading.Lock()
         self.paused = False
         self.force_next = False
+        self.when_closed = None  # something to do once, as soon as WoW is closed, in every run mode
         self.state = IDLE
         self.thread = None
         self._was_running = None
@@ -97,6 +98,10 @@ class Runner:
 
     # -- one scheduler step (tests call this directly) ---------------------
     def step(self):
+        if self.when_closed and not self.wow_running():
+            todo, self.when_closed = self.when_closed, None
+            with self.run_lock:  # never while a module writes its files
+                todo()
         if self.force_next:
             self.force_next = False
             return self.run_modules(force=True)
