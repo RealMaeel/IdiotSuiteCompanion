@@ -34,6 +34,13 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   and review); see `AGENTS.md`.
 - **Update check:** runs every time the companion starts (was: at most once a day), plus "Check for updates" on the
   About tab. Installing still takes a press of **Update now** (RealMaeel, December 27, 2026).
+- **Chat check decides by itself** (RealMaeel, December 27, 2026: "I still have to manually review everything, even
+  previously learned stuff"). Only gray (unsure) messages count as **Needs you**; confident hides, your rules and your
+  topics don't. Confirm or Rescue settles that exact message for good, with or without the LLM. With the LLM on, the
+  companion also settles what was hidden or dimmed: it reads the lines around each message in its own channel, follows
+  your earlier decisions, and leaves only the unsure ones. The LLM alone never fully hides trade posts, links, group
+  calls or questions. Labeling goes channel by channel with the lines before and after, and asks Ollama for an
+  8,192-token window (a longer prompt is silently cut). The LLM stays optional (RealMaeel, same day).
 
 ## Overview
 
