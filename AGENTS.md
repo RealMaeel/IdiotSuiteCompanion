@@ -1,6 +1,7 @@
 # Idiot Suite: project guide for AI coding agents
 
-Shared by Claude Code (via `CLAUDE.md`) and Gemini CLI (via `GEMINI.md` / `.gemini/settings.json`).
+Shared by Claude Code (via `CLAUDE.md`) and Gemini through the Antigravity CLI, `agy` (it reads `AGENTS.md`
+and `GEMINI.md` itself).
 Keep project facts here; put tool-specific roles in those two files.
 
 The owner, RealMaeel, plans the apps and decides what goes in; he is not a professional developer, so explain

@@ -1,4 +1,4 @@
-## Gemini CLI's role here
+## Gemini's role here (Antigravity CLI, `agy`)
 
 (The shared project guide, AGENTS.md, is loaded too.)
 

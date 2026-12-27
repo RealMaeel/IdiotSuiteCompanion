@@ -30,9 +30,10 @@ From the command line: `python -m idiot_suite addons` lists them, `addons --inst
 
 ## Working on it with Claude Code and Gemini
 
-`AGENTS.md` is the project guide both AI tools read (Claude Code through `CLAUDE.md`, Gemini CLI through
-`GEMINI.md` and `.gemini/settings.json`). In Claude Code, `/gemini-design <feature>` asks Gemini for the
-player-facing design first, and `/gemini-review` has Gemini review the current changes.
+`AGENTS.md` is the project guide both AI tools read: Claude Code through `CLAUDE.md`, and Gemini through the
+Antigravity CLI (`agy`, which replaced Gemini CLI for Google AI Pro accounts and reads `AGENTS.md` and
+`GEMINI.md` itself). In Claude Code, `/gemini-design <feature>` asks Gemini for the player-facing design
+first, and `/gemini-review` has Gemini review the current changes. Each PC needs `agy` installed and signed in.
 
 ## Make a release
 
