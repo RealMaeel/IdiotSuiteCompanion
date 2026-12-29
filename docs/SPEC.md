@@ -80,6 +80,12 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   (stops to cast a named spell), hide the tip, or just be kept; it applies to later logs too. The app looks for a spell
   name in the text and the player confirms the effect, so it works without the LLM. Stopping a cast to use a Missile
   Barrage proc is seen in the log and never counts. Arcane Missiles is logged once per missile and counted per cast.
+- **Death recaps and unused procs** (RealMaeel, December 29, 2026), on the Play tab. A recap (`modules/deaths.py`) covers up to 10
+  seconds before a death: health, damage by enemy and ability, stuns, mana, and defensive spells used or that looked
+  ready. "Ready" comes from the last use and the normal cooldown (from WoWSims Forever's spell data), so the tab says so;
+  a spell never cast in a log can't show. The last 20 deaths are kept, 10 shown, and enemy players are never named.
+  Free Arcane Missiles (Missile Barrage, 15 seconds) are counted as used, run out in or after a fight, or replaced. The
+  tab always shows the count; a tip appears only from 5 wasted in fights and 10%.
 - **Sharing between the player's own computers** (RealMaeel, December 27, 2026). Off until the player picks a folder that Google
   Drive, OneDrive or similar syncs; the companion has no sign-in and sends nothing itself. This is the one exception to
   "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players

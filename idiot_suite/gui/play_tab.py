@@ -1,14 +1,18 @@
-"""Play tab: tips from your own combat log, with macros to copy."""
+"""Play tab: tips from your own combat log, with macros to copy, and recaps of your deaths."""
 import json
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
+from ..modules import deaths as D
 from ..modules import play as P
 from .common import ago
 
 HONEST = "Combat logs don't show key presses, your current target, or why a cast was stopped."
+GUESS = ("Each recap covers up to 10 seconds before the death. \"Looked ready\" is worked out from your last use and the "
+         "normal cooldown. Only spells you've cast in a log can show up.")
+DEATHS_SHOWN = 10
 
 
 def _wrap(text=""):
@@ -27,10 +31,11 @@ class PlayTab(QWidget):
         self.cfg = self.eng.settings.module("play")
         self.guid, self.chars, self.shown, self.old = "", [], [], []
         self.show_old, self._drawn = False, None
+        self.deaths, self.view, self.opened = [], "tips", None  # opened: times of the open recaps; None: the newest
         self.editing, self.rest = "", {}  # tip id with an open comment box; comments whose tip isn't showing
         lay = QVBoxLayout(self)
 
-        self.enabled = QCheckBox("Find tips in my combat log")
+        self.enabled = QCheckBox("Find tips and death recaps in my combat log")
         self.enabled.setChecked(bool(self.cfg.get("enabled", True)))
         self.enabled.toggled.connect(lambda v: self._set("enabled", bool(v)))
         lay.addWidget(self.enabled)
@@ -43,6 +48,16 @@ class PlayTab(QWidget):
         check.setToolTip("Runs every active module now, like Run now on the Home tab")
         check.clicked.connect(win.run_now)
         row.addWidget(check)
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        self.tabs = {}
+        for view in ("tips", "deaths"):
+            b = QPushButton("")
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, v=view: self._show_view(v))
+            self.tabs[view] = b
+            row.addWidget(b)
+        row.addStretch(1)
         lay.addLayout(row)
         self.info = _wrap()
         lay.addWidget(self.info)
@@ -73,8 +88,21 @@ class PlayTab(QWidget):
         i = int(i)
         if 0 <= i < len(self.chars):
             self.guid = self.chars[i][0]
-            self.editing, self._drawn = "", None
+            self.editing, self._drawn, self.opened = "", None, None
             self.refresh()
+
+    def _show_view(self, view):
+        self.view, self.editing, self._drawn = view, "", None
+        self.refresh()
+
+    def _open(self, at):
+        """Open or close one recap."""
+        self.opened = self._opened() ^ {at}
+        self._drawn = None
+        self.refresh()
+
+    def _opened(self):
+        return {d["at"] for d in self.deaths[:1]} if self.opened is None else self.opened
 
     def _dismiss(self, tip_id):
         self.mod.hide(self.eng.ctx, self.guid, tip_id)
@@ -243,6 +271,26 @@ class PlayTab(QWidget):
         box.setEnabled(not old)
         return box
 
+    def _death_card(self, d):
+        box = QFrame()
+        box.setFrameShape(QFrame.StyledPanel)
+        v = QVBoxLayout(box)
+        is_open = d["at"] in self._opened()
+        head = QHBoxLayout()
+        title = _wrap(D.title(d))
+        f = title.font()
+        f.setBold(True)
+        title.setFont(f)
+        head.addWidget(title, 1)
+        b = QPushButton("Hide" if is_open else "Show")
+        b.setFlat(True)
+        b.clicked.connect(lambda _=False, at=d["at"]: self._open(at))
+        head.addWidget(b)
+        v.addLayout(head)
+        if is_open:
+            v.addWidget(_wrap(D.body(d)))
+        return box
+
     def _copy(self, macro, btn):
         QApplication.clipboard().setText(macro)
         btn.setText("Copied")
@@ -250,10 +298,12 @@ class PlayTab(QWidget):
 
     def _empty_text(self):
         if not self.cfg.get("enabled", True):
-            return "Play tips are off\nTick the box above to look for tips in your combat log."
+            return "Play tips are off\nTick the box above to look for tips and death recaps in your combat log."
         if not self.chars:
             return ("No combat log read yet\nIdiot Check - Mob Stats turns the log on for you, or type /combatlog "
-                    "in game. Tips show up after the companion's next run.")
+                    "in game. Tips and recaps show up after the companion's next run.")
+        if self.view == "deaths":
+            return "No recent deaths\nNothing to recap from the last days you played."
         if self.old:
             return "All tips dismissed\nUse the button below to see them again."
         return "No tips right now\nNothing in your recent log stands out."
@@ -262,8 +312,14 @@ class PlayTab(QWidget):
         body = QWidget()
         v = QVBoxLayout(body)
         self.empty = _wrap(self._empty_text())
-        self.empty.setVisible(not self.shown)
+        self.empty.setVisible(not (self.deaths if self.view == "deaths" else self.shown))
         v.addWidget(self.empty)
+        if self.view == "deaths":
+            for d in self.deaths:
+                v.addWidget(self._death_card(d))
+            v.addStretch(1)
+            self.scroll.setWidget(body)
+            return
         for t in self.shown:
             v.addWidget(self._card(t, False))
         if self.show_old:
@@ -294,23 +350,30 @@ class PlayTab(QWidget):
             self.who.blockSignals(False)
         self.shown = self.mod.tips(ctx, self.guid) if on else []
         self.old = self.mod.tips(ctx, self.guid, hidden=True) if on else []
+        self.deaths = self.mod.deaths(ctx, self.guid)[:DEATHS_SHOWN] if on else []
+        for view, name, n in (("tips", "Tips", len(self.shown)), ("deaths", "Deaths", len(self.deaths))):
+            self.tabs[view].setText(f"{name} ({n})" if n else name)
+            self.tabs[view].setChecked(view == self.view)
         here = {x["id"] for x in self.shown + self.old}
         self.rest = {i: n for i, n in self.mod.notes(ctx, self.guid).items() if i not in here} if on else {}
         t = self.mod.totals(ctx, self.guid)
-        if t["days"]:
+        if self.view == "deaths":
+            self.info.setText("\n".join(x for x in (D.often_ready(self.deaths), GUESS) if x))
+        elif t["days"]:
             n = len(t["days"])
             text = (f"From your last {n} days played. " if n > 1 else "From one day played. ")
             text += f"Last checked: {ago(ctx.states['play'].get('last_run'))}. {HONEST}"
             if not self.mod.is_mage(t):
                 text += " Some macro tips are only for mages so far."
-            self.info.setText(text)
-        self.info.setVisible(bool(t["days"]) and on)
-        n = len(self.old)
+            procs = P.proc_line(t)
+            self.info.setText(f"{text}\n{procs}" if procs else text)
+        self.info.setVisible(bool(self.deaths if self.view == "deaths" else t["days"]) and on)
+        n = len(self.old) if self.view == "tips" else 0
         self.dismissed.setText(f"{n} dismissed tip{'' if n == 1 else 's'} - {'hide' if self.show_old else 'show'}")
         self.dismissed.setVisible(n > 0)
         self.restore.setVisible(n > 0 and self.show_old)
         want = json.dumps([self.shown, self.old if self.show_old else len(self.old), on, len(chars),
-                           self.rest])
+                           self.rest, self.view, self.deaths, sorted(self._opened())])
         if self._drawn is None or (want != self._drawn and not self.editing):  # keep the scroll and what you're typing
             self._drawn = want
             self._draw()

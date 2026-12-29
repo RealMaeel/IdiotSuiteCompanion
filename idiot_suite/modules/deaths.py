@@ -1,0 +1,201 @@
+"""Death recaps for the Play tab: what hit you before you died, and which defensive spells looked ready.
+
+The log gives your health after every hit, so a recap is counted, not guessed. "Ready" is worked out from your
+last use and the spell's normal cooldown. A spell you never cast in a log can't show up: the log doesn't say
+what you know.
+"""
+import datetime
+import re
+import time
+
+from ..vendor.mobstats_core import MINE, TYPE_PLAYER, flags
+
+WINDOW = 10.0     # seconds before the death that count
+KEPT = 20         # deaths kept per character
+FAIR = 3.0        # a spell has to be ready this long before the death to be worth a mention
+DRY = 0.05        # under this share of your mana counts as out of mana
+
+# Defensive spells and escapes -> cooldown in seconds, from the Forever game data in WoWSims (MIT). Talents only
+# make them shorter. Short fillers (Gouge, Shield Block) and spells without a cooldown (Mana Shield) are left out.
+COOLDOWNS = {
+    "Blink": 15, "Frost Nova": 25, "Ice Barrier": 30, "Ice Block": 300,
+    "Evasion": 300, "Sprint": 300, "Vanish": 300, "Blind": 300,
+    "Shield Wall": 900, "Last Stand": 180, "Intimidating Shout": 180,
+    "Divine Shield": 300, "Divine Protection": 300, "Lay on Hands": 1200, "Blessing of Protection": 300,
+    "Hammer of Justice": 60,
+    "Psychic Scream": 30, "Fade": 30, "Desperate Prayer": 600,
+    "Barkskin": 60, "Frenzied Regeneration": 180, "Nature's Swiftness": 180, "Nature's Grasp": 60,
+    "Feign Death": 30, "Deterrence": 300,
+    "Death Coil": 120, "Howl of Terror": 40,
+    "Healing Potion": 120,
+}
+POTION = "Healing Potion"
+SAME_COOLDOWN = {"Restore Mana": POTION}  # mana potions
+HITS = ("SWING_DAMAGE_LANDED", "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "ENVIRONMENTAL_DAMAGE")
+EVENTS = HITS + ("UNIT_DIED",)
+
+
+def moment(stamp):
+    """'12/19/2026 20:01:02.123-6' -> seconds that keep counting past midnight."""
+    m = re.match(r"(\d+)/(\d+)(?:/(\d+))?\s+(\d+):(\d+):(\d+(?:\.\d+)?)", stamp)
+    if not m:
+        return 0.0
+    try:
+        day = datetime.date(int(m[3]) if m[3] else datetime.date.today().year, int(m[1]), int(m[2]))
+    except ValueError:
+        return 0.0
+    return day.toordinal() * 86400 + int(m[4]) * 3600 + int(m[5]) * 60 + float(m[6])
+
+
+def when(at):
+    """moment() -> "2026-12-19 20:01:02"."""
+    day, secs = divmod(int(at), 86400)
+    return f"{datetime.date.fromordinal(day)} {secs // 3600:02d}:{secs // 60 % 60:02d}:{secs % 60:02d}"
+
+
+def read_hit(ev, f):
+    """(ability, amount, too much, health left, most health, mana share or -1) of a damage line; None if it has
+    no health in it. The end of the line is: amount, before armor, overkill, school, 6 more, and for spells ST/AOE."""
+    end = f[:-1] if f[-1] in ("ST", "AOE") else f
+    at = 12 if ev.startswith(("SPELL", "RANGE")) else 9  # where the details of the one who was hit start
+    if len(end) < at + 26 or f[at] != f[5]:
+        return None
+    try:
+        amount, over = int(end[-10]), max(0, int(end[-8]))
+        left, most = int(f[at + 2]), int(f[at + 3])
+        mana = int(f[at + 11]) / int(f[at + 12]) if f[at + 10] == "0" and int(f[at + 12]) > 0 else -1
+    except ValueError:
+        return None
+    what = f[10] if at == 12 else end[-11] if ev.startswith("ENV") else "Melee"
+    return what, amount, over, left, most, mana
+
+
+class Recaps:
+    """Follows your hits and spells and adds a recap to chars[guid]["deaths"] when you die.
+    live: what to remember until the next run, so a death right after one isn't missing its first half."""
+
+    def __init__(self, chars, live=None):
+        self.chars = chars
+        self.live = live if isinstance(live, dict) else {}
+
+    def _me(self, guid):
+        return self.live.setdefault(guid, {"hits": [], "used": {}, "fails": []})
+
+    def cast(self, guid, spell, at):
+        spell = SAME_COOLDOWN.get(spell, spell)
+        if spell in COOLDOWNS:
+            self._me(guid)["used"][spell] = at
+
+    def failed(self, guid, spell, why, at):
+        me = self._me(guid)
+        me["fails"] = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW] + [[at, spell, why]]
+
+    def line(self, ev, f, at):
+        if not flags(f[7]) & MINE or not flags(f[7]) & TYPE_PLAYER or not f[5].startswith("Player-"):
+            return
+        me = self._me(f[5])
+        if ev == "UNIT_DIED":
+            self._died(f[5], f[6], me, at)
+            me["hits"], me["fails"] = [], []
+            return
+        hit = read_hit(ev, f)
+        if hit:
+            who = "" if ev.startswith("ENV") else "Another player" if f[1].startswith("Player-") and f[1] != f[5] \
+                else f[2] if f[2] and f[2] != "nil" else "Something unseen"
+            me["hits"] = [h for h in me["hits"] if 0 <= at - h[0] <= WINDOW] + [[at, f[1], who, *hit]]
+
+    def _died(self, guid, name, me, at):
+        hits = [h for h in me["hits"] if 0 <= at - h[0] <= WINDOW]
+        if not hits or hits[-1][6] > 0 or at - hits[-1][0] > 1:
+            return  # no killing blow: Feign Death, or a line is missing
+        by = {}
+        for _, _, who, what, amount, over, *_ in hits:
+            total, n = by.get((who, what), (0, 0))
+            by[who, what] = total + amount - over, n + 1
+        last, first = hits[-1], hits[0]
+        mana = [h[8] for h in hits if h[6] > 0]  # the killing blow already shows none left
+        dry = bool(mana) and 0 <= mana[-1] < DRY
+        fails = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW]
+        no_mana = {s for _, s, why in fails if why == "Not enough mana"}
+        waiting = no_mana | {s for _, s, why in fails if why in ("Not yet recovered", "Item is not ready yet")}
+        ready, used = [], []
+        for s, cd in COOLDOWNS.items():
+            ago = at - me["used"][s] if s in me["used"] else None
+            if ago is None:
+                continue
+            if 0 <= ago <= WINDOW + 5:
+                used.append([s, round(ago)])
+            elif ago - cd >= FAIR and s not in waiting and not (dry and s != POTION):
+                ready.append(s)
+        ch = self.chars.setdefault(guid, {"name": name, "days": {}})
+        deaths = ch.setdefault("deaths", {})
+        deaths[when(at)] = {
+            "who": last[2], "what": last[3], "hit": last[4], "from": first[6] + first[4] - first[5], "max": first[7],
+            "secs": round(at - first[0], 1), "enemies": len({h[1] for h in hits if h[2]}),
+            "by": [[who, what, *v] for (who, what), v in sorted(by.items(), key=lambda x: (-x[1][0], x[0]))],
+            "held": sorted({why.rsplit(" ", 1)[1] for _, _, why in fails
+                            if re.fullmatch(r"Can't do that while (stunned|silenced|feared|asleep|charmed)", why)}),
+            "dry": dry, "no_mana": sorted(no_mana),
+            "ready": ready, "used": sorted(used, key=lambda x: x[1])}
+        for old in sorted(deaths)[:-KEPT]:
+            del deaths[old]
+
+
+# ---------------------------------------------------------------- in words
+def _source(who, what):
+    return f"{who} ({what})" if who else what  # falling, fire and drowning have no "who"
+
+
+def title(d):
+    """One line for a death: when, and what landed the killing blow."""
+    t = datetime.datetime.strptime(d["at"], "%Y-%m-%d %H:%M:%S")
+    text = f"{t:%b} {t.day}, {t.hour % 12 or 12}:{t:%M %p}: {_source(d['who'], d['what'])}"
+    if d["enemies"] > 1:
+        text += f", {d['enemies']} enemies"
+    return text + "".join(f", {x}" for x in d["held"])
+
+
+def body(d):
+    """The recap as lines of plain text."""
+    out = [f"You had {d['from']:,} of {d['max']:,} health {d['secs']:g} seconds before you died."]
+    if d["held"]:
+        out.append(f"You were {' and '.join(d['held'])} for part of it.")
+    if d["dry"]:
+        out.append("You were almost out of mana.")
+    out += ["", "What hit you:"]
+    for who, what, total, n in d["by"]:
+        last = ", with the killing blow" if (who, what) == (d["who"], d["what"]) else ""
+        out.append(f"  {_source(who, what)}: {total:,} in {n} hit{'' if n == 1 else 's'}{last}")
+    more = []
+    if d["used"]:
+        more.append("Used: " + ", ".join(f"{s} ({n:g} s before)" for s, n in d["used"]))
+    if d["no_mana"]:
+        more.append("Not enough mana for: " + ", ".join(d["no_mana"]))
+    if d["ready"]:
+        more.append("Looked ready: " + ", ".join(s + " (if you had one)" * (s == POTION) for s in d["ready"]))
+    return "\n".join(out + [""] * bool(more) + more)
+
+
+def often_ready(found):
+    """What looked ready in several of these deaths, most often first; "" if nothing did."""
+    count = {}
+    for d in found:
+        for s in d["ready"]:
+            count[s] = count.get(s, 0) + 1
+    top = [f"{s} in {n}" for s, n in sorted(count.items(), key=lambda x: (-x[1], x[0])) if n >= 2]
+    return f"Looked ready in your last {len(found)} deaths: {', '.join(top)}." if top else ""
+
+
+def sound(deaths):
+    """True if this looks like recaps (they can come from a shared file)."""
+    text = lambda v: isinstance(v, str)
+    num = lambda v: type(v) in (int, float) and 0 <= v < 1e9
+    rows = lambda v, *kinds: isinstance(v, list) and all(
+        isinstance(r, list) and len(r) == len(kinds) and all(k(x) for k, x in zip(kinds, r)) for r in v)
+    texts = lambda v: isinstance(v, list) and all(text(x) for x in v)
+    kinds = {"who": text, "what": text, "hit": num, "from": num, "max": num, "secs": num, "enemies": num,
+             "by": lambda v: rows(v, text, text, num, num), "held": texts, "dry": lambda v: isinstance(v, bool),
+             "no_mana": texts, "ready": texts, "used": lambda v: rows(v, text, num)}
+    return isinstance(deaths, dict) and all(
+        re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", at) and isinstance(d, dict) and set(d) == set(kinds)
+        and all(ok(d[k]) for k, ok in kinds.items()) for at, d in deaths.items())
