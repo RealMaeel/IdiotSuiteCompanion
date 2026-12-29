@@ -366,7 +366,7 @@ def test_play_tab(qt, data_dir, fake_wow):
         assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"] and tab.rest == {}
         # deaths: the newest is open, the others open on request
         rec = {"who": "Boar", "what": "Melee", "hit": 5, "from": 20, "max": 90, "secs": 4.0, "enemies": 2,
-               "by": [["Boar", "Melee", 20, 3]], "held": [], "dry": False, "no_mana": [], "ready": ["Blink"], "free": [], "bags": None, "used": []}
+               "by": [["Boar", "Melee", 20, 3]], "held": [], "dry": False, "no_mana": [], "ready": ["Blink"], "free": [], "bags": None, "broken": [], "used": []}
         old, new = "2026-12-19 20:00:00", "2026-12-19 21:00:00"
         tab.mod.deaths = lambda ctx, guid: [dict(rec, at=new), dict(rec, at=old)]
         tab._show_view("deaths")

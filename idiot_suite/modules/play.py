@@ -19,15 +19,16 @@ from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import add_counts
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags, seconds
-from . import consumables, deaths, interrupts
+from . import consumables, deaths, gear, interrupts, spells
 from .mobstats import LOG_GLOB
 
 DAYS_USED = 10    # tips look at the last days you played, so fixed habits drop off
 DAYS_KEPT = 30
 EVENTS = ("SPELL_CAST_SUCCESS", "SPELL_CAST_START", "SPELL_CAST_FAILED", "SPELL_DAMAGE", "SPELL_INTERRUPT",
           "UNIT_DIED", "PARTY_KILL", "SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_REMOVED",
-          "SPELL_MISSED") + deaths.EVENTS
-VERSION = 6       # raise it when counting changes: the logs still there are read again
+          "SPELL_MISSED", "SPELL_PERIODIC_MISSED", *deaths.EVENTS,
+          *deaths.CONTROL_EVENTS)
+VERSION = 7       # raise it when counting changes: the logs still there are read again
 HOSTILE = 0x40
 CLOSE = 0.5       # seconds: a mob's death or an enemy's interrupt this near a stopped cast explains it
 
@@ -49,7 +50,7 @@ NO_TARGET = ("No target", "You have no target", "Invalid target", "Your target i
 # counts per spell, and those that go one level deeper
 FLAT = ("cast", "started", "on_friend", "on_enemy", "kicked", "died", "proc", "procs", "stopped",
         "my_stops")
-NESTED = ("failed", "switched", "enemy")
+NESTED = ("failed", "switched", "enemy", "dots", "ranks")
 PROC_ENDS = ("used", "ran_out", "after", "replaced")  # keys of "procs"
 
 
@@ -73,6 +74,7 @@ class Counter:
         self.stops = {}      # your GUID -> (time, day counts, spell, procs up) of the last stopped cast
         self.missile = {}    # (your GUID, spell) -> time of the last missile
         self.watch = interrupts.Watch(chars, self._day)
+        self.spells = spells.Watch(self.live, self._day)
         self.open = []       # stopped casts still without a cause: (time, GUID, day counts, spell)
 
     def line(self, raw):
@@ -90,6 +92,8 @@ class Counter:
             return
         ts, at = seconds(stamp), deaths.moment(stamp)
         self.watch.line(ev, f, at, stamp)
+        self.spells.line(ev, f, at, stamp)
+        self.recaps.control(ev, f, at)
         if ev in deaths.EVENTS:
             self.recaps.line(ev, f, at)
             if ev == "UNIT_DIED":
@@ -116,7 +120,7 @@ class Counter:
             if flags(f[7]) & HOSTILE:
                 self.fight[f[1]] = at  # Blizzard and the like are cast at no one, but they hit
             return
-        if ev in deaths.EVENTS or ev == "SPELL_MISSED":
+        if ev in deaths.EVENTS or ev.endswith("_MISSED"):
             return  # not a cast
         spell = f[10]
         if ev == "SPELL_INTERRUPT" or not spell or spell == "nil":
@@ -252,14 +256,40 @@ def show_name(name):
 
 def upgrade(data):
     """Counts from 0.10.0 lack what consumables need. Keep them: the logs behind them may be gone."""
-    if data.get("version") == 5:
+    old = data.get("version")
+    if old == 5:
         for ch in data.get("chars", {}).values():
             for d in ch.get("deaths", {}).values():
                 d.update(free=[], bags=None)
         for me in data.get("live", {}).get("deaths", {}).values():
             me["fails"] = []
-        data["version"] = VERSION
+    if old in (5, 6):  # 0.10.0 and before lack what the spell tips and broken crowd control need: run() catches up
+        for ch in data.get("chars", {}).values():
+            for d in ch.get("deaths", {}).values():
+                d["broken"] = []
+        data.update(version=VERSION, catch_up=True)
     return data
+
+
+def catch_up(data, files):
+    """Count what is new in this version from the part of the logs that was already read. Nothing else is counted twice."""
+    chars, live = {}, {}
+    counter = Counter(chars, live)
+    for p in files:
+        end = data.get("offsets", {}).get(os.path.basename(p), 0)
+        if 0 < end <= os.path.getsize(p):
+            for raw in logs.read_before(p, end):
+                counter.line(raw)
+    for guid, new in chars.items():
+        ch = data.get("chars", {}).get(guid)
+        for day, counts in new["days"].items() if ch else ():
+            if day in ch["days"]:
+                ch["days"][day].update({k: counts[k] for k in ("dots", "ranks") if k in counts})
+        for at, d in new.get("deaths", {}).items() if ch else ():
+            if at in ch.get("deaths", {}):
+                ch["deaths"][at]["broken"] = d["broken"]
+    for k in ("dots", "points"):
+        data.setdefault("live", {})[k] = live.get(k, {})
 
 
 def dry_spells(ch):
@@ -337,7 +367,7 @@ def enough_stops(t, s, n):
     return n >= 5 and starts > 0 and n / starts >= 0.15
 
 
-def tips(t, bodies=(), notes=None, dry=()):
+def tips(t, bodies=(), notes=None, dry=(), level=0):
     """Tips for one character, most useful first. t: totals(). bodies: macro_bodies(). notes: the player's
     comments, {tip id: {"text", "action", "spell"}}."""
     notes = notes or {}
@@ -400,6 +430,12 @@ def tips(t, bodies=(), notes=None, dry=()):
                         "Idiot Check - Range shows when you're close enough.", weight=far))
 
     out += proc_tips(t)
+    ticking = spells.dot_tip(t["dots"])
+    if ticking:
+        out.append(_tip("dots", *ticking[:3], weight=ticking[3]))
+    old = spells.rank_tip(t["ranks"], level)
+    if old:  # hiding it lasts until a newer rank comes along
+        out.append(_tip(f"ranks:{old[0]}", *old[1:4], weight=old[4]))
     left = consumables.tip(dry)
     if left:
         out.append(_tip("consumables", *left[:3], weight=left[3]))
@@ -559,6 +595,8 @@ class Play(Module):
         if not playing and ctx.sharing.due(self.state(ctx), "play"):
             return True
         data = self.data(ctx)
+        if data.get("catch_up"):
+            return not playing
         offsets = data.get("offsets", {}) if data.get("version") == VERSION else {}
         if not any(logs.has_new(p, offsets.get(os.path.basename(p), 0)) for p in self.log_files(ctx)) \
                 and not self._bags_due(ctx, data):
@@ -583,6 +621,8 @@ class Play(Module):
         if data.get("version") != VERSION:
             data = {"version": VERSION}
         old = data.get("offsets", {})
+        if data.pop("catch_up", False):
+            catch_up(data, self.log_files(ctx))
         offsets, n = {}, 0
         chars = data.setdefault("chars", {})
         counter = Counter(chars, data.setdefault("live", {}))
@@ -636,9 +676,19 @@ class Play(Module):
         if not ch:
             return []
         found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]),
-                     self.notes(ctx, guid), dry_spells(ch))
+                     self.notes(ctx, guid), dry_spells(ch), self.level(ctx, ch["name"]))
         gone = self.state(ctx).get("hidden", {}).get(guid, [])
         return [t for t in found if (t["id"] in gone) == hidden]
+
+    @staticmethod
+    def level(ctx, name):
+        """Your level as Idiot Check - Gear last saved it, 0 without it. It may save only the first name."""
+        full = show_name(name)
+        snaps = gear.read_snapshots(ctx.wow_dir, ctx.settings.get("account")) if ctx.wow_dir else {}
+        for want in (full, full.replace(" ", "-"), full.split(" ")[0]):
+            if want in snaps:
+                return snaps[want]["level"]
+        return 0
 
     def notes(self, ctx, guid):
         return self.state(ctx).get("notes", {}).get(guid, {})

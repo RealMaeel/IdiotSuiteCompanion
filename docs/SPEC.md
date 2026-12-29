@@ -98,6 +98,17 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   appears after 2 fights in which casts were refused for lack of mana while a mana potion or gem looked ready. Without a
   bag record (older deaths, setting off) nothing is said. Items and cooldowns come from WoWSims Forever's data. Mostly
   Gemini's design; its "3 refused casts in one fight" was left out because pressing a key a few times reaches it.
+- **Damage over time, spell ranks, broken crowd control** (RealMaeel, December 29, 2026), on the Play tab. Five ideas were first
+  checked on a real log. Left out: avoidable damage (the log can't tell what could be dodged) and fights above your level
+  (the danger list covers the mobs that hurt you). `modules/spells.py` counts, for spells that only do damage over
+  time, how many enemies died before one finished and how many of its ticks landed. The tip needs 10 landed, 5 and 40%
+  that died first, and at most 65% of the ticks. The rank tip compares the highest rank you cast with your level, which the
+  log doesn't have: it comes from Idiot Check - Gear, or at least from the ranks you cast. A spell also cast at its
+  newest rank never counts, and ranks from level 60 are left out because many come from books. Hiding it lasts until a
+  newer rank is available. Ranks and ticks are in `modules/spell_data.py`, generated from WoWSims Forever's data. A death
+  recap says who broke your last crowd control and with what, only if that mob then hit you; roots are left out, and other
+  players are never named. Mostly Gemini's design; its rule to count only casts made after you reached the level was left
+  out, because the log doesn't say when that was. Counts made by 0.10.0 are kept, and the logs still there are read once more for these.
 - **Danger list** (RealMaeel, December 29, 2026): `modules/danger.py`, counted by Mob Stats from the same log lines, per
   character, over the last 20 fights with each kind of mob. A mob is dangerous if its kind had a part in a death (30% of the
   damage in the last 15 seconds, and 20% of your health then or over the fight), or costs 40% of your health on average (60% if

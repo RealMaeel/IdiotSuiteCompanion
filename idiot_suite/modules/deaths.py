@@ -7,7 +7,7 @@ what you know.
 import datetime
 import re
 
-from ..vendor.mobstats_core import MINE, TYPE_PLAYER, flags
+from ..vendor.mobstats_core import MINE, TYPE_PLAYER, flags, npc_id
 from . import consumables
 from .danger import moment  # noqa: F401 (Play Tips uses it from here)
 
@@ -37,6 +37,11 @@ FORGET = 7 * 86400  # a spell not used for this long may be gone (new talents), 
 BUBBLES = ("Divine Shield", "Divine Protection", "Blessing of Protection")
 LOCKS = {"potion": ((POTION,), 120), "Recklessness": (("Shield Wall",), 900), "Retaliation": (("Shield Wall",), 900),
          **{s: (BUBBLES, 60) for s in BUBBLES}}
+# crowd control that ends when the target is hit. Roots aren't here: many break them on purpose
+CONTROL = ("Sap", "Gouge", "Blind", "Polymorph", "Freezing Trap Effect", "Freezing Trap", "Scatter Shot", "Repentance",
+           "Hibernate", "Shackle Undead", "Wyvern Sting")
+CONTROL_EVENTS = ("SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_BROKEN", "SPELL_AURA_BROKEN_SPELL")
+LONGEST = 60.0    # seconds: no crowd control lasts longer
 HITS = ("SWING_DAMAGE_LANDED", "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "ENVIRONMENTAL_DAMAGE")
 EVENTS = HITS + ("UNIT_DIED",)
 
@@ -92,6 +97,26 @@ class Recaps:
     def failed(self, guid, spell, why, at, sid=0):
         me = self._me(guid)
         me["fails"] = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW] + [[at, spell, why, consumables.GROUP.get(sid, "")]]
+
+    def control(self, ev, f, at):
+        """Remember your crowd control on mobs, and who broke it with what. Other players are never named."""
+        if ev not in CONTROL_EVENTS or not at or len(f) < 12 or not npc_id(f[5]) or f[10].split(":")[0] not in CONTROL:
+            return
+        key, mine = f"{f[5]} {f[10]}", flags(f[3]) & MINE
+        on = self.live.setdefault("control", {})
+        if "BROKEN" not in ev:
+            if mine and f[1].startswith("Player-"):
+                for k in [k for k, (_, since) in on.items() if not 0 <= at - since <= LONGEST]:
+                    del on[k]
+                on[key] = [f[1], at]
+            return
+        guid, since = on.pop(key, (None, 0))
+        if guid is None or not 0 <= at - since <= LONGEST:
+            return
+        by = "your" if mine and f[1] == guid else "your pet" if mine else "another player" if f[1].startswith("Player-") \
+            else "another player's pet" if f[1].startswith("Pet-") else ""
+        what = f[13] if ev.endswith("_SPELL") and len(f) > 13 else "melee hit"
+        self._me(guid)["broken"] = [at, f[5], f[10].replace(" Effect", ""), f[6], round(at - since, 1), by, what]
 
     def line(self, ev, f, at):
         if not at or not flags(f[7]) & MINE or not flags(f[7]) & TYPE_PLAYER or not f[5].startswith("Player-"):
@@ -158,9 +183,20 @@ class Recaps:
             "held": held,
             "dry": dry, "no_mana": sorted(no_mana),
             "ready": ready, "used": sorted(used, key=lambda x: x[1]),
-            "free": free, "bags": None}
+            "free": free, "bags": None,
+            "broken": self._broken(me, hits, at)}
         for old in sorted(deaths)[:-KEPT]:
             del deaths[old]
+
+
+    @staticmethod
+    def _broken(me, hits, at):
+        """Your last crowd control that broke, if that mob then hit you:
+        [[spell, mob, seconds it held, who, with what, seconds before the death]]"""
+        b = me.pop("broken", None)
+        if not b or not 0 <= at - b[0] <= WINDOW or not any(h[1] == b[1] and h[0] >= b[0] for h in hits):
+            return []
+        return [[*b[2:], round(at - b[0], 1)]]
 
 
 # ---------------------------------------------------------------- in words
@@ -177,6 +213,16 @@ def title(d):
     return text + "".join(f", {x}" for x in d["held"])
 
 
+def _secs(n):
+    return f"{n:g} second{'' if n == 1 else 's'}"
+
+
+def _broke(spell, mob, held, who, what, before):
+    by = f" by your {what}" if who == "your" else f" by {who} ({what})" if who else ""
+    return (f"Your {spell} on {mob} was broken {f'after {_secs(held)}' if held >= 0.1 else 'right away'}{by}, "
+            f"{f'{_secs(before)} before' if before >= 0.1 else 'right before'} you died.")
+
+
 def body(d):
     """The recap as lines of plain text."""
     before = "right before the killing blow" if d["secs"] < 0.1 else \
@@ -186,6 +232,7 @@ def body(d):
         out.append(f"You were {' and '.join(d['held'])} for part of it.")
     if d["dry"]:
         out.append("You were almost out of mana.")
+    out += [_broke(*b) for b in d["broken"]]
     out += ["", "What hit you:"]
     for who, what, total, n in d["by"]:
         last = ", with the killing blow" if (who, what) == (d["who"], d["what"]) else ""
@@ -228,7 +275,8 @@ def sound(deaths):
     texts = lambda v: isinstance(v, list) and all(text(x) for x in v)
     kinds = {"who": text, "what": text, "hit": num, "from": num, "max": num, "secs": num, "enemies": num,
              "by": lambda v: rows(v, text, text, num, num), "held": texts, "dry": lambda v: isinstance(v, bool),
-             "no_mana": texts, "ready": texts, "free": consumables.sound_free, "bags": consumables.sound_items, "used": lambda v: rows(v, text, num)}
+             "no_mana": texts, "ready": texts, "free": consumables.sound_free, "bags": consumables.sound_items, "used": lambda v: rows(v, text, num),
+             "broken": lambda v: rows(v, text, text, num, text, text, num)}
 
     def date(at):
         try:
