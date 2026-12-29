@@ -119,9 +119,9 @@ local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. 
 local function AddDangerLines(d)
   local c = d.k > 0 and KILLED or HARD
   GameTooltip:AddLine(format("%s (%s)", d.k > 0 and ("Killed you " .. Times(d.k)) or "Hits hard",
-    d.n == 1 and "one fight" or format("last %d fights", d.n)), c[1], c[2], c[3])
-  GameTooltip:AddLine(d.n == 1 and format("Health lost: %d%%", d.worst)
-    or format("Health lost per fight: %d%% on average, %d%% at worst", d.avg, d.worst), 0.85, 0.85, 0.85)
+    d.n == 1 and "one fight" or format(d.n < 20 and "%d fights" or "last %d fights", d.n)), c[1], c[2], c[3])
+  GameTooltip:AddLine(d.n == 1 and format("Damage taken: %d%% of your health", d.worst)
+    or format("Damage taken per fight: %d%% of your health on average, %d%% at worst", d.avg, d.worst), 0.85, 0.85, 0.85)
   if d.by ~= "" then GameTooltip:AddLine("Most damage from: " .. d.by, 0.85, 0.85, 0.85) end
   GameTooltip:AddLine(" ")
 end
@@ -296,6 +296,8 @@ local function UpdateDanger(id)
     local c = d.k > 0 and KILLED or HARD
     dangerLine.text:SetText(d.k > 0 and (d.k > 1 and format("KILLED YOU (%dx)", d.k) or "KILLED YOU") or "HITS HARD")
     dangerLine.text:SetTextColor(c[1], c[2], c[3], 1)
+    local w = dangerLine.text.GetStringWidth and dangerLine.text:GetStringWidth()
+    dangerLine:SetWidth(type(w) == "number" and w > 0 and w + 4 or 160) -- no wider: it catches the mouse
   end
   dangerLine:SetShown(d and true or false)
   -- ENRAGED goes above the warning, or takes its place when there is none
@@ -492,7 +494,8 @@ function D.Update(valuesOnly)
   end
 
   holder:Show()
-  if not valuesOnly then UpdateIcons(id, name, ctype); UpdateDanger(id); D.UpdateEnraged() end
+  if not valuesOnly then UpdateIcons(id, name, ctype); UpdateDanger(id); D.UpdateEnraged()
+  elseif dangerLine:IsShown() and ns.Read(UnitIsDeadOrGhost, "target") then UpdateDanger(id) end -- it just died
 end
 
 ---------------------------------------------------------------- setup

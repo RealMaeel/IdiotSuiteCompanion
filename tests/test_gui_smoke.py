@@ -365,9 +365,9 @@ def test_play_tab(qt, data_dir, fake_wow):
         tab._remove_note("cursor:Blizzard")
         assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"] and tab.rest == {}
     # the danger list is Mob Stats' count, so it stays when the tips are off
-    fight = [1, 45, 0, "Melee", 45]
+    fight = [1, 45, 0, {"Melee": 45}]
     eng.module("mobstats").dangers = lambda ctx: {ME: {"name": "Me", "mobs": {
-        "7": {"name": "Boar", "fights": [fight, fight]}, "8": {"name": "Ogre", "fights": [[2, 90, 1, "Smash", 80]]}}}}
+        "7": {"name": "Boar", "fights": [fight, fight]}, "8": {"name": "Ogre", "fights": [[2, 90, 1, {"Smash": 80}]]}}}}
     tab._show_view("danger")
     if qt == "real":
         assert tab.tabs["danger"].text() == "Danger list (2)" and tab.dismissed.isHidden()

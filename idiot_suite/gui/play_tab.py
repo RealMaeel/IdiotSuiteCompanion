@@ -12,8 +12,9 @@ from ..modules import play as P
 from .common import STATE_COLORS, ago
 
 HONEST = "Combat logs don't show key presses, your current target, or why a cast was stopped."
-DANGER = ("Mobs that killed you or usually cost you a lot of health, from your last 20 fights with each. In game, Idiot "
-          "Check - Mob Stats shows KILLED YOU or HITS HARD when you target one. New findings reach the game when you log in "
+DANGER = ("Mobs that killed you or usually cost you a lot of health, from your last 20 fights with each. Healing isn't "
+          "taken off. In game, Idiot Check - Mob Stats shows KILLED YOU or HITS HARD when you target one, except mobs 8 "
+          "or more levels below you. New findings reach the game when you log in "
           "or type /reload.")
 RED = "#c0392b"
 
@@ -35,6 +36,7 @@ class PlayTab(QWidget):
         self.guid, self.chars, self.shown, self.old = "", [], [], []
         self.show_old, self._drawn = False, None
         self.dangers, self.view = [], "tips"
+        self.counting, self.has_fights = True, False  # Mob Stats on; this character has fights
         self.editing, self.rest = "", {}  # tip id with an open comment box; comments whose tip isn't showing
         lay = QVBoxLayout(self)
 
@@ -267,7 +269,7 @@ class PlayTab(QWidget):
 
     def _danger_table(self):
         t = QTableWidget(len(self.dangers), 6)
-        t.setHorizontalHeaderLabels(["Mob", "Fights", "Killed you", "Health lost per fight", "Worst fight", "Most damage from"])
+        t.setHorizontalHeaderLabels(["Mob", "Fights", "Killed you", "Average damage taken", "Worst fight", "Most damage from"])
         t.verticalHeader().setVisible(False)
         t.setEditTriggers(QTableWidget.NoEditTriggers)
         t.setSelectionMode(QTableWidget.NoSelection)
@@ -292,11 +294,11 @@ class PlayTab(QWidget):
 
     def _empty_text(self):
         if self.view == "danger":
-            if not self.eng.settings.module("mobstats").get("enabled", True):
+            if not self.counting:
                 return "The danger list needs Mob Stats\nTurn it on in the Mob Stats tab to count what mobs do to you."
-            if not self.chars:
-                return ("No combat log read yet\nIdiot Check - Mob Stats turns the log on for you, or type /combatlog "
-                        "in game. The list fills up after the companion's next run.")
+            if not self.has_fights:
+                return ("No fights counted for this character yet\nIdiot Check - Mob Stats turns the log on for you, or type "
+                        "/combatlog in game. The list fills up after the companion's next run.")
             return "No dangerous mobs right now\nNothing killed you or cost you a lot of health in your recent fights."
         if not self.cfg.get("enabled", True):
             return "Play tips are off\nTick the box above to look for tips in your combat log."
@@ -349,6 +351,9 @@ class PlayTab(QWidget):
             self.who.blockSignals(False)
         self.shown = self.mod.tips(ctx, self.guid) if on else []
         self.old = self.mod.tips(ctx, self.guid, hidden=True) if on else []
+        self.counting = bool(self.eng.settings.module("mobstats").get("enabled", True))
+        self.has_fights = self.guid in fights
+        self.enabled.setVisible(self.view != "danger")  # it's only about the tips
         self.dangers = X.dangerous(fights.get(self.guid))
         for view, name, n in (("tips", "Tips", len(self.shown)), ("danger", "Danger list", len(self.dangers))):
             self.tabs[view].setText(f"{name} ({n})" if n else name)
@@ -371,7 +376,7 @@ class PlayTab(QWidget):
         self.dismissed.setVisible(n > 0)
         self.restore.setVisible(n > 0 and self.show_old)
         want = json.dumps([self.shown, self.old if self.show_old else len(self.old), on, len(chars),
-                           self.rest, self.view, self.dangers])
+                           self.rest, self.view, self.dangers, self.counting, self.has_fights])
         if self._drawn is None or (want != self._drawn and not self.editing):  # keep the scroll and what you're typing
             self._drawn = want
             self._draw()

@@ -81,10 +81,11 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   name in the text and the player confirms the effect, so it works without the LLM. Stopping a cast to use a Missile
   Barrage proc is seen in the log and never counts. Arcane Missiles is logged once per missile and counted per cast.
 - **Danger list** (RealMaeel, December 29, 2026): `modules/danger.py`, counted by Mob Stats from the same log lines, per
-  character, over the last 20 fights with each kind of mob. A mob is dangerous if it had a part in a death (30% of the
-  damage in the last 15 seconds, and 20% of your health in that fight), or costs 40% of your health on average (60% if
+  character, over the last 20 fights with each kind of mob. A mob is dangerous if its kind had a part in a death (30% of the
+  damage in the last 15 seconds, and 20% of your health then or over the fight), or costs 40% of your health on average (60% if
   there was only one fight). Shown on the Play tab; `MobStatsLearned.lua` hands the dangerous ones to the addon, which
-  shows KILLED YOU or HITS HARD above the target, not for mobs 8+ levels below. Gemini's design, except that it wanted
+  shows KILLED YOU or HITS HARD above the target, not for mobs 8+ levels below. Mobs not fought for 30 days drop
+  off. Gemini's design, except that it wanted
   50% over 3 fights: on real logs that missed the elites met once or twice, which are the ones worth a warning.
 - **Sharing between the player's own computers** (RealMaeel, December 27, 2026). Off until the player picks a folder that Google
   Drive, OneDrive or similar syncs; the companion has no sign-in and sends nothing itself. This is the one exception to

@@ -114,7 +114,8 @@ class MobStats(Module):
         mobs = data.get("mobs", {})
         atomic.write_json(self.data_path(ctx), data)
         # only our own counts go out; the others' are added for the addon and never saved with ours
-        ctx.sharing.put("mobs", {"mobs": mobs, "danger": danger.known(data["danger"])} if mobs else None)
+        fights = danger.known(data["danger"])
+        ctx.sharing.put("mobs", {"mobs": mobs, "danger": fights} if mobs or fights else None)
         ctx.sharing.mark(self.state(ctx), "mobs")
         for other in ctx.sharing.others("mobs"):
             mobs = add_counts(mobs, shared_mobs(other))
