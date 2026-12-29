@@ -155,3 +155,10 @@ def test_what_to_let_through():
             for i in range(3)]
     both = [x for i in range(3) for x in (chip[2 * i], chip[2 * i + 1], slow[i])]
     assert "through" not in tip(count(MAGE + bolts(5) + both))["try"]
+
+
+def test_your_own_hits_are_not_failed_casts():
+    dot = combat_line("SPELL_PERIODIC_DAMAGE", f'{MOB},3,"Fireball",0x4,5,0,4,0,0,0,nil,nil,nil,nil')
+    shot = combat_line("RANGE_DAMAGE", f'{MOB},4,"Shoot",0x4,5,0,4,0,0,0,nil,nil,nil,nil')
+    miss = combat_line("SPELL_MISSED", f'{MOB},3,"Fireball",0x4,RESIST,nil')
+    assert count(MAGE + [dot, shot, miss])["failed"] == {}

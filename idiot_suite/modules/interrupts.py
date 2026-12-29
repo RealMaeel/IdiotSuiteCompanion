@@ -4,9 +4,6 @@ The log shows when an enemy starts a cast and when it lands on you. It doesn't s
 physical ones (bow shots) are left out and a spell somebody was seen stopping is marked as such. It doesn't say
 whether you were in range either, so what your interrupt could have stopped is always "up to".
 """
-import datetime
-import re
-
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags
 
 EVENTS = ("SPELL_CAST_START", "SPELL_CAST_SUCCESS", "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "SPELL_AURA_APPLIED",
@@ -50,18 +47,6 @@ def my_interrupt(cast):
     return None, ""
 
 
-def moment(stamp):
-    """'12/19/2026 20:01:02.123-6' -> seconds that keep counting past midnight."""
-    m = re.match(r"(\d+)/(\d+)(?:/(\d+))?\s+(\d+):(\d+):(\d+(?:\.\d+)?)", stamp)
-    if not m:
-        return 0.0
-    try:
-        day = datetime.date(int(m[3]) if m[3] else datetime.date.today().year, int(m[1]), int(m[2]))
-    except ValueError:
-        return 0.0
-    return day.toordinal() * 86400 + int(m[4]) * 3600 + int(m[5]) * 60 + float(m[6])
-
-
 def _hit(f):
     """(damage, most health or 0) of a spell damage line, with or without the game's advanced logging."""
     end = f[:-1] if f[-1] in ("ST", "AOE") else f
@@ -97,10 +82,10 @@ class Watch:
             self.mine[guid] = spell
         return self.mine[guid]
 
-    def line(self, ev, f, stamp):
+    def line(self, ev, f, ts, stamp):
+        """ts: deaths.moment(stamp)."""
         if ev not in EVENTS or len(f) < 12:
             return
-        ts = moment(stamp)
         to_me = bool(flags(f[7]) & MINE and flags(f[7]) & TYPE_PLAYER)
         if flags(f[3]) & MINE and f[1].startswith("Player-"):
             self.me = (f[1], f[2])

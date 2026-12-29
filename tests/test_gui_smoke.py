@@ -364,6 +364,21 @@ def test_play_tab(qt, data_dir, fake_wow):
         assert tab.shown == [] and tab.rest["cursor:Blizzard"]["text"] == "I like the circle"
         tab._remove_note("cursor:Blizzard")
         assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"] and tab.rest == {}
+        # deaths: the newest is open, the others open on request
+        rec = {"who": "Boar", "what": "Melee", "hit": 5, "from": 20, "max": 90, "secs": 4.0, "enemies": 2,
+               "by": [["Boar", "Melee", 20, 3]], "held": [], "dry": False, "no_mana": [], "ready": ["Blink"], "used": []}
+        old, new = "2026-12-19 20:00:00", "2026-12-19 21:00:00"
+        tab.mod.deaths = lambda ctx, guid: [dict(rec, at=new), dict(rec, at=old)]
+        tab._show_view("deaths")
+        assert tab.tabs["deaths"].text() == "Deaths (2)" and tab._opened() == {new}
+        assert tab.info.text().startswith("Looked ready in your last 2 deaths: Blink in 2.")
+        assert tab.dismissed.isHidden() and tab.empty.isHidden()
+        tab._open(old)
+        assert tab._opened() == {new, old}
+        tab._open(new)
+        assert tab._opened() == {old}
+        tab._show_view("tips")
+        assert "Blizzard" in tab.shown[0]["title"]
     # the danger list is Mob Stats' count, so it stays when the tips are off
     fight = [1, 45, 0, {"Melee": 45}]
     eng.module("mobstats").dangers = lambda ctx: {ME: {"name": "Me", "mobs": {

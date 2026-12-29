@@ -85,6 +85,12 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   physical ones are left out and spells seen being stopped are named. What the interrupt could have stopped counts one
   cast per cooldown and only casts that took 5% of your health or more; the log doesn't show range, so it reads "up to".
   The tip appears from 5 such casts. Pet interrupts, stuns and enemy heals aren't covered, and enemy players never are.
+- **Death recaps and unused procs** (RealMaeel, December 29, 2026), on the Play tab. A recap (`modules/deaths.py`) covers up to 10
+  seconds before a death: health, damage by enemy and ability, stuns, mana, and defensive spells used or that looked
+  ready. "Ready" comes from the last use and the normal cooldown (from WoWSims Forever's spell data), so the tab says so;
+  a spell never cast in a log can't show. The last 20 deaths are kept, 10 shown, and enemy players are never named.
+  Free Arcane Missiles (Missile Barrage, 15 seconds) are counted as used, run out in or after a fight, or replaced. The
+  tab always shows the count; a tip appears only from 5 wasted in fights and 10%.
 - **Danger list** (RealMaeel, December 29, 2026): `modules/danger.py`, counted by Mob Stats from the same log lines, per
   character, over the last 20 fights with each kind of mob. A mob is dangerous if its kind had a part in a death (30% of the
   damage in the last 15 seconds, and 20% of your health then or over the fight), or costs 40% of your health on average (60% if
