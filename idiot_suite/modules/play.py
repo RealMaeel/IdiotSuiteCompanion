@@ -26,7 +26,7 @@ DAYS_USED = 10    # tips look at the last days you played, so fixed habits drop 
 DAYS_KEPT = 30
 EVENTS = ("SPELL_CAST_SUCCESS", "SPELL_CAST_START", "SPELL_CAST_FAILED", "SPELL_DAMAGE", "SPELL_INTERRUPT",
           "UNIT_DIED", "PARTY_KILL", "SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_REMOVED",
-          "SPELL_PERIODIC_DAMAGE")
+          "SPELL_PERIODIC_DAMAGE", "SPELL_MISSED")
 VERSION = 4       # raise it when counting changes: the logs still there are read again
 HOSTILE = 0x40
 CLOSE = 0.5       # seconds: a mob's death or an enemy's interrupt this near a stopped cast explains it
@@ -78,7 +78,7 @@ class Counter:
         if len(f) < 9:
             return
         ts = seconds(stamp)
-        self.watch.line(ev, f, ts, stamp)
+        self.watch.line(ev, f, stamp)
         if ev in ("UNIT_DIED", "PARTY_KILL"):
             if abs(ts - self.fought.get(f[5], -99)) < 10:
                 self.deaths = [t for t in self.deaths if abs(ts - t) < 5] + [ts]
@@ -90,7 +90,7 @@ class Counter:
             return
         if not flags(f[3]) & MINE or not f[1].startswith("Player-") or len(f) < 12:
             return
-        if ev == "SPELL_PERIODIC_DAMAGE":
+        if ev in ("SPELL_PERIODIC_DAMAGE", "SPELL_MISSED"):
             return
         if ev == "SPELL_DAMAGE":
             self.fought[f[5]] = ts
@@ -435,7 +435,8 @@ class Play(Module):
 
         return (isinstance(ch, dict) and isinstance(ch.get("name"), str) and isinstance(ch.get("days"), dict)
                 and all(isinstance(d, dict) and all(
-                    isinstance(v, dict) and all(counts(x) for x in v.values()) if kind in NESTED
+                    isinstance(v, dict) and all(counts(x) for x in v.values()) and (kind != "enemy" or interrupts.sound(v))
+                    if kind in NESTED
                     else kind in FLAT and counts(v) for kind, v in d.items()) for d in ch["days"].values()))
 
     def log_files(self, ctx):
