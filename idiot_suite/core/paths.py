@@ -13,6 +13,7 @@ SUITE_ADDONS = {
     "IdiotCheck_MobStats": "Idiot Check - Mob Stats",
     "IdiotCheck_Range": "Idiot Check - Range",
     "IdiotCheck_Gear": "Idiot Check - Gear",
+    "IdiotPrep": "Idiot Prep",
 }
 
 

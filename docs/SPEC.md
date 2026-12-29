@@ -100,6 +100,11 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   Changes count from the logout or `/reload` that saved them. A wiped WTF folder removes nothing elsewhere. A computer
   without the LLM uses what the others' LLM learned. With several WoW accounts on one PC, only the account picked in
   Settings is shared.
+- **Idiot Prep**, a sixth addon (RealMaeel, December 29, 2026): for the zones a character can level in, the quest items to buy or
+  gather beforehand, and Auctionator shopping lists of what is missing. In game only; the companion just installs it.
+  Quests come from the player's own QuestieDB addon at run time, never bundled. "Instant" means bringing the items
+  finishes the quest; only those show at first. Gemini's design, plus a "Send All Zones" button for one combined list,
+  because RealMaeel wants to shop for many zones in one trip. Vendor items stay off the lists unless asked for.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview
