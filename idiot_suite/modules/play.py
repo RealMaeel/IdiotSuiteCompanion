@@ -290,6 +290,7 @@ def catch_up(data, files):
                 ch["deaths"][at]["broken"] = d["broken"]
     for k in ("dots", "points"):
         data.setdefault("live", {})[k] = live.get(k, {})
+    data["live"].setdefault("deaths", {})["control"] = live["deaths"].get("control", {})
 
 
 def dry_spells(ch):
@@ -367,7 +368,7 @@ def enough_stops(t, s, n):
     return n >= 5 and starts > 0 and n / starts >= 0.15
 
 
-def tips(t, bodies=(), notes=None, dry=(), level=0):
+def tips(t, bodies=(), notes=None, dry=(), level=0, gone=()):
     """Tips for one character, most useful first. t: totals(). bodies: macro_bodies(). notes: the player's
     comments, {tip id: {"text", "action", "spell"}}."""
     notes = notes or {}
@@ -430,12 +431,11 @@ def tips(t, bodies=(), notes=None, dry=(), level=0):
                         "Idiot Check - Range shows when you're close enough.", weight=far))
 
     out += proc_tips(t)
-    ticking = spells.dot_tip(t["dots"])
+    ticking = spells.dot_tip(t["dots"], max(level, spells.least_level(t["ranks"])))
     if ticking:
         out.append(_tip("dots", *ticking[:3], weight=ticking[3]))
-    old = spells.rank_tip(t["ranks"], level)
-    if old:  # hiding it lasts until a newer rank comes along
-        out.append(_tip(f"ranks:{old[0]}", *old[1:4], weight=old[4]))
+    hid = [*gone, *(i for i, x in notes.items() if x.get("action") == "hide")]
+    out += [_tip(*x[:4], weight=x[4]) for x in spells.rank_tips(t["ranks"], level, hid)]
     left = consumables.tip(dry)
     if left:
         out.append(_tip("consumables", *left[:3], weight=left[3]))
@@ -675,9 +675,9 @@ class Play(Module):
         ch = self.chars(ctx).get(guid)
         if not ch:
             return []
-        found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]),
-                     self.notes(ctx, guid), dry_spells(ch), self.level(ctx, ch["name"]))
         gone = self.state(ctx).get("hidden", {}).get(guid, [])
+        found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]),
+                     self.notes(ctx, guid), dry_spells(ch), self.level(ctx, ch["name"]), gone)
         return [t for t in found if (t["id"] in gone) == hidden]
 
     @staticmethod

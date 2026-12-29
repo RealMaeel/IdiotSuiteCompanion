@@ -40,7 +40,8 @@ LOCKS = {"potion": ((POTION,), 120), "Recklessness": (("Shield Wall",), 900), "R
 # crowd control that ends when the target is hit. Roots aren't here: many break them on purpose
 CONTROL = ("Sap", "Gouge", "Blind", "Polymorph", "Freezing Trap Effect", "Freezing Trap", "Scatter Shot", "Repentance",
            "Hibernate", "Shackle Undead", "Wyvern Sting")
-CONTROL_EVENTS = ("SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_BROKEN", "SPELL_AURA_BROKEN_SPELL")
+CONTROL_EVENTS = ("SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_REMOVED", "SPELL_AURA_BROKEN",
+                  "SPELL_AURA_BROKEN_SPELL")
 LONGEST = 60.0    # seconds: no crowd control lasts longer
 HITS = ("SWING_DAMAGE_LANDED", "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "ENVIRONMENTAL_DAMAGE")
 EVENTS = HITS + ("UNIT_DIED",)
@@ -104,7 +105,12 @@ class Recaps:
             return
         key, mine = f"{f[5]} {f[10]}", flags(f[3]) & MINE
         on = self.live.setdefault("control", {})
+        if ev == "SPELL_AURA_REMOVED":  # a break is logged before this
+            if on.get(key, ("",))[0] == f[1]:
+                del on[key]
+            return
         if "BROKEN" not in ev:
+            on.pop(key, None)  # someone else's takes the place of yours
             if mine and f[1].startswith("Player-"):
                 for k in [k for k, (_, since) in on.items() if not 0 <= at - since <= LONGEST]:
                     del on[k]
@@ -116,7 +122,8 @@ class Recaps:
         by = "your" if mine and f[1] == guid else "your pet" if mine else "another player" if f[1].startswith("Player-") \
             else "another player's pet" if f[1].startswith("Pet-") else ""
         what = f[13] if ev.endswith("_SPELL") and len(f) > 13 else "melee hit"
-        self._me(guid)["broken"] = [at, f[5], f[10].replace(" Effect", ""), f[6], round(at - since, 1), by, what]
+        me = self._me(guid)
+        me["broken"] = [b for b in me.get("broken", []) if 0 <= at - b[0] <= WINDOW] + [[at, f[5], f[10].replace(" Effect", ""), f[6], round(at - since, 1), by, what]]
 
     def line(self, ev, f, at):
         if not at or not flags(f[7]) & MINE or not flags(f[7]) & TYPE_PLAYER or not f[5].startswith("Player-"):
@@ -193,10 +200,8 @@ class Recaps:
     def _broken(me, hits, at):
         """Your last crowd control that broke, if that mob then hit you:
         [[spell, mob, seconds it held, who, with what, seconds before the death]]"""
-        b = me.pop("broken", None)
-        if not b or not 0 <= at - b[0] <= WINDOW or not any(h[1] == b[1] and h[0] >= b[0] for h in hits):
-            return []
-        return [[*b[2:], round(at - b[0], 1)]]
+        found = [b for b in me.pop("broken", []) if 0 <= at - b[0] <= WINDOW and any(h[1] == b[1] and h[0] >= b[0] for h in hits)]
+        return [[*b[2:], round(at - b[0], 1)] for b in found[-1:]]
 
 
 # ---------------------------------------------------------------- in words

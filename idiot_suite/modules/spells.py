@@ -62,16 +62,22 @@ class Watch:
                 if o[1] < o[2]:
                     o[1] += 1
                     self._add(f[1], o[3], o[4], "dots", f[10], "got")
+                    if o[1] == o[2] and len(o) > 5:  # the last tick killed it: that one did finish
+                        o.pop()
+                        self._add(f[1], o[3], o[4], "dots", f[10], "died", -1)
 
     def _landed(self, key, f, sid, at, stamp):
         for k in [k for k, o in self.on.items() if not -3600 < at - o[0] <= SLACK]:
             del self.on[k]
         ticks, gap = TICKS[sid]
         if f[10] == RUPTURE:
-            points = self.points.get(f[1], 0)
+            points = self.points.pop(f[1], 0)
             if not points:
                 return  # without them its length isn't known
             ticks += points
+        before = self.on.get(key)
+        if before and len(before) == 5:  # cast again while it ran: what the first had left wasn't lost to a death
+            self._add(f[1], before[3], before[4], "dots", f[10], "ticks", before[1] - before[2])
         self.on[key] = [at + ticks * gap, 0, ticks, f[2], stamp]
         self._add(f[1], f[2], stamp, "dots", f[10], "landed")
         self._add(f[1], f[2], stamp, "dots", f[10], "ticks", ticks)
@@ -91,7 +97,7 @@ class Watch:
 
 
 # ---------------------------------------------------------------- tips
-def dot_tip(dots):
+def dot_tip(dots, level=60):
     """(title, seen, advice, weight), or None when your damage over time mostly gets to finish."""
     rows = []
     for spell, d in dots.items():
@@ -103,57 +109,71 @@ def dot_tip(dots):
     rows.sort(key=lambda x: (-x[0], x[1]))
     if len(rows) == 1:
         _, spell, landed, died, got, ticks = rows[0]
-        seen = (f"{spell} landed {landed} times, and {died} of those enemies died before it finished ({got} of {ticks} "
+        seen = (f"{spell} landed {landed} times, and {died} times the enemy died before it finished ({got} of {ticks} "
                 f"ticks landed, about {100 * got / ticks:.0f}%).")
     else:
         seen = "\n".join(["Enemies often die before these spells finish:"] + [
-            f"{spell}: {died} of {landed} enemies ({got} of {ticks} ticks landed, about {100 * got / ticks:.0f}%)"
+            f"{spell}: cut short {died} of {landed} times ({got} of {ticks} ticks landed, about {100 * got / ticks:.0f}%)"
             for _, spell, landed, died, got, ticks in rows[:SHOWN[0]]])
-    finisher = [f"{FINISHERS[x[1]]} instead of {x[1]}" for x in rows if x[1] in FINISHERS]
+    finisher = [f"{FINISHERS[x[1]][0]} instead of {x[1]}" for x in rows[:SHOWN[0]]
+                if x[1] in FINISHERS and level >= FINISHERS[x[1]][1]]
     return ("Damage over time ending early", seen,
             "Damage over time pays off most on enemies that live through it. When one is nearly dead or dies fast, "
             + (f"try {finisher[0]}." if finisher else "a spell that hits at once usually does more."),
             sum(x[3] for x in rows))
 
 
-FINISHERS = {RUPTURE: "Eviscerate", "Rip": "Ferocious Bite"}
+FINISHERS = {RUPTURE: ("Eviscerate", 1), "Rip": ("Ferocious Bite", 32)}  # and the level it needs
 
 
-def rank_tip(ranks, level):
-    """(newest level involved, title, seen, advice, weight) or None. level: from the Gear addon, 0 if unknown.
-    A spell you also cast at the newest rank never counts: then the low rank is your choice."""
-    known = 0
-    for key, casts in ranks.items():
-        for rank, needs, _ in _rows(key):
-            if str(rank) in casts:
-                known = max(known, needs)
-    sure = level >= known
-    level = max(level, known)
-    old = []
+def least_level(ranks):
+    """The level you must have to cast what you cast."""
+    return max((needs for key, casts in ranks.items() for rank, needs, _ in _rows(key) if str(rank) in casts), default=0)
+
+
+def rank_tips(ranks, level, gone=()):
+    """[(id, title, seen, advice, weight)]. level: from the Gear addon, 0 if unknown. gone: ids of tips the player hid.
+    A spell you also cast at the newest rank never counts: then the low rank is your choice. The id names the
+    spells and ranks shown, so hiding a tip hides just those, and a hidden one can still be brought back."""
+    known = least_level(ranks)
+    you = f"You're {'' if level >= known else 'at least '}level {max(level, known)}"
+    old = {}
     for key, casts in ranks.items():
         rows = _rows(key)
         mine = max((r for r, _, _ in rows if str(r) in casts), default=0)
-        best, needs = max(((r, n) for r, n, _ in rows if n <= level), default=(0, 0))
-        if mine and best > mine and sum(casts.values()) >= CASTS:
-            old.append((sum(casts.values()), key.partition(":")[2], mine, best, needs))
-    if not old:
-        return None
-    old.sort(key=lambda x: (-x[0], x[1]))
-    you = f"You're {'' if sure else 'at least '}level {level}"
-    unsure = "The log can't tell if you've trained it yet."
+        best = max((r for r, n, _ in rows if n <= max(level, known)), default=0)
+        n = sum(casts.values())
+        if mine and best > mine and n >= CASTS:
+            old[f"{key}:{best}"] = (n, key, mine if len(casts) == 1 else f"{mine} at most", best)
+    hidden = [i for i in gone if i.startswith("ranks:")]
+    out = []
+    for tid in hidden:
+        these = {k: old.pop(k) for k in tid[6:].split("|") if k in old}
+        if these:
+            out.append(_ranks(tid, you, these))
+    if old:
+        out.append(_ranks("", you, old))
+    return out
+
+
+def _ranks(tid, you, old):
+    top = sorted(old, key=lambda k: (-old[k][0], k))
+    shown = [old[k] for k in top[:SHOWN[1]]]
     if len(old) == 1:
-        n, name, mine, best, _ = old[0]
-        seen = f"{you}. You cast {name} {n} times, at rank {mine} at most, and rank {best} is available. {unsure}"
+        n, key, mine, best = shown[0]
+        seen = (f"{you}. You recently cast {key.partition(':')[2]} {n} times, at rank {mine}, and rank {best} is available. "
+                "The log can't tell if you've trained it yet.")
     else:
-        seen = "\n".join([f"{you}. These have a higher rank available:"]
-                         + [f"{name}: rank {mine}, cast {n} times (rank {best} is available)"
-                            for n, name, mine, best, _ in old[:SHOWN[1]]]
-                         + [f"...and {len(old) - SHOWN[1]} more"] * (len(old) > SHOWN[1]) + ["The log can't tell if you've trained them yet."])
+        seen = "\n".join([f"{you}. These recent spells have a higher rank available:"]
+                         + [f"{key.partition(':')[2]}: cast {n} times at rank {mine} (rank {best} is available)"
+                            for n, key, mine, best in shown]
+                         + [f"...and {len(old) - len(shown)} more"] * (len(old) > len(shown))
+                         + ["The log can't tell if you've trained them yet."])
     advice = ("If you haven't trained the new rank, check your class trainer next time you're in town. If you have, swap the "
               "button on your action bar, and any macro that names a rank.")
-    if not all(key.startswith(("ROGUE:", "WARRIOR:")) for key in ranks):
+    if not all(x[1].startswith(("ROGUE:", "WARRIOR:")) for x in shown):
         advice += " Using a lower rank on purpose to save mana is fine: dismiss this tip."
-    return max(x[4] for x in old), "Higher spell ranks available", seen, advice, sum(x[0] for x in old)
+    return (tid or "ranks:" + "|".join(top[:SHOWN[1]]), "Higher spell ranks available", seen, advice, sum(x[0] for x in shown))
 
 
 def _rows(key):

@@ -104,8 +104,8 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   time, how many enemies died before one finished and how many of its ticks landed. The tip needs 10 landed, 5 and 40%
   that died first, and at most 65% of the ticks. The rank tip compares the highest rank you cast with your level, which the
   log doesn't have: it comes from Idiot Check - Gear, or at least from the ranks you cast. A spell also cast at its
-  newest rank never counts, and ranks from level 60 are left out because many come from books. Hiding it lasts until a
-  newer rank is available. Ranks and ticks are in `modules/spell_data.py`, generated from WoWSims Forever's data. A death
+  newest rank never counts, and ranks from level 60 are left out because many come from books. Hiding it hides
+  just the spells and ranks shown. Ranks and ticks are in `modules/spell_data.py`, generated from WoWSims Forever's data. A death
   recap says who broke your last crowd control and with what, only if that mob then hit you; roots are left out, and other
   players are never named. Mostly Gemini's design; its rule to count only casts made after you reached the level was left
   out, because the log doesn't say when that was. Counts made by 0.10.0 are kept, and the logs still there are read once more for these.

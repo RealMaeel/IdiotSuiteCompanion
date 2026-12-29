@@ -41,12 +41,15 @@ def test_ticks_and_deaths():
     lines = dot(0, mob(1), ticks=4)                                   # all of it
     lines += dot(20, mob(2), ticks=1) + [dead(24, mob(2)), dead(24, mob(2))]
     lines += dot(40, mob(3), ticks=1) + dot(44, mob(3), ticks=4, ev="REFRESH") + [dead(70, mob(3))]  # recast: not a death
-    assert totals(lines)["dots"] == {"Corruption": {"landed": 4, "ticks": 16, "got": 10, "died": 1}}
+    assert totals(lines)["dots"] == {"Corruption": {"landed": 4, "ticks": 13, "got": 10, "died": 1}}
 
 
 def test_the_tick_that_kills_counts():
     lines = dot(0, mob(1)) + [dead(3, mob(1))] + dot(0, mob(1), ticks=1)[1:]
     assert totals(lines)["dots"]["Corruption"] == {"landed": 1, "ticks": 4, "got": 1, "died": 1}
+    # when that was the last tick, it did finish
+    lines = dot(0, mob(1), ticks=3) + [dead(11, mob(1))] + dot(0, mob(1), ticks=4)[4:]
+    assert totals(lines)["dots"]["Corruption"] == {"landed": 1, "ticks": 4, "got": 4, "died": 0}
 
 
 def test_rupture_lasts_longer_with_more_combo_points():
@@ -74,13 +77,14 @@ def test_dot_tip():
     row = {"landed": 94, "died": 71, "got": 312, "ticks": 571}
     title, seen, advice, _ = S.dot_tip({"Rupture": row})
     assert title == "Damage over time ending early" and "try Eviscerate instead of Rupture" in advice
-    assert seen == ("Rupture landed 94 times, and 71 of those enemies died before it finished (312 of 571 ticks landed, "
+    assert seen == ("Rupture landed 94 times, and 71 times the enemy died before it finished (312 of 571 ticks landed, "
                     "about 55%).")
     many = S.dot_tip({"Rend": row, "Corruption": dict(row, got=100), "Rip": row, "Siphon Life": row})[1].splitlines()
-    assert len(many) == 4 and many[1].startswith("Corruption: 71 of 94 enemies (100 of 571")
+    assert len(many) == 4 and many[1].startswith("Corruption: cut short 71 of 94 times (100 of 571")
     for change in ({"landed": 9}, {"died": 30}, {"got": 400}):
         assert S.dot_tip({"Rend": dict(row, **change)}) is None
     assert S.dot_tip({}) is None
+    assert "Ferocious Bite" in S.dot_tip({"Rip": row}, 32)[2] and "Ferocious Bite" not in S.dot_tip({"Rip": row}, 31)[2]
 
 
 def test_ranks_you_have_outgrown():
@@ -89,22 +93,27 @@ def test_ranks_you_have_outgrown():
     tip = lambda t, level: next((x for x in P.tips(t, level=level) if x["id"].startswith("ranks")), None)
     assert tip(low, 0) is None and tip(low, 21) is None
     got = tip(low, 22)
-    assert got["id"] == "ranks:22" and got["seen"].startswith(
-        "You're level 22. You cast Sinister Strike 12 times, at rank 3 at most, and rank 4 is available.")
+    assert got["id"] == "ranks:ROGUE:Sinister Strike:4" and got["seen"].startswith(
+        "You're level 22. You recently cast Sinister Strike 12 times, at rank 3, and rank 4 is available.")
     assert "mana" not in got["try"]
-    assert tip(low, 60)["id"] == "ranks:54"  # hiding it lasts until the next rank
+    assert tip(low, 60)["id"].endswith(":8")  # hiding it lasts until the next rank
     # one cast at the newest rank and the low one is your choice
     assert tip(totals([cast("Sinister Strike", i, MOB, 1758) for i in range(12)] + [cast("Sinister Strike", 13, MOB, 1759)]), 22) is None
 
 
 def test_level_from_the_ranks_you_cast():
-    ranks = {"MAGE:Frostbolt": {"5": 3}, "MAGE:Fireball": {"4": 20}, "MAGE:Fire Blast": {"1": 10}, "MAGE:Frost Nova": {"1": 9}}
-    _, _, seen, advice, _ = S.rank_tip(ranks, 0)
-    assert seen.splitlines()[:3] == ["You're at least level 26. These have a higher rank available:",
-                                     "Fireball: rank 4, cast 20 times (rank 5 is available)",
-                                     "Fire Blast: rank 1, cast 10 times (rank 3 is available)"]
+    ranks = {"MAGE:Frostbolt": {"5": 3}, "MAGE:Fireball": {"4": 20}, "MAGE:Fire Blast": {"1": 4, "2": 6}, "MAGE:Frost Nova": {"1": 9}}
+    (tid, _, seen, advice, _), = S.rank_tips(ranks, 0)
+    assert seen.splitlines()[:3] == ["You're at least level 26. These recent spells have a higher rank available:",
+                                     "Fireball: cast 20 times at rank 4 (rank 5 is available)",
+                                     "Fire Blast: cast 10 times at rank 2 at most (rank 3 is available)"]
     assert "Frost Nova" not in seen and "to save mana is fine" in advice
-    assert S.rank_tip({"MAGE:Gone": {"1": 50}, "NOBODY:X": {"1": 50}}, 60) is None
+    assert S.rank_tips({"MAGE:Gone": {"1": 50}, "NOBODY:X": {"1": 50}}, 60) == []
+    # hiding hides just what was shown; a new spell still comes up, and the hidden one can be brought back
+    new = dict(ranks, **{"MAGE:Arcane Intellect": {"1": 30}})
+    first, second = S.rank_tips(new, 0, [tid, "cursor:Blizzard"])
+    assert first[0] == tid and "Fireball" in first[2] and "Arcane Intellect" in second[2] and "Fireball" not in second[2]
+    assert [x[0] for x in S.rank_tips(ranks, 0, [tid])] == [tid]
 
 
 def test_the_spell_table():
@@ -146,6 +155,10 @@ def test_breaks_that_say_nothing():
     assert broken(aura("APPLIED", 101, "Frost Nova"), aura("BROKEN", 102, "Frost Nova")) == []
     assert broken(aura("APPLIED", 80), aura("BROKEN", 90)) == []                          # too long ago
     assert broken(on.replace(MOB_SRC, mob(7)), aura("BROKEN", 102, on=mob(7))) == []      # that mob never hit you
+    assert broken(on, aura("REMOVED", 101.5), aura("BROKEN", 102)) == []                  # yours was over
+    assert broken(on, aura("APPLIED", 101.5, by=PAL), aura("BROKEN", 102)) == []          # replaced by someone else's
+    # a later break on a mob that never reached you doesn't hide the one that mattered
+    assert len(broken(on, aura("APPLIED", 101, on=mob(7)), aura("BROKEN", 102), aura("BROKEN", 102.5, on=mob(7)))) == 1
     assert broken(aura("APPLIED", 101, "Polymorph: Pig"), aura("BROKEN", 101, "Polymorph: Pig"))[0].startswith(
         "Your Polymorph: Pig on Training Mob was broken right away by your melee hit")
 
