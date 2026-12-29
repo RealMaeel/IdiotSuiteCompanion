@@ -298,7 +298,7 @@ class PlayTab(QWidget):
 
     def _empty_text(self):
         if not self.cfg.get("enabled", True):
-            return "Play tips are off\nTick the box above to look for tips and death recaps in your combat log."
+            return "Play tips and death recaps are off\nTick the box above to look for tips and death recaps in your combat log."
         if not self.chars:
             return ("No combat log read yet\nIdiot Check - Mob Stats turns the log on for you, or type /combatlog "
                     "in game. Tips and recaps show up after the companion's next run.")
@@ -354,6 +354,7 @@ class PlayTab(QWidget):
         for view, name, n in (("tips", "Tips", len(self.shown)), ("deaths", "Deaths", len(self.deaths))):
             self.tabs[view].setText(f"{name} ({n})" if n else name)
             self.tabs[view].setChecked(view == self.view)
+            self.tabs[view].setEnabled(on)
         here = {x["id"] for x in self.shown + self.old}
         self.rest = {i: n for i, n in self.mod.notes(ctx, self.guid).items() if i not in here} if on else {}
         t = self.mod.totals(ctx, self.guid)

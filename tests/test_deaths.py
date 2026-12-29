@@ -82,8 +82,32 @@ def test_what_looked_ready():
     d = recap(cast("Frost Nova", 10), failed("Frost Nova", "Not enough mana", 102),
               failed("Blink", "Can't do that while stunned", 103), failed("Blink", "Can't do that while moving", 103))
     assert d["ready"] == [] and d["no_mana"] == ["Frost Nova"] and d["held"] == ["stunned"]
-    # a mana potion shares the healing potion's cooldown
-    assert recap(cast("Healing Potion", 5), cast("Restore Mana", 80))["ready"] == []
+    assert recap(cast("Blink", 10), failed("Blink", "Can't do that while stunned", 103))["ready"] == []
+    # a mana potion shares the healing potion's cooldown, and is named as what it is
+    d = recap(cast("Healing Potion", 5), cast("Restore Mana", 95))
+    assert d["ready"] == [] and d["used"] == [["Mana Potion", 10]]
+    # Forbearance: one bubble blocks the others for a minute
+    shield = [cast("Divine Shield", 5)]
+    late = [swing(401, 200, 800), swing(405, 800, 0), died(405.01)]
+    ready = lambda *x: list(read(shield + list(x) + late)["deaths"].values())[0]["ready"]
+    assert ready() == ["Divine Shield"] and ready(cast("Blessing of Protection", 360)) == []
+
+
+def test_spells_from_an_old_spec_drop_off():
+    old = cast("Ice Barrier", 10).replace("12/19/2026", "12/09/2026")
+    assert recap(old)["ready"] == []
+
+
+def test_odd_hits():
+    # your own rune isn't an enemy, absorbed hits don't count, and a heal in between can't push you past full health
+    d, = read([swing(97, 0, 900), swing(101, 300, 1900, src=ME_DST), swing(103, 1900, 0), swing(103, 50, 0, over=50),
+               died(103.01)])["deaths"].values()
+    assert (d["secs"], d["from"], d["enemies"], d["hit"]) == (2.0, 2000, 1, 1900)
+    assert d["by"][1] == ["Yourself", "Melee", 300, 1]
+    one, = read([swing(105, 400, 0), died(105.01)])["deaths"].values()
+    assert "health right before the killing blow." in D.body(one)
+    # a death on a day without a single cast still shows
+    assert len(P.recaps({"days": {"2026-12-18": {}}, "deaths": {"2026-12-19 20:00:00": one}})) == 1
 
 
 def test_out_of_mana_leaves_only_the_potion():
@@ -116,12 +140,18 @@ def test_how_procs_end():
     lines += [proc("APPLIED", 200), cast("Arcane Blast", 205, MOB), proc("REMOVED", 215)]                      # in a fight
     lines += [cast("Arcane Blast", 300, MOB), proc("APPLIED", 300), proc("REMOVED", 315)]                      # after it
     lines += [proc("APPLIED", 400), proc("REFRESH", 405), proc("REMOVED", 406)]                                # replaced, used
-    lines += [proc("APPLIED", 500), swing(502, 5, 0), died(502.01), proc("REMOVED", 502.02)]                   # you died
+    lines += [proc("APPLIED", 500), proc("REMOVED", 502), swing(502.001, 5, 0), died(502.01)]                  # you died
     t = P.totals(read(lines))
     assert t["procs"] == {"used": 2, "ran_out": 1, "after": 1, "replaced": 1}
     assert P.proc_line(t) == ("Free Arcane Missiles: you used 2 of 5 (1 ran out during a fight, 1 replaced by a new one, "
                               "1 ran out after the fight).")
     assert P.proc_tips(t) == [] and P.proc_line(P.totals({})) == ""
+
+
+def test_blizzard_keeps_a_fight_going():
+    hit = combat_line("SPELL_DAMAGE", f'{MOB},10,"Blizzard",0x10,5,0,16,0,0,0,nil,nil,nil,nil', at(207))
+    t = P.totals(read([cast("Blizzard", 199), proc("APPLIED", 200), hit, proc("REMOVED", 215)]))
+    assert t["procs"] == {"ran_out": 1}
 
 
 def test_proc_tip_only_when_it_matters():
@@ -149,6 +179,7 @@ def test_odd_shared_recaps_are_refused(change):
     assert P.Play._sound(ch)
     assert not P.Play._sound(dict(ch, deaths={"2026-12-19 20:00:00": dict(good, **change)}))
     assert not P.Play._sound(dict(ch, deaths={"soon": good}))
+    assert not P.Play._sound(dict(ch, deaths={"2026-99-99 20:00:00": good}))
 
 
 def test_only_the_last_deaths_are_kept():

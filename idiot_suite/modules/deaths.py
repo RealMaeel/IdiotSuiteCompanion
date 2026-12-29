@@ -6,7 +6,6 @@ what you know.
 """
 import datetime
 import re
-import time
 
 from ..vendor.mobstats_core import MINE, TYPE_PLAYER, flags
 
@@ -30,7 +29,12 @@ COOLDOWNS = {
     "Healing Potion": 120,
 }
 POTION = "Healing Potion"
-SAME_COOLDOWN = {"Restore Mana": POTION}  # mana potions
+RESTORE = "Restore Mana"  # what the log calls a mana potion
+FORGET = 7 * 86400  # a spell not used for this long may be gone (new talents), so it's no longer "ready"
+# spells that also lock others -> seconds. Paladins get Forbearance for a minute.
+BUBBLES = ("Divine Shield", "Divine Protection", "Blessing of Protection")
+LOCKS = {RESTORE: ((POTION,), 120), "Recklessness": (("Shield Wall",), 900), "Retaliation": (("Shield Wall",), 900),
+         **{s: (BUBBLES, 60) for s in BUBBLES}}
 HITS = ("SWING_DAMAGE_LANDED", "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "ENVIRONMENTAL_DAMAGE")
 EVENTS = HITS + ("UNIT_DIED",)
 
@@ -82,8 +86,7 @@ class Recaps:
         return self.live.setdefault(guid, {"hits": [], "used": {}, "fails": []})
 
     def cast(self, guid, spell, at):
-        spell = SAME_COOLDOWN.get(spell, spell)
-        if spell in COOLDOWNS:
+        if spell in COOLDOWNS or spell in LOCKS:
             self._me(guid)["used"][spell] = at
 
     def failed(self, guid, spell, why, at):
@@ -91,7 +94,7 @@ class Recaps:
         me["fails"] = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW] + [[at, spell, why]]
 
     def line(self, ev, f, at):
-        if not flags(f[7]) & MINE or not flags(f[7]) & TYPE_PLAYER or not f[5].startswith("Player-"):
+        if not at or not flags(f[7]) & MINE or not flags(f[7]) & TYPE_PLAYER or not f[5].startswith("Player-"):
             return
         me = self._me(f[5])
         if ev == "UNIT_DIED":
@@ -99,8 +102,8 @@ class Recaps:
             me["hits"], me["fails"] = [], []
             return
         hit = read_hit(ev, f)
-        if hit:
-            who = "" if ev.startswith("ENV") else "Another player" if f[1].startswith("Player-") and f[1] != f[5] \
+        if hit and hit[1] > hit[2]:  # not fully absorbed, and not after the killing blow
+            who = "" if ev.startswith("ENV") else "Yourself" if f[1] == f[5] else "Another player" if f[1].startswith("Player-") \
                 else f[2] if f[2] and f[2] != "nil" else "Something unseen"
             me["hits"] = [h for h in me["hits"] if 0 <= at - h[0] <= WINDOW] + [[at, f[1], who, *hit]]
 
@@ -117,7 +120,10 @@ class Recaps:
         dry = bool(mana) and 0 <= mana[-1] < DRY
         fails = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW]
         no_mana = {s for _, s, why in fails if why == "Not enough mana"}
-        waiting = no_mana | {s for _, s, why in fails if why in ("Not yet recovered", "Item is not ready yet")}
+        waiting = {s for _, s, _ in fails}  # tried and refused, whatever the reason
+        for s, (others, secs) in LOCKS.items():
+            if at - me["used"].get(s, -1e9) < secs + FAIR:
+                waiting |= set(others)
         ready, used = [], []
         for s, cd in COOLDOWNS.items():
             ago = at - me["used"][s] if s in me["used"] else None
@@ -125,13 +131,15 @@ class Recaps:
                 continue
             if 0 <= ago <= WINDOW + 5:
                 used.append([s, round(ago)])
-            elif ago - cd >= FAIR and s not in waiting and not (dry and s != POTION):
+            elif ago - cd >= FAIR and ago < FORGET and s not in waiting and not (dry and s != POTION):
                 ready.append(s)
+        if 0 <= at - me["used"].get(RESTORE, -1e9) <= WINDOW + 5:
+            used.append(["Mana Potion", round(at - me["used"][RESTORE])])
         ch = self.chars.setdefault(guid, {"name": name, "days": {}})
         deaths = ch.setdefault("deaths", {})
         deaths[when(at)] = {
-            "who": last[2], "what": last[3], "hit": last[4], "from": first[6] + first[4] - first[5], "max": first[7],
-            "secs": round(at - first[0], 1), "enemies": len({h[1] for h in hits if h[2]}),
+            "who": last[2], "what": last[3], "hit": last[4], "from": min(first[7], first[6] + first[4] - first[5]), "max": first[7],
+            "secs": round(at - first[0], 1), "enemies": len({h[1] for h in hits if h[2] and h[1] != guid}),
             "by": [[who, what, *v] for (who, what), v in sorted(by.items(), key=lambda x: (-x[1][0], x[0]))],
             "held": sorted({why.rsplit(" ", 1)[1] for _, _, why in fails
                             if re.fullmatch(r"Can't do that while (stunned|silenced|feared|asleep|charmed)", why)}),
@@ -157,7 +165,9 @@ def title(d):
 
 def body(d):
     """The recap as lines of plain text."""
-    out = [f"You had {d['from']:,} of {d['max']:,} health {d['secs']:g} seconds before you died."]
+    before = "right before the killing blow" if d["secs"] < 0.1 else \
+        f"{d['secs']:g} second{'' if d['secs'] == 1 else 's'} before you died"
+    out = [f"You had {d['from']:,} of {d['max']:,} health {before}."]
     if d["held"]:
         out.append(f"You were {' and '.join(d['held'])} for part of it.")
     if d["dry"]:
@@ -196,6 +206,13 @@ def sound(deaths):
     kinds = {"who": text, "what": text, "hit": num, "from": num, "max": num, "secs": num, "enemies": num,
              "by": lambda v: rows(v, text, text, num, num), "held": texts, "dry": lambda v: isinstance(v, bool),
              "no_mana": texts, "ready": texts, "used": lambda v: rows(v, text, num)}
+
+    def date(at):
+        try:
+            return at == datetime.datetime.strptime(at, "%Y-%m-%d %H:%M:%S").strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return False
+
     return isinstance(deaths, dict) and all(
-        re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", at) and isinstance(d, dict) and set(d) == set(kinds)
+        date(at) and isinstance(d, dict) and set(d) == set(kinds)
         and all(ok(d[k]) for k, ok in kinds.items()) for at, d in deaths.items())

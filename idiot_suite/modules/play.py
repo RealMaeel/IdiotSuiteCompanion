@@ -59,6 +59,7 @@ class Counter:
         self.live = live if live is not None else {}  # kept until the next run, in case it starts mid-fight
         self.recaps = deaths.Recaps(chars, self.live.setdefault("deaths", {}))
         self.gained = self.live.setdefault("gained", {})  # your GUID -> {proc: when it came up}
+        self.lost = {}       # your GUID -> (time, day's proc counts) of the last proc counted as used
         self.fight = self.live.setdefault("fight", {})    # your GUID -> when you last hit an enemy or got hit
         self.fought = {}     # mob GUID -> when you last damaged it
         self.deaths = []     # recent deaths of mobs you were fighting
@@ -85,8 +86,11 @@ class Counter:
         if ev in deaths.EVENTS:
             self.recaps.line(ev, f, at)
             if ev == "UNIT_DIED":
-                self.gained.pop(f[5], None)  # what you still had up when you died isn't wasted
-            elif flags(f[7]) & MINE and f[1] != f[5]:
+                self.gained.pop(f[5], None)  # what you still had up when you died was neither used nor wasted,
+                then, counts = self.lost.pop(f[5], (0, None))  # and it goes just before the death is logged
+                if counts and 0 <= at - then <= 0.1:
+                    counts["used"] -= 1
+            elif flags(f[7]) & MINE and f[5].startswith("Player-") and f[1] != f[5]:
                 self.fight[f[5]] = at
         if ev in ("UNIT_DIED", "PARTY_KILL"):
             if abs(ts - self.fought.get(f[5], -99)) < 10:
@@ -101,6 +105,8 @@ class Counter:
             return
         if ev == "SPELL_DAMAGE":
             self.fought[f[5]] = ts
+            if flags(f[7]) & HOSTILE:
+                self.fight[f[1]] = at  # Blizzard and the like are cast at no one, but they hit
             return
         spell = f[10]
         if ev == "SPELL_INTERRUPT" or not spell or spell == "nil":
@@ -157,11 +163,16 @@ class Counter:
             return
         else:
             del mine[proc]
-            if at - since < PROC_LASTS - 0.5:
+            if at < since:
+                return
+            if at - since < PROC_LASTS - 0.2:
                 end = "used"
             else:
                 end = "ran_out" if self.fight.get(f[1], 0) - since > STILL_FIGHTING else "after"
-        self._add(self._day(f[1], f[2], stamp), "procs", end)
+        day = self._day(f[1], f[2], stamp)
+        self._add(day, "procs", end)
+        if end == "used":
+            self.lost[f[1]] = at, day["procs"]
 
     def _explain(self, cause, ts, guid=None):
         rest = []
@@ -226,9 +237,9 @@ def show_name(name):
 
 def recaps(ch):
     """One character's deaths on the days that count, newest first: [{"at", ...}]."""
-    days = set(sorted(ch.get("days", {}))[-DAYS_USED:])
+    first = min(sorted(ch.get("days", {}))[-DAYS_USED:], default="")
     found = ch.get("deaths", {})
-    return [dict(found[at], at=at) for at in sorted(found, reverse=True) if at[:10] in days]
+    return [dict(found[at], at=at) for at in sorted(found, reverse=True) if at[:10] >= first]
 
 
 # ---------------------------------------------------------------- your macros
@@ -422,11 +433,13 @@ def proc_tips(t):
     """Shown only when enough of them go to waste in a fight; proc_line() has the numbers either way."""
     p = t["procs"]
     out, new = p.get("ran_out", 0), p.get("replaced", 0)
-    if out + new < 5 or (out + new) / (sum(p.values()) - p.get("after", 0)) < 0.1:
+    got = sum(p.values()) - p.get("after", 0)
+    if out + new < 5 or (out + new) / got < 0.1:
         return []
     advice = ("The next Missile Barrage replaces one you still have, so use it before you cast more Arcane Blasts."
               if new > out else "Missile Barrage lasts 15 seconds. Try firing Arcane Missiles soon after it lights up.")
-    return [_tip("procs", "Free Arcane Missiles go unused", proc_line(t), advice, weight=(out + new) * 2)]
+    return [_tip("procs", "Free Arcane Missiles go unused",
+                 f"{out + new} of the {got} you got during fights went to waste.", advice, weight=(out + new) * 2)]
 
 
 def mage_tips(t, bodies, failed, every):
