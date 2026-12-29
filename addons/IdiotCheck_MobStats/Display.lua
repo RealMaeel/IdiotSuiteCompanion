@@ -1,5 +1,6 @@
 -- Idiot Check - Mob Stats: what you see
 --   * HP and mana numbers on the target frame's bars, in place of any others there (Overlap.lua)
+--   * a danger warning above the info line when this kind of mob killed you or costs you a lot of health
 --   * "ENRAGED" above that while the target is enraged
 --   * an info line above the target frame: level, elite/rare, creature type, mob ID
 --   * resist icons in a column beside the target portrait (hover for the numbers)
@@ -16,6 +17,7 @@ local COLORS = {
 local LABEL = { immune = "IMMUNE", high = "resists a lot", resists = "resists sometimes", low = "no notable resist" }
 
 local holder, panel, info, iconFrames = nil, nil, nil, {}
+local rage                           -- holds the "ENRAGED" texts
 local hpText, mpText                 -- text overlays on the target bars
 local panelHP, panelMP               -- the same in the fallback panel
 
@@ -108,10 +110,28 @@ local function Icon(i)
   return b
 end
 
+---------------------------------------------------------------- danger warning
+local dangerLine
+local KILLED, HARD = { 1, 0.2, 0.2 }, { 1, 0.67, 0.13 }
+local function Times(n) return n == 1 and "once" or n == 2 and "twice" or (n .. " times") end
+
+-- the reasons, at the top of the tooltip
+local function AddDangerLines(d)
+  local c = d.k > 0 and KILLED or HARD
+  GameTooltip:AddLine(format("%s (%s)", d.k > 0 and ("Killed you " .. Times(d.k)) or "Hits hard",
+    d.n == 1 and "one fight" or format(d.n < 20 and "%d fights" or "last %d fights", d.n)), c[1], c[2], c[3])
+  GameTooltip:AddLine(d.n == 1 and format("Damage taken: %d%% of your health", d.worst)
+    or format("Damage taken per fight: %d%% of your health on average, %d%% at worst", d.avg, d.worst), 0.85, 0.85, 0.85)
+  if d.by ~= "" then GameTooltip:AddLine("Most damage from: " .. d.by, 0.85, 0.85, 0.85) end
+  GameTooltip:AddLine(" ")
+end
+
 function D.ShowTooltip(owner)
   local id = D.currentId
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   GameTooltip:AddLine((D.currentName or "This mob") .. (id and ("  |cff999999ID " .. id .. "|r") or ""))
+  local danger = ns.db.settings.dangerWarning and ns.Learn.Danger(id)
+  if danger then AddDangerLines(danger) end
   local any = false
   for _, s in ipairs(ns.SCHOOLS) do
     local state, t = ns.Learn.Verdict(id, s.key)
@@ -269,13 +289,29 @@ function D.NoResistText(id)
   return format("|cff66cc66no resists|r |cff888888(%d hits)|r", total)
 end
 
+---------------------------------------------------------------- the danger warning
+local function UpdateDanger(id)
+  local d = ns.db.settings.dangerWarning and not ns.Read(UnitIsDeadOrGhost, "target") and ns.Learn.Danger(id)
+  if d then
+    local c = d.k > 0 and KILLED or HARD
+    dangerLine.text:SetText(d.k > 0 and (d.k > 1 and format("KILLED YOU (%dx)", d.k) or "KILLED YOU") or "HITS HARD")
+    dangerLine.text:SetTextColor(c[1], c[2], c[3], 1)
+    local w = dangerLine.text.GetStringWidth and dangerLine.text:GetStringWidth()
+    dangerLine:SetWidth(type(w) == "number" and w > 0 and w + 4 or 160) -- no wider: it catches the mouse
+  end
+  dangerLine:SetShown(d and true or false)
+  -- ENRAGED goes above the warning, or takes its place when there is none
+  rage:ClearAllPoints()
+  rage:SetPoint("BOTTOMLEFT", d and dangerLine or info, "TOPLEFT", 0, 1)
+end
+
 ---------------------------------------------------------------- ENRAGED, right now
 -- In combat the game hides a mob's buffs from addons, but it will colour a text by a buff's type for us without
 -- telling us the answer. So there's one "ENRAGED" per buff, all in the same place, see-through unless that buff
 -- is an enrage. The mob's own "becomes enraged!" emote shows it too, for buffs the game doesn't mark as enrages.
 local ENRAGE_TYPE = 9   -- the game's dispel type for enrages
 local EMOTE_SECONDS = 8
-local rage, rageCurve
+local rageCurve
 local rageTexts, rageUntil = {}, 0
 
 local function RageCurve()
@@ -458,7 +494,8 @@ function D.Update(valuesOnly)
   end
 
   holder:Show()
-  if not valuesOnly then UpdateIcons(id, name, ctype); D.UpdateEnraged() end
+  if not valuesOnly then UpdateIcons(id, name, ctype); UpdateDanger(id); D.UpdateEnraged()
+  elseif dangerLine:IsShown() and ns.Read(UnitIsDeadOrGhost, "target") then UpdateDanger(id) end -- it just died
 end
 
 ---------------------------------------------------------------- setup
@@ -474,6 +511,17 @@ function D.Init()
   info:EnableMouse(true) -- hover the info line for the resist and ability details too
   info:SetScript("OnEnter", function(self) if D.currentId then D.ShowTooltip(self) end end)
   info:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  dangerLine = CreateFrame("Frame", "IdiotCheckMobStatsDanger", holder)
+  dangerLine:SetSize(220, 18)
+  dangerLine:SetPoint("BOTTOMLEFT", info, "TOPLEFT", 0, 1)
+  dangerLine.text = dangerLine:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  dangerLine.text:SetPoint("BOTTOMLEFT")
+  dangerLine.text:SetShadowOffset(1, -1)
+  dangerLine:EnableMouse(true)
+  dangerLine:SetScript("OnEnter", function(self) if D.currentId then D.ShowTooltip(self) end end)
+  dangerLine:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  dangerLine:Hide()
 
   rage = CreateFrame("Frame", "IdiotCheckMobStatsEnraged", holder)
   rage:SetSize(100, 18)

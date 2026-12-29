@@ -4,7 +4,7 @@ A free, local Windows app that does the heavy work for the Idiot Suite addons fo
 
 - **Chat Filter**: labels your chat log with an optional local LLM (Ollama) and trains Idiot Filter.
 - **Play Tips**: counts your failed and stopped casts in the combat log and suggests macros you can copy. Shows what killed you, which defensive spells looked ready, and how many free Arcane Missiles went unused.
-- **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what.
+- **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what, and which ones killed you or cost you a lot of health (the **Danger list** on the Play tab, with a warning in game when you target one).
 - **Gear**: stat weights simmed on your own gear and talents with [WoWSims Forever](https://github.com/wowsims/forever), handed to Pawn by the Idiot Check - Gear addon. The Gear tab installs the free sim engine (after you agree) and has a Copy button for a Pawn scale tag. It also shows **what to get next**: current recommended gear for your spec and good items for your level, each simmed on your character, with a box to ask about an item, a dungeon or a slot.
 
 Everything stays on your PC: no account, no telemetry, no cloud AI. If you play on several computers, you can pick a folder that Google Drive, OneDrive or similar syncs (Settings, off by default) to keep your filter, player notes and what the companion learned the same on all of them. The app reads files WoW writes and writes data files the addons load at login or `/reload`. It never touches the game itself.

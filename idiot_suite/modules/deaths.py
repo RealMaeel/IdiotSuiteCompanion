@@ -8,6 +8,7 @@ import datetime
 import re
 
 from ..vendor.mobstats_core import MINE, TYPE_PLAYER, flags
+from .danger import moment  # noqa: F401 (Play Tips uses it from here)
 
 WINDOW = 10.0     # seconds before the death that count
 KEPT = 20         # deaths kept per character
@@ -37,18 +38,6 @@ LOCKS = {RESTORE: ((POTION,), 120), "Recklessness": (("Shield Wall",), 900), "Re
          **{s: (BUBBLES, 60) for s in BUBBLES}}
 HITS = ("SWING_DAMAGE_LANDED", "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "ENVIRONMENTAL_DAMAGE")
 EVENTS = HITS + ("UNIT_DIED",)
-
-
-def moment(stamp):
-    """'12/19/2026 20:01:02.123-6' -> seconds that keep counting past midnight."""
-    m = re.match(r"(\d+)/(\d+)(?:/(\d+))?\s+(\d+):(\d+):(\d+(?:\.\d+)?)", stamp)
-    if not m:
-        return 0.0
-    try:
-        day = datetime.date(int(m[3]) if m[3] else datetime.date.today().year, int(m[1]), int(m[2]))
-    except ValueError:
-        return 0.0
-    return day.toordinal() * 86400 + int(m[4]) * 3600 + int(m[5]) * 60 + float(m[6])
 
 
 def when(at):

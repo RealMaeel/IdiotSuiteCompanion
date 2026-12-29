@@ -1,4 +1,4 @@
-# Idiot Check - Mob Stats 1.2.1 (WoW: Forever)
+# Idiot Check - Mob Stats 1.3.0 (WoW: Forever)
 
 Mob HP and mana on your target frame, an info line, icons for what each mob resists, and icons for the
 dangerous things it does (enrage, fear, stun, sleep, charm...), all learned from your own fights.
@@ -15,6 +15,10 @@ dangerous things it does (enrage, fear, stun, sleep, charm...), all learned from
     an addon draws over the target frame without attaching it. `/icmob status` says what's being hidden.
 - **ENRAGED** in red above the target frame while your target has an enrage on it. This relies on the game marking
   the buff as an enrage; if it doesn't, it shows for a few seconds when the mob's emote says so (open world only).
+- **KILLED YOU** (red) or **HITS HARD** (amber) above the target frame for mobs that killed this character, or usually
+  take a lot of its health, in its last 20 fights with them. Hover it for the numbers. This one needs the companion,
+  updates at login or `/reload`, and is left out for mobs 8 or more levels below you. Turn it off with **Warn on
+  Dangerous Mobs**.
 - **Info line** above the target frame: level, Elite/Rare/Boss, creature type, and the **mob ID**.
 - **Resist icons** in a column beside the target portrait, one per school the mob resists:
   Fire, Frost, Nature, Shadow, Arcane, Holy, and **Physical** (lots of dodges/parries/blocks/misses, or immune).

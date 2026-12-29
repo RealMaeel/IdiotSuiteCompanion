@@ -248,7 +248,8 @@ def lua_str(s):
     return "".join(out)
 
 
-def write_lua(path, mobs):
+def write_lua(path, mobs, danger=()):
+    """danger: lines for the danger table, from the companion's modules/danger.py."""
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
     lines = ["-- Written by the Idiot Check - Mob Stats companion. Do not edit by hand.",
              f"IdiotCheckMobStats_Learned = {{ generated = {lua_str(stamp)}, count = {len(mobs)}, mobs = {{"]
@@ -264,7 +265,7 @@ def write_lua(path, mobs):
             abil.append(f"[{int(sid)}] = {{ name = {lua_str(a.get('name', ''))}, n = {int(a.get('n', 0))}{extra} }}")
         ab = f", ab = {{ {', '.join(abil)} }}" if abil else ""
         lines.append(f"  [{int(nid)}] = {{ name = {lua_str(m.get('name', ''))}, s = {{ {', '.join(parts)} }}{ab} }},")
-    lines += ["} }", ""]
+    lines += ["},", "danger = {", *danger, "} }", ""] if danger else ["} }", ""]
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
