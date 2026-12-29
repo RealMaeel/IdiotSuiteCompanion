@@ -80,6 +80,11 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   (stops to cast a named spell), hide the tip, or just be kept; it applies to later logs too. The app looks for a spell
   name in the text and the player confirms the effect, so it works without the LLM. Stopping a cast to use a Missile
   Barrage proc is seen in the log and never counts. Arcane Missiles is logged once per missile and counted per cast.
+- **Missed interrupts** (RealMaeel, December 29, 2026), one tip on the Play tab (`modules/interrupts.py`): enemy casts that landed
+  on you, by enemy and spell, and which to save your interrupt for. The log doesn't say which casts can be stopped, so
+  physical ones are left out and spells seen being stopped are named. What the interrupt could have stopped counts one
+  cast per cooldown and only casts that took 5% of your health or more; the log doesn't show range, so it reads "up to".
+  The tip appears from 5 such casts. Pet interrupts, stuns and enemy heals aren't covered, and enemy players never are.
 - **Sharing between the player's own computers** (RealMaeel, December 27, 2026). Off until the player picks a folder that Google
   Drive, OneDrive or similar syncs; the companion has no sign-in and sends nothing itself. This is the one exception to
   "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players

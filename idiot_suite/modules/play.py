@@ -19,13 +19,15 @@ from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import add_counts
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags, seconds
+from . import interrupts
 from .mobstats import LOG_GLOB
 
 DAYS_USED = 10    # tips look at the last days you played, so fixed habits drop off
 DAYS_KEPT = 30
 EVENTS = ("SPELL_CAST_SUCCESS", "SPELL_CAST_START", "SPELL_CAST_FAILED", "SPELL_DAMAGE", "SPELL_INTERRUPT",
-          "UNIT_DIED", "PARTY_KILL", "SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_REMOVED")
-VERSION = 2       # raise it when counting changes: the logs still there are read again
+          "UNIT_DIED", "PARTY_KILL", "SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_REMOVED",
+          "SPELL_PERIODIC_DAMAGE")
+VERSION = 4       # raise it when counting changes: the logs still there are read again
 HOSTILE = 0x40
 CLOSE = 0.5       # seconds: a mob's death or an enemy's interrupt this near a stopped cast explains it
 
@@ -42,8 +44,9 @@ FOCUS = ("Polymorph", "Counterspell")
 CHANNELS = ("Arcane Missiles", "Blizzard", "Evocation")
 NO_TARGET = ("No target", "You have no target", "Invalid target", "Your target is dead")
 
-# counts per spell; "failed" and "switched" go one level deeper
-FLAT = ("cast", "started", "on_friend", "on_enemy", "kicked", "died", "proc")
+# counts per spell, and those that go one level deeper
+FLAT = ("cast", "started", "on_friend", "on_enemy", "kicked", "died", "proc", "stopped", "my_stops")
+NESTED = ("failed", "switched", "enemy")
 
 
 # ---------------------------------------------------------------- counting
@@ -58,6 +61,7 @@ class Counter:
         self.procs = set()   # (your GUID, proc) up right now
         self.stops = {}      # your GUID -> (time, day counts, spell, procs up) of the last stopped cast
         self.missile = {}    # (your GUID, spell) -> time of the last missile
+        self.watch = interrupts.Watch(chars, self._day)
         self.open = []       # stopped casts still without a cause: (time, GUID, day counts, spell)
 
     def line(self, raw):
@@ -74,6 +78,7 @@ class Counter:
         if len(f) < 9:
             return
         ts = seconds(stamp)
+        self.watch.line(ev, f, ts, stamp)
         if ev in ("UNIT_DIED", "PARTY_KILL"):
             if abs(ts - self.fought.get(f[5], -99)) < 10:
                 self.deaths = [t for t in self.deaths if abs(ts - t) < 5] + [ts]
@@ -84,6 +89,8 @@ class Counter:
             self._explain("kicked", ts, f[5])
             return
         if not flags(f[3]) & MINE or not f[1].startswith("Player-") or len(f) < 12:
+            return
+        if ev == "SPELL_PERIODIC_DAMAGE":
             return
         if ev == "SPELL_DAMAGE":
             self.fought[f[5]] = ts
@@ -165,12 +172,12 @@ class Counter:
 
 def totals(ch):
     """One character's counts added up over the last DAYS_USED days played."""
-    out = {k: {} for k in ("cast", "started", "on_friend", "on_enemy", "kicked", "died", "proc", "failed", "switched")}
+    out = {k: {} for k in FLAT + NESTED}
     days = sorted(ch.get("days", {}))[-DAYS_USED:]
     for day in days:
         for kind, spells in ch["days"][day].items():
             for spell, v in spells.items():
-                if kind in ("failed", "switched"):
+                if kind in NESTED:
                     why = out[kind].setdefault(spell, {})
                     for reason, n in v.items():
                         why[reason] = why.get(reason, 0) + n
@@ -310,6 +317,11 @@ def tips(t, bodies=(), notes=None):
         out.append(_tip("range", "Out of range", f"{far} casts failed because the target was too far away.",
                         "Idiot Check - Range shows when you're close enough.", weight=far))
 
+    stop = interrupts.my_interrupt(t["cast"])[0]
+    missed = interrupts.tip(t, any("/stopcasting" in b.lower() and stop.lower() in b.lower() for b in bodies if stop))
+    if missed:
+        out.append(_tip("interrupt", *missed))
+
     if is_mage(t):
         out += mage_tips(t, bodies, failed, every)
     out.sort(key=lambda x: (-x["weight"], x["id"]))
@@ -423,7 +435,7 @@ class Play(Module):
 
         return (isinstance(ch, dict) and isinstance(ch.get("name"), str) and isinstance(ch.get("days"), dict)
                 and all(isinstance(d, dict) and all(
-                    isinstance(v, dict) and all(counts(x) for x in v.values()) if kind in ("failed", "switched")
+                    isinstance(v, dict) and all(counts(x) for x in v.values()) if kind in NESTED
                     else kind in FLAT and counts(v) for kind, v in d.items()) for d in ch["days"].values()))
 
     def log_files(self, ctx):
