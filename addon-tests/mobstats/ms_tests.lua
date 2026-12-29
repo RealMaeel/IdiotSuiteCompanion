@@ -311,6 +311,37 @@ check("the next mob shows each tag once", Labels(8002) == "FLEES POISON", Labels
 check("a mob with nothing learned shows none", Labels(8003) == "", Labels(8003))
 check("and back again", Labels(8001) == "80% FLEES POISON", Labels(8001))
 
+-- DANGER WARNING: from the companion, for this character only
+T.guid, T.name, T.level = "Creature-0-6923-43-1234-3632-0000ABCDEF", "Deviate Lurker", 18
+local MYLEVEL = 20
+local oldLevel = UnitLevel
+UnitLevel = function(u) if u == "player" then return MYLEVEL end return T.level end
+Load("addon-tests/mobstats/learned_sample.lua")
+local function Danger() Fire("PLAYER_TARGET_CHANGED"); return IdiotCheckMobStatsDanger._shown and IdiotCheckMobStatsDanger.text._text or nil end
+check("no warning without danger data", Danger() == nil)
+IdiotCheckMobStats_Learned.danger = {
+  ["Player-1-ME"] = { [3632] = { n = 6, k = 2, avg = 48, worst = 96, by = "Melee" }, [3654] = { n = 3, k = 0, avg = 55, worst = 60, by = "" } },
+  ["Player-1-ALT"] = { [5850] = { n = 1, k = 1, avg = 90, worst = 90, by = "Fire Nova" } } }
+check("a mob that killed you", Danger() == "KILLED YOU (2x)", Danger())
+TIP = ""; D = ns.Display; D.ShowTooltip(IdiotCheckMobStatsInfo)
+check("tooltip has the reasons", TIP:find("Killed you twice %(6 fights%)") and TIP:find("48%% of your health on average, 96%% at worst")
+  and TIP:find("Most damage from: Melee"), TIP)
+T.guid, T.name = "Creature-0-6923-43-1234-3654-0000ABCDEF", "Mutanus the Devourer"
+check("a mob that costs a lot of health", Danger() == "HITS HARD", Danger())
+T.guid, T.name = "Creature-0-6923-43-1234-5850-0000ABCDEF", "Blazing Elemental"
+check("what killed another of your characters doesn't count", Danger() == nil)
+T.guid, T.name = "Creature-0-6923-43-1234-3632-0000ABCDEF", "Deviate Lurker"
+MYLEVEL = 28; check("no warning for mobs 8 levels below you", Danger() == nil)
+MYLEVEL = 20; T.level = -1; check("...but one for a skull", Danger() ~= nil); T.level = 18
+UnitIsDeadOrGhost = function() return true end
+Fire("UNIT_HEALTH", "target"); check("the warning goes when the target dies", not IdiotCheckMobStatsDanger._shown)
+check("no warning on a corpse", Danger() == nil); UnitIsDeadOrGhost = nil
+PROXIES["ICMOBSTATS_DANGERWARNING"].set(false); check("can be turned off", Danger() == nil)
+PROXIES["ICMOBSTATS_DANGERWARNING"].set(true)
+T.guid = SECRET; check("a hidden mob ID in combat: no warning, no error", Danger() == nil and not ns.errShown)
+T.guid = "Creature-0-6923-43-1234-3632-0000ABCDEF"
+UnitLevel = oldLevel
+
 -- ONE SET OF NUMBERS: the game's Status Text and other addons' numbers on the same bars
 CVARS = { statusText = "1" }
 GetCVar = function(k) return CVARS[k] end

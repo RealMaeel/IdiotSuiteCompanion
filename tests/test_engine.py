@@ -292,7 +292,7 @@ def test_mobstats_keeps_old_single_file_offset(data_dir, fake_wow):
     ms = eng.module("mobstats")
     log = fake_wow / "Logs" / "WoWCombatLog.txt"
     write_lines(log, COMBAT_LINES)
-    atomic.write_json(ms.data_path(eng.ctx), {"offset": log.stat().st_size, "mobs": {}})
+    atomic.write_json(ms.data_path(eng.ctx), {"offset": log.stat().st_size, "mobs": {}, "danger": {}})
     assert not ms.needs_run(eng.ctx)          # old position carried over: nothing new
 
 

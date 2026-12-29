@@ -85,6 +85,13 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   physical ones are left out and spells seen being stopped are named. What the interrupt could have stopped counts one
   cast per cooldown and only casts that took 5% of your health or more; the log doesn't show range, so it reads "up to".
   The tip appears from 5 such casts. Pet interrupts, stuns and enemy heals aren't covered, and enemy players never are.
+- **Danger list** (RealMaeel, December 29, 2026): `modules/danger.py`, counted by Mob Stats from the same log lines, per
+  character, over the last 20 fights with each kind of mob. A mob is dangerous if its kind had a part in a death (30% of the
+  damage in the last 15 seconds, and 20% of your health then or over the fight), or costs 40% of your health on average (60% if
+  there was only one fight). Shown on the Play tab; `MobStatsLearned.lua` hands the dangerous ones to the addon, which
+  shows KILLED YOU or HITS HARD above the target, not for mobs 8+ levels below. Mobs not fought for 30 days drop
+  off. Gemini's design, except that it wanted
+  50% over 3 fights: on real logs that missed the elites met once or twice, which are the ones worth a warning.
 - **Sharing between the player's own computers** (RealMaeel, December 27, 2026). Off until the player picks a folder that Google
   Drive, OneDrive or similar syncs; the companion has no sign-in and sends nothing itself. This is the one exception to
   "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players
