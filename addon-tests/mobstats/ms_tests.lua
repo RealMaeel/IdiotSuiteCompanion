@@ -76,7 +76,7 @@ local function Load(withLearned)
   IdiotCheckMobStats_Learned = nil
   local n0 = #frames
   if withLearned then dofile(withLearned) end
-  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
+  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Bags.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
     assert(loadfile(DIR .. "/" .. f))("IdiotCheck_MobStats", ns)
   end
   local ev = ns.EventFrame
@@ -399,5 +399,39 @@ CVARS.statusText = "0"; other._shown = false
 for _, f in ipairs({ hpb.TextString, hpb.LeftText, hpb.RightText }) do f._shown = false end
 Fire("PLAYER_TARGET_CHANGED")
 check("...but show ours when nothing else does", OurHP())
+-- WHAT'S IN YOUR BAGS, for the companion
+NOW = 1798550000
+time = function() return NOW end
+date = function(f, t) return os.date("!" .. f, t) end
+C_Timer = { After = function(_, fn) fn() end }
+BAGS = { [0] = { { itemID = 118, stackCount = 5 }, false, { itemID = 118, stackCount = 2 } }, [1] = { { itemID = 1251, stackCount = 12 }, { itemID = 2589, stackCount = 20 } } }
+C_Container = { GetContainerNumSlots = function(b) return BAGS[b] and #BAGS[b] or 0 end, GetContainerItemInfo = function(b, s) return BAGS[b][s] or nil end }
+C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, id == 2589 and 7 or 0 end }
+local function Lines() return (IdiotCheckMobStatsDB.bags or {})["Player-1-ME"] or {} end
+local old = os.date("!%Y-%m-%d %H:%M:%S", NOW - 8 * 86400) .. "=118:1"
+IdiotCheckMobStatsDB.bags = { ["Player-1-ME"] = { old } }
+Fire("BAG_UPDATE_DELAYED")
+check("nothing recorded before the bags are loaded", #Lines() == 1)
+Fire("PLAYER_ENTERING_WORLD")
+local day = os.date("!%Y-%m-%d %H:%M:%S", NOW)
+check("consumables in all bags recorded, old lines dropped", #Lines() == 1 and Lines()[1] == day .. "=118:7 1251:12", Lines()[1])
+Fire("BAG_UPDATE_DELAYED")
+check("no change, no line", #Lines() == 1)
+BAGS[0][1].stackCount = 4; BAGS[1][1] = false
+Fire("BAG_UPDATE_DELAYED")
+check("only the change is added", Lines()[2] == day .. " 118:6 1251:0", Lines()[2])
+BAGS[0][1].stackCount = SECRET
+Fire("BAG_UPDATE_DELAYED")
+check("secret counts wait", #Lines() == 2)
+BAGS[0][1].stackCount = 3
+Fire("PLAYER_REGEN_ENABLED")
+check("...and are read after the fight", Lines()[3] == day .. " 118:5", Lines()[3])
+Fire("PLAYER_LOGOUT")
+check("logout is marked", Lines()[4] == day .. ".", Lines()[4])
+PROXIES["ICMOBSTATS_RECORDBAGS"].set(false)
+Fire("BAG_UPDATE_DELAYED")
+check("setting off: forgotten, and nothing new", IdiotCheckMobStatsDB.bags == nil)
+PROXIES["ICMOBSTATS_RECORDBAGS"].set(true)
+check("on again: a full line", #Lines() == 1 and Lines()[1]:find("=", 1, true) ~= nil)
 check("no errors along the way", not ns.errShown)
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

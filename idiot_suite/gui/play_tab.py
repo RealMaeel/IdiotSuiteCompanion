@@ -14,7 +14,8 @@ from .common import STATE_COLORS, ago
 
 HONEST = "Combat logs don't show key presses, your current target, or why a cast was stopped."
 GUESS = ("Each recap covers up to 10 seconds before the death. \"Looked ready\" is worked out from your last use and the "
-         "normal cooldown. Only spells you've cast in a log can show up.")
+         "normal cooldown. Only spells you've cast in a log can show up. What was in your bags comes from "
+         "Idiot Check - Mob Stats and shows after you log out or type /reload.")
 DEATHS_SHOWN = 10
 DANGER = ("Mobs that killed you or usually cost you a lot of health, from your last 20 fights with each. Healing isn't "
           "taken off. In game, Idiot Check - Mob Stats shows KILLED YOU or HITS HARD when you target one, except mobs 8 "

@@ -38,6 +38,9 @@ local function RegisterSettings()
   Check("autoCombatLog", "Turn On Combat Logging at Login",
     "Writes Logs\\WoWCombatLog.txt so the companion can learn resists, including in dungeons. The file grows quickly; delete it now and then.",
     function(v) ns.SetCombatLog(v) end)
+  Check("recordBags", "Remember Consumables in My Bags",
+    "Saves which potions, bandages and other consumables you carry, so the companion's death recaps can show what was still in your bags. Stays on your computer. Turning it off deletes what was saved.",
+    function(v) ns.Bags.Toggled(v) end)
   Settings.RegisterAddOnCategory(category)
 end
 

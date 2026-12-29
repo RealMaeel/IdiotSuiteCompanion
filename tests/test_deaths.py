@@ -33,8 +33,8 @@ def died(t):
     return f"12/19/2026 {at(t)}-6  UNIT_DIED,{NOBODY},{ME_DST},0"
 
 
-def cast(spell, t, to=NOBODY):
-    return combat_line("SPELL_CAST_SUCCESS", f'{to},1,"{spell}",0x40', at(t))
+def cast(spell, t, to=NOBODY, sid=1):
+    return combat_line("SPELL_CAST_SUCCESS", f'{to},{sid},"{spell}",0x40', at(t))
 
 
 def failed(spell, why, t):
@@ -84,7 +84,7 @@ def test_what_looked_ready():
     assert d["ready"] == [] and d["no_mana"] == ["Frost Nova"] and d["held"] == ["stunned"]
     assert recap(cast("Blink", 10), failed("Blink", "Can't do that while stunned", 103))["ready"] == []
     # a mana potion shares the healing potion's cooldown, and is named as what it is
-    d = recap(cast("Healing Potion", 5), cast("Restore Mana", 95))
+    d = recap(cast("Healing Potion", 5, sid=441), cast("Restore Mana", 95, sid=438))
     assert d["ready"] == [] and d["used"] == [["Mana Potion", 10]]
     # Forbearance: one bubble blocks the others for a minute
     shield = [cast("Divine Shield", 5)]
@@ -112,7 +112,7 @@ def test_odd_hits():
 
 def test_out_of_mana_leaves_only_the_potion():
     lines = [cast("Blink", 10), swing(303, 100, 200, mana=10), swing(305, 200, 0, mana=0), died(305.01)]
-    lines.insert(0, cast("Healing Potion", 5))
+    lines.insert(0, cast("Healing Potion", 5, sid=441))
     d, = read(lines)["deaths"].values()
     assert d["dry"] and d["ready"] == ["Healing Potion"]
     # the killing blow always shows no mana, so alone it says nothing

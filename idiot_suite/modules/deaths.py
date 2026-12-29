@@ -8,11 +8,13 @@ import datetime
 import re
 
 from ..vendor.mobstats_core import MINE, TYPE_PLAYER, flags
+from . import consumables
 from .danger import moment  # noqa: F401 (Play Tips uses it from here)
 
 WINDOW = 10.0     # seconds before the death that count
 KEPT = 20         # deaths kept per character
 FAIR = 3.0        # a spell has to be ready this long before the death to be worth a mention
+QUICK = 2.0       # a death this fast left no time for a potion
 DRY = 0.05        # under this share of your mana counts as out of mana
 
 # Defensive spells and escapes -> cooldown in seconds, from the Forever game data in WoWSims (MIT). Talents only
@@ -30,11 +32,10 @@ COOLDOWNS = {
     "Healing Potion": 120,
 }
 POTION = "Healing Potion"
-RESTORE = "Restore Mana"  # what the log calls a mana potion
 FORGET = 7 * 86400  # a spell not used for this long may be gone (new talents), so it's no longer "ready"
 # spells that also lock others -> seconds. Paladins get Forbearance for a minute.
 BUBBLES = ("Divine Shield", "Divine Protection", "Blessing of Protection")
-LOCKS = {RESTORE: ((POTION,), 120), "Recklessness": (("Shield Wall",), 900), "Retaliation": (("Shield Wall",), 900),
+LOCKS = {"potion": ((POTION,), 120), "Recklessness": (("Shield Wall",), 900), "Retaliation": (("Shield Wall",), 900),
          **{s: (BUBBLES, 60) for s in BUBBLES}}
 HITS = ("SWING_DAMAGE_LANDED", "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "ENVIRONMENTAL_DAMAGE")
 EVENTS = HITS + ("UNIT_DIED",)
@@ -74,13 +75,23 @@ class Recaps:
     def _me(self, guid):
         return self.live.setdefault(guid, {"hits": [], "used": {}, "fails": []})
 
-    def cast(self, guid, spell, at):
-        if spell in COOLDOWNS or spell in LOCKS:
+    def items(self, guid):
+        """When you last used a potion, healthstone, mana gem or bandage."""
+        return consumables.Use(self._me(guid)["used"])
+
+    def cast(self, guid, spell, at, sid=0):
+        used = self._me(guid)["used"]
+        self.items(guid).cast(sid, at)
+        for ids, key in ((consumables.HEALING_POTIONS, POTION), (consumables.MANA_POTIONS - consumables.HEALING_POTIONS, "mana"),
+                         (consumables.GEMS, "gem"), (consumables.HEALTHSTONES, "Healthstone")):
+            if sid in ids:
+                used[key] = at
+        if spell != POTION and (spell in COOLDOWNS or spell in LOCKS):  # making a Healing Potion has the same name
             self._me(guid)["used"][spell] = at
 
-    def failed(self, guid, spell, why, at):
+    def failed(self, guid, spell, why, at, sid=0):
         me = self._me(guid)
-        me["fails"] = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW] + [[at, spell, why]]
+        me["fails"] = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW] + [[at, spell, why, consumables.GROUP.get(sid, "")]]
 
     def line(self, ev, f, at):
         if not at or not flags(f[7]) & MINE or not flags(f[7]) & TYPE_PLAYER or not f[5].startswith("Player-"):
@@ -94,6 +105,7 @@ class Recaps:
         if hit and hit[1] > hit[2]:  # not fully absorbed, and not after the killing blow
             who = "" if ev.startswith("ENV") else "Yourself" if f[1] == f[5] else "Another player" if f[1].startswith("Player-") \
                 else f[2] if f[2] and f[2] != "nil" else "Something unseen"
+            me["level"] = consumables.level(f, 12 if ev.startswith(("SPELL", "RANGE")) else 9) or me.get("level", 0)
             me["hits"] = [h for h in me["hits"] if 0 <= at - h[0] <= WINDOW] + [[at, f[1], who, *hit]]
 
     def _died(self, guid, name, me, at):
@@ -108,8 +120,8 @@ class Recaps:
         mana = [h[8] for h in hits if h[6] > 0]  # the killing blow already shows none left
         dry = bool(mana) and 0 <= mana[-1] < DRY
         fails = [x for x in me["fails"] if 0 <= at - x[0] <= WINDOW]
-        no_mana = {s for _, s, why in fails if why == "Not enough mana"}
-        waiting = {s for _, s, _ in fails}  # tried and refused, whatever the reason
+        no_mana = {s for _, s, why, *_ in fails if why == "Not enough mana"}
+        waiting = {s for _, s, *_ in fails}  # tried and refused, whatever the reason
         for s, (others, secs) in LOCKS.items():
             if at - me["used"].get(s, -1e9) < secs + FAIR:
                 waiting |= set(others)
@@ -122,18 +134,24 @@ class Recaps:
                 used.append([s, round(ago)])
             elif ago - cd >= FAIR and ago < FORGET and s not in waiting and not (dry and s != POTION):
                 ready.append(s)
-        if 0 <= at - me["used"].get(RESTORE, -1e9) <= WINDOW + 5:
-            used.append(["Mana Potion", round(at - me["used"][RESTORE])])
+        for key, name in (("mana", "Mana Potion"), ("gem", "Mana gem"), ("Healthstone", "Healthstone"), ("bandage", "Bandage")):
+            if 0 <= at - me["used"].get(key, -1e9) <= WINDOW + 5:
+                used.append([name, round(at - me["used"][key])])
+        tried = {x[3] for x in fails if len(x) > 3}
+        calm = any(b[0] - a[0] >= consumables.CALM and a[6] < a[7] * 0.8 for a, b in zip(hits, hits[1:]))
+        free = [g for g in self.items(guid).free(at) if g not in tried and (calm or g != "bandage")] \
+            if at - first[0] >= QUICK else []
         ch = self.chars.setdefault(guid, {"name": name, "days": {}})
         deaths = ch.setdefault("deaths", {})
         deaths[when(at)] = {
             "who": last[2], "what": last[3], "hit": last[4], "from": min(first[7], first[6] + first[4] - first[5]), "max": first[7],
             "secs": round(at - first[0], 1), "enemies": len({h[1] for h in hits if h[2] and h[1] != guid}),
             "by": [[who, what, *v] for (who, what), v in sorted(by.items(), key=lambda x: (-x[1][0], x[0]))],
-            "held": sorted({why.rsplit(" ", 1)[1] for _, _, why in fails
+            "held": sorted({why.rsplit(" ", 1)[1] for _, _, why, *_ in fails
                             if re.fullmatch(r"Can't do that while (stunned|silenced|feared|asleep|charmed)", why)}),
             "dry": dry, "no_mana": sorted(no_mana),
-            "ready": ready, "used": sorted(used, key=lambda x: x[1])}
+            "ready": ready, "used": sorted(used, key=lambda x: x[1]),
+            "free": free, "level": me.get("level", 0), "bags": None}
         for old in sorted(deaths)[:-KEPT]:
             del deaths[old]
 
@@ -170,16 +188,25 @@ def body(d):
         more.append("Used: " + ", ".join(f"{s} ({n:g} s before)" for s, n in d["used"]))
     if d["no_mana"]:
         more.append("Not enough mana for: " + ", ".join(d["no_mana"]))
-    if d["ready"]:
-        more.append("Looked ready: " + ", ".join(s + " (if you had one)" * (s == POTION) for s in d["ready"]))
+    if ready(d):
+        more.append("Looked ready: " + ", ".join(s + " (if you had one)" * (s == POTION) for s in ready(d)))
+    if d["bags"]:
+        more.append("In your bags (looked ready): " + consumables.listed(d["bags"])
+                    + " (nothing hit you for 8 seconds)" * (d["bags"][-1][2] == "bandage"))
     return "\n".join(out + [""] * bool(more) + more)
+
+
+def ready(d):
+    """Spells that looked ready. When the addon knows your bags, they answer for the potion."""
+    return [s for s in d["ready"] if s != POTION or d["bags"] is None]
 
 
 def often_ready(found):
     """What looked ready in several of these deaths, most often first; "" if nothing did."""
     count = {}
     for d in found:
-        for s in d["ready"]:
+        potion = bool(d["bags"])
+        for s in ready(d) + ["a healing item in your bags"] * potion:
             count[s] = count.get(s, 0) + 1
     top = [f"{s} in {n}" for s, n in sorted(count.items(), key=lambda x: (-x[1], x[0])) if n >= 2]
     return f"Looked ready in your last {len(found)} deaths: {', '.join(top)}." if top else ""
@@ -194,7 +221,7 @@ def sound(deaths):
     texts = lambda v: isinstance(v, list) and all(text(x) for x in v)
     kinds = {"who": text, "what": text, "hit": num, "from": num, "max": num, "secs": num, "enemies": num,
              "by": lambda v: rows(v, text, text, num, num), "held": texts, "dry": lambda v: isinstance(v, bool),
-             "no_mana": texts, "ready": texts, "used": lambda v: rows(v, text, num)}
+             "no_mana": texts, "ready": texts, "free": consumables.sound_free, "level": num, "bags": consumables.sound_items, "used": lambda v: rows(v, text, num)}
 
     def date(at):
         try:

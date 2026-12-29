@@ -19,7 +19,7 @@ from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import add_counts
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags, seconds
-from . import deaths, interrupts
+from . import consumables, deaths, interrupts
 from .mobstats import LOG_GLOB
 
 DAYS_USED = 10    # tips look at the last days you played, so fixed habits drop off
@@ -27,7 +27,7 @@ DAYS_KEPT = 30
 EVENTS = ("SPELL_CAST_SUCCESS", "SPELL_CAST_START", "SPELL_CAST_FAILED", "SPELL_DAMAGE", "SPELL_INTERRUPT",
           "UNIT_DIED", "PARTY_KILL", "SPELL_AURA_APPLIED", "SPELL_AURA_REFRESH", "SPELL_AURA_REMOVED",
           "SPELL_MISSED") + deaths.EVENTS
-VERSION = 5       # raise it when counting changes: the logs still there are read again
+VERSION = 6       # raise it when counting changes: the logs still there are read again
 HOSTILE = 0x40
 CLOSE = 0.5       # seconds: a mob's death or an enemy's interrupt this near a stopped cast explains it
 
@@ -61,6 +61,8 @@ class Counter:
         self.chars = chars
         self.live = live if live is not None else {}  # kept until the next run, in case it starts mid-fight
         self.recaps = deaths.Recaps(chars, self.live.setdefault("deaths", {}))
+        self.dry = consumables.DrySpells(chars, self.live.setdefault("no_mana", {}), deaths.when)
+        self.level = self.live.setdefault("level", {})    # your GUID -> your level
         self.gained = self.live.setdefault("gained", {})  # your GUID -> {proc: when it came up}
         self.lost = {}       # your GUID -> (time, day's proc counts) of the last proc counted as used
         self.fight = self.live.setdefault("fight", {})    # your GUID -> when you last hit an enemy or got hit
@@ -130,7 +132,11 @@ class Counter:
         elif ev == "SPELL_CAST_SUCCESS":
             if spell in PROCS:
                 return
-            self.recaps.cast(f[1], spell, at)
+            sid = consumables.spell_id(f)
+            self.recaps.cast(f[1], spell, at, sid)
+            self.dry.cast(f[1], sid, at)
+            if len(f) > 12 and f[12] == f[1]:
+                self.level[f[1]] = consumables.level(f, 12) or self.level.get(f[1], 0)
             if flags(f[7]) & HOSTILE:
                 self.fight[f[1]] = at
             self._switched(f[1], spell, ts)
@@ -145,7 +151,9 @@ class Counter:
             elif to & HOSTILE:
                 self._add(c, "on_enemy", spell)
         elif len(f) > 12:
-            self.recaps.failed(f[1], spell, f[12], at)
+            self.recaps.failed(f[1], spell, f[12], at, consumables.spell_id(f))
+            if f[12] == consumables.NO_MANA and 0 <= at - self.fight.get(f[1], -1e9) <= consumables.FIGHTING:
+                self.dry.refused(f[1], f[2], at, self.recaps.items(f[1]).free(at), self.level.get(f[1], 0))
             why = c.setdefault("failed", {}).setdefault(spell, {})
             why[f[12]] = why.get(f[12], 0) + 1
             if f[12] == "Interrupted":
@@ -242,6 +250,24 @@ def show_name(name):
     return " ".join(parts[:2]) if len(parts) > 3 else parts[0]
 
 
+def upgrade(data):
+    """Counts from 0.10.0 lack what consumables need. Keep them: the logs behind them may be gone."""
+    if data.get("version") == 5:
+        for ch in data.get("chars", {}).values():
+            for d in ch.get("deaths", {}).values():
+                d.update(free=[], level=0, bags=None)
+        for me in data.get("live", {}).get("deaths", {}).values():
+            me["fails"] = []
+        data["version"] = VERSION
+    return data
+
+
+def dry_spells(ch):
+    """One character's dry spells on the days that count."""
+    first = min(sorted(ch.get("days", {}))[-DAYS_USED:], default="")
+    return [d for at, d in ch.get("no_mana", {}).items() if at[:10] >= first]
+
+
 def recaps(ch):
     """One character's deaths on the days that count, newest first: [{"at", ...}]."""
     first = min(sorted(ch.get("days", {}))[-DAYS_USED:], default="")
@@ -311,7 +337,7 @@ def enough_stops(t, s, n):
     return n >= 5 and starts > 0 and n / starts >= 0.15
 
 
-def tips(t, bodies=(), notes=None):
+def tips(t, bodies=(), notes=None, dry=()):
     """Tips for one character, most useful first. t: totals(). bodies: macro_bodies(). notes: the player's
     comments, {tip id: {"text", "action", "spell"}}."""
     notes = notes or {}
@@ -374,13 +400,16 @@ def tips(t, bodies=(), notes=None):
                         "Idiot Check - Range shows when you're close enough.", weight=far))
 
     out += proc_tips(t)
+    left = consumables.tip(dry)
+    if left:
+        out.append(_tip("consumables", *left[:3], weight=left[3]))
     stop = interrupts.my_interrupt(t["cast"])[0]
     missed = interrupts.tip(t, any("/stopcasting" in b.lower() and stop.lower() in b.lower() for b in bodies if stop))
     if missed:
         out.append(_tip("interrupt", *missed))
 
     if is_mage(t):
-        out += mage_tips(t, bodies, failed, every)
+        out += [x for x in mage_tips(t, bodies, failed, every) if x["id"] != "mana" or not left]
     out.sort(key=lambda x: (-x["weight"], x["id"]))
     return [dict(x, note=notes.get(x["id"])) for x in out if notes.get(x["id"], {}).get("action") != "hide"]
 
@@ -498,7 +527,7 @@ class Play(Module):
         return self.state(ctx).file("play.json")
 
     def data(self, ctx):
-        return atomic.read_json(self.data_path(ctx))
+        return upgrade(atomic.read_json(self.data_path(ctx)))
 
     def chars(self, ctx):
         """Every character's counts: ours plus what the player's other computers counted."""
@@ -516,7 +545,7 @@ class Play(Module):
             return isinstance(v, dict) and all(type(n) is int for n in v.values())
 
         return (isinstance(ch, dict) and isinstance(ch.get("name"), str) and isinstance(ch.get("days"), dict)
-                and deaths.sound(ch.get("deaths", {}))
+                and deaths.sound(ch.get("deaths", {})) and consumables.sound(ch.get("no_mana", {}))
                 and all(isinstance(d, dict) and all(
                     isinstance(v, dict) and all(counts(x) for x in v.values()) and (kind != "enemy" or interrupts.sound(v))
                     if kind in NESTED
@@ -531,12 +560,22 @@ class Play(Module):
             return True
         data = self.data(ctx)
         offsets = data.get("offsets", {}) if data.get("version") == VERSION else {}
-        if not any(logs.has_new(p, offsets.get(os.path.basename(p), 0)) for p in self.log_files(ctx)):
+        if not any(logs.has_new(p, offsets.get(os.path.basename(p), 0)) for p in self.log_files(ctx)) \
+                and not self._bags_due(ctx, data):
             return False
         if playing:
             mins = max(1, float(self.cfg(ctx).get("interval_minutes", 5)))
             return time.time() - float(self.state(ctx).get("last_run", 0) or 0) >= mins * 60
         return True
+
+    @staticmethod
+    def _saved(ctx):
+        return consumables.stamp(ctx.wow_dir, ctx.settings.get("account"))
+
+    def _bags_due(self, ctx, data):
+        """The game saved the bags since the last run, and a recap is waiting for them."""
+        week = str(datetime.date.today() - datetime.timedelta(days=7))
+        return consumables.waiting(data.get("chars", {}), week) and self._saved(ctx) > data.get("bags_read", 0)
 
     def run(self, ctx):
         say = ctx.say(self.id)
@@ -558,7 +597,10 @@ class Play(Module):
             for day in sorted(ch["days"])[:-DAYS_KEPT]:
                 del ch["days"][day]
             first = min(ch["days"], default="")
-            ch["deaths"] = {at: d for at, d in ch.get("deaths", {}).items() if at[:10] >= first}
+            for kind in ("deaths", "no_mana"):
+                ch[kind] = {at: d for at, d in ch.get(kind, {}).items() if at[:10] >= first}
+        data["bags_read"] = self._saved(ctx)
+        consumables.fill(chars, consumables.read_bags(ctx.wow_dir, ctx.settings.get("account")))
         data["offsets"] = offsets  # files that are gone drop out
         atomic.write_json(self.data_path(ctx), data)
         ctx.sharing.put("play", {"version": VERSION, "chars": chars} if chars else None)
@@ -594,7 +636,7 @@ class Play(Module):
         if not ch:
             return []
         found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]),
-                     self.notes(ctx, guid))
+                     self.notes(ctx, guid), dry_spells(ch))
         gone = self.state(ctx).get("hidden", {}).get(guid, [])
         return [t for t in found if (t["id"] in gone) == hidden]
 

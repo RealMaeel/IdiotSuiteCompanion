@@ -91,6 +91,13 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   a spell never cast in a log can't show. The last 20 deaths are kept, 10 shown, and enemy players are never named.
   Free Arcane Missiles (Missile Barrage, 15 seconds) are counted as used, run out in or after a fight, or replaced. The
   tab always shows the count; a tip appears only from 5 wasted in fights and 10%.
+- **Missed consumables** (RealMaeel, December 29, 2026), on the Play tab. The log shows a potion you drink but not one left in your
+  bags, so Mob Stats records the consumables you carry (`Bags.lua`, a setting, on, kept 7 days) and the companion
+  matches it with the log by time (`modules/consumables.py`). A death recap names the best healing potion and healthstone
+  that looked ready, and a bandage only after 8 seconds without damage; never for deaths within 2 seconds. A tip
+  appears after 2 fights in which casts were refused for lack of mana while a mana potion or gem looked ready. Without a
+  bag record (older deaths, setting off) nothing is said. Items and cooldowns come from WoWSims Forever's data. Mostly
+  Gemini's design; its "3 refused casts in one fight" was left out because pressing a key a few times reaches it.
 - **Danger list** (RealMaeel, December 29, 2026): `modules/danger.py`, counted by Mob Stats from the same log lines, per
   character, over the last 20 fights with each kind of mob. A mob is dangerous if its kind had a part in a death (30% of the
   damage in the last 15 seconds, and 20% of your health then or over the fight), or costs 40% of your health on average (60% if

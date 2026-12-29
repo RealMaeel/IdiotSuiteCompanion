@@ -60,6 +60,11 @@ Resists also go up when a mob is higher level than you, so a "resists sometimes"
    The combat log file grows quickly (several MB per hour of fighting). Delete it now and then; the
    companion notices and keeps everything it already learned (in `mobstats_data.json` next to the script).
 
+## What's in your bags
+The combat log shows a potion you drink, but not one that stays in your bags. The addon keeps a list of the
+consumables you carry (setting: **Remember Consumables in My Bags**, on), for the last 7 days, so the companion's Play
+tab can show an unused potion in a death recap. It stays on your computer.
+
 ## Commands
 `/icmob` what it knows about your target · `/icmob status` is learning working? ·
 `/icmob on|off` · `/icmob forget` clear live data for your target · `/icmob settings`
