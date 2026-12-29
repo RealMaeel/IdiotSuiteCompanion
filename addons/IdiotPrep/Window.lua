@@ -177,12 +177,38 @@ local function FillItem(r, it)
         if it.price and left > 0 then
             tip:AddLine(("Last Auctionator price: %s each x %d"):format(Money(it.price), left), 1, 1, 1)
         end
-        if it.vendor then tip:AddLine("Sold by a vendor.", 1, 1, 1) end
+        tip:AddLine(it.vendor and "A vendor sells it, see the line below it." or "No vendor for your faction is known.", 1, 1, 1)
+    end
+end
+
+local function Place(v)
+    return v.zoneName .. (v.x and (" (%.0f, %.0f)"):format(v.x, v.y) or "")
+end
+
+local VENDORS_SHOWN = 8
+
+local function FillVendor(r, it)
+    r.box:Hide()
+    r.icon:Hide()
+    r.left:ClearAllPoints()
+    r.left:SetPoint("LEFT", 48, 0)
+    r.left:SetWidth(W - LEFT - 112)
+    local more = #it.vendors - 1
+    r.left:SetText(("%sVendor:|r %s, %s%s"):format(GREEN, it.vendors[1].name, Place(it.vendors[1]),
+        more > 0 and GRAY .. ("  +%d more|r"):format(more) or ""))
+    r.right:SetText("")
+    r.tip = function(tip)
+        tip:AddLine(it.name .. ": sold by")
+        for i = 1, math.min(#it.vendors, VENDORS_SHOWN) do
+            tip:AddDoubleLine(it.vendors[i].name, Place(it.vendors[i]), 1, 1, 1, 0.8, 0.8, 0.8)
+        end
+        if #it.vendors > VENDORS_SHOWN then tip:AddLine(("and %d more"):format(#it.vendors - VENDORS_SHOWN), 0.6, 0.6, 0.6) end
+        tip:AddLine("Some vendors only have a few in stock.", 1, 0.7, 0.25, true)
     end
 end
 
 local function Send(name, zones)
-    local items = ns.Missing(zones)
+    local items, vendors = ns.Missing(zones)
     local n = ns.SendList(name, items)
     if not n then
         win.message = "Auctionator didn't take the list."
@@ -191,6 +217,7 @@ local function Send(name, zones)
         for _, m in ipairs(items) do if m.unsure then unsure = unsure + 1 end end
         win.message = ("Saved \"%s\" (%d items). It's on Auctionator's Shopping tab.%s"):format(name, n,
             unsure > 0 and (" Check the amount of %d."):format(unsure) or "")
+        if vendors > 0 then win.message = win.message .. (" Left out %d to buy from a vendor."):format(vendors) end
     end
     ns.Refresh()
 end
@@ -356,6 +383,13 @@ function ns.Refresh()
                     r:SetPoint("TOPLEFT", 0, -y)
                     FillItem(r, it)
                     y = y + 18
+                    if it.vendor then
+                        n = n + 1
+                        r = Row(win.list, n, QuestRow)
+                        r:SetPoint("TOPLEFT", 0, -y)
+                        FillVendor(r, it)
+                        y = y + 16
+                    end
                 end
             end
             y = y + 6

@@ -44,16 +44,18 @@ debugprofilestop = function() clock = clock + 1; return clock end   -- every ste
 local LEVEL, CLASS, RACE = 32, 8, 1
 UnitLevel = function() return LEVEL end
 UnitClass = function() return "Mage", "MAGE", CLASS end
+UnitFactionGroup = function() return "Alliance" end
+GetRealZoneText = function() return "Elsewhere" end
 UnitRace = function() return "Human", "Human", RACE end
 C_SkillInfo = { GetNumSkillLines = function() return 1 end, GetSkillLineInfo = function() return { skillID = 185, rank = 50 } end }
 C_Reputation = { GetFactionDataByID = function() end }
-C_Map = { GetAreaInfo = function(id) return ({ [33] = "Stranglethorn Vale", [10] = "Duskwood" })[id] end }
+C_Map = { GetAreaInfo = function(id) return ({ [33] = "Stranglethorn Vale", [10] = "Duskwood", [1519] = "Stormwind City" })[id] end }
 
 -- items: name, bind, drops, vendors, reward-only
 local ITEMS = {
   [1] = { "Torn Page 1", 0, { 9 } }, [2] = { "Torn Page 2", 0, { 9 } }, [3] = { "Troll Ear", 4, { 9 } },
-  [4] = { "Silk Cloth", 0, { 9 } }, [5] = { "Red Dye", 0, nil, { 7 } }, [6] = { "Bound Chapter", 0, nil, nil, { 99 } },
-  [7] = { "Fancy Sword", 2, { 9 } }, [8] = { "Unknown Thing", 0, { 9 } },
+  [4] = { "Silk Cloth", 0, { 9 } }, [5] = { "Red Dye", 0, nil, { 7, 8, 11, 12, 13, 14 } }, [6] = { "Bound Chapter", 0, nil, nil, { 99 } },
+  [7] = { "Fancy Sword", 2, { 9 }, { 8 } }, [8] = { "Unknown Thing", 0, { 9 } },
 }
 local LOADED, BAGS, BANK = {}, {}, {}
 local requested = {}
@@ -122,7 +124,16 @@ local LIB = {
     objectDrops = function() end, itemDrops = function() end,
     vendors = function(id) return ITEMS[id][4] end, questRewards = function(id) return ITEMS[id][5] end,
   },
-  Npc = { zoneID = function() return 10 end },
+  Npc = {
+    zoneID = function() return 10 end,
+    factionID = function(id) return id == 14 and 1555 or 1 end,
+    name = function(id) return ({ [7] = "Far Fred", [8] = "Horde Hal", [11] = "Near Nell", [12] = "City Cid", [13] = "Nowhere Ned", [14] = "Faire Fay" })[id] end,
+    friendlyToFaction = function(id) return id == 8 and "H" or id == 7 and "AH" or "A" end,
+    spawns = function(id)
+      return ({ [7] = { [10] = { { 70.4, 40 } } }, [8] = { [33] = { { 1, 1 } } }, [11] = { [35] = { { 27.2, 77.4 } } },
+                [12] = { [1519] = { { 50, 50 } } }, [14] = { [33] = { { 5, 5 } } } })[id]
+    end,
+  },
   Enum = { raceMaskById = { [1] = 1, [2] = 2, [95] = 4294967296 } },
   Support = { Get = function() return { private = { subZoneToParentZone = "return { [35] = 33 }" } } end },
   GetStartingReputation = function() return 0 end,
@@ -169,6 +180,24 @@ check("within the level range: Soon", find("Soon") ~= nil)
 local flags = find("Dyed Flags")
 check("needs an earlier quest", flags and flags.quest.earlier == 90)
 check("amount from the quest text", flags and flags.items[1].wanted == 6 and flags.items[2].wanted == 1)
+local names = {}
+for _, v in ipairs(flags.items[2].vendors) do names[#names + 1] = v.name .. "@" .. v.zoneName end
+names = table.concat(names, ", ")
+check("vendors: quest zone first, then a city, other faction, nowhere and the faire left out",
+  names == "Near Nell@Stranglethorn Vale, City Cid@Stormwind City, Far Fred@Duskwood", names)
+check("sold only by the other faction: not a vendor item", not find("Class Errand").items[1].vendor)
+ns.win.zone = 33
+ns.Refresh()
+local shown
+for _, row in ipairs(ns.win.list.rows) do
+  if row:IsShown() and row.left:GetText():find("Vendor:") then shown = row end
+end
+check("the window names the vendor, place and how many more", shown and shown.left:GetText():find("Near Nell, Stranglethorn Vale (27, 77)", 1, true)
+  and shown.left:GetText():find("+2 more", 1, true) ~= nil, shown and shown.left:GetText())
+local tipLines = {}
+shown.tip({ AddLine = function(_, t) tipLines[#tipLines + 1] = t end, AddDoubleLine = function(_, a, b) tipLines[#tipLines + 1] = a .. " " .. b end })
+check("pointing at it lists them all", table.concat(tipLines, "|"):find("Far Fred Duskwood (70, 40)", 1, true) ~= nil)
+IdiotPrepDB.skipVendor = true
 
 -- a quest the game says it doesn't have
 check("before the game answers it is shown", find("Not In This Game") ~= nil)

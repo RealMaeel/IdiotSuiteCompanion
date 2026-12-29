@@ -117,6 +117,50 @@ end
 
 ---------------------------------------------------------------------------------------------- items
 
+local sellers = {}       -- itemID -> { { name, zone, zoneName, x, y }, ... }, only vendors your faction can use
+local CITIES = { [1519] = true, [1537] = true, [1657] = true, [1637] = true, [1638] = true, [1497] = true }
+
+local DARKMOON = 1555     -- the faire's faction template
+
+local function ZoneName(zone) return C_Map.GetAreaInfo(zone) or ("Zone " .. zone) end
+
+-- Who sells it and where. Vendors of the other faction, or that stand nowhere, are no help and are left out;
+-- so are the Darkmoon Faire's, which are away most of the month.
+local function Sellers(lib, item)
+    if sellers[item] then return sellers[item] end
+    local out, side = {}, (UnitFactionGroup("player") or ""):sub(1, 1)
+    for _, npc in ipairs(lib.Item.vendors(item) or {}) do
+        local friends = lib.Npc.friendlyToFaction(npc)
+        if friends and friends:find(side, 1, true) and lib.Npc.factionID(npc) ~= DARKMOON then
+            for zone, spots in pairs(lib.Npc.spawns(npc) or {}) do
+                local at = spots[1]
+                zone = ns.ParentZone(zone)
+                local place = { name = lib.Npc.name(npc) or "?", zone = zone, zoneName = ZoneName(zone) }
+                if at and at[1] and at[1] > 0 then place.x, place.y = at[1], at[2] end   -- -1: inside a dungeon
+                out[#out + 1] = place
+            end
+        end
+    end
+    sellers[item] = out
+    return out
+end
+
+-- The same vendors, handiest first: in the quest's zone, where you are now, a city of yours, anywhere else
+local function Handiest(list, questZone)
+    local here, out = GetRealZoneText(), {}
+    local function Rank(v)
+        return v.zone == questZone and 1 or v.zoneName == here and 2 or CITIES[v.zone] and 3 or 4
+    end
+    for i, v in ipairs(list) do out[i] = v end
+    table.sort(out, function(a, b)
+        local ra, rb = Rank(a), Rank(b)
+        if ra ~= rb then return ra < rb end
+        if a.zoneName ~= b.zoneName then return a.zoneName < b.zoneName end
+        return a.name < b.name
+    end)
+    return out
+end
+
 -- Something you can only get as another quest's reward can't be bought or gathered beforehand
 local function HasSource(lib, item)
     local I = lib.Item
@@ -178,7 +222,7 @@ end
 
 ---------------------------------------------------------------------------------------------- the scan
 
-local function ParentZone(area)
+function ns.ParentZone(area)
     if not ns.parents then
         ns.parents = {}
         local data = ns.lib.Support.Get("ZoneDB")
@@ -203,7 +247,7 @@ local function ZoneOf(lib, id)
         zone = npcs and npcs[1] and lib.Npc.zoneID(npcs[1]) or 0
     end
     if zone <= 0 then return nil end
-    return ParentZone(zone)
+    return ns.ParentZone(zone)
 end
 
 local function Any(t) return t ~= nil and next(t) ~= nil end
@@ -286,10 +330,11 @@ local function Entry(lib, q, rows, complete)
     local entry = { quest = q, complete = complete, items = {}, collected = true, on = not IdiotPrepDB.off[q.id] }
     for _, item in ipairs(rows) do
         local bags, all, wanted = C_Item.GetItemCount(item), C_Item.GetItemCount(item, true), ns.Wanted(q, item)
+        local vendors = Handiest(Sellers(lib, item), q.zone)
         entry.items[#entry.items + 1] = {
             id = item, name = ns.ItemName(item), wanted = wanted, have = all, bags = bags,
             enough = all >= (wanted or 1), price = AuctionPrice(item),
-            vendor = lib.Item.vendors(item) ~= nil,
+            vendor = #vendors > 0, vendors = vendors,
             drop = (lib.Item.npcDrops(item) or lib.Item.objectDrops(item) or lib.Item.itemDrops(item)) ~= nil,
         }
         entry.collected = entry.collected and entry.items[#entry.items].enough
