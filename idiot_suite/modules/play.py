@@ -62,10 +62,10 @@ class Counter:
         self.live = live if live is not None else {}  # kept until the next run, in case it starts mid-fight
         self.recaps = deaths.Recaps(chars, self.live.setdefault("deaths", {}))
         self.dry = consumables.DrySpells(chars, self.live.setdefault("no_mana", {}), deaths.when)
-        self.level = self.live.setdefault("level", {})    # your GUID -> your level
         self.gained = self.live.setdefault("gained", {})  # your GUID -> {proc: when it came up}
         self.lost = {}       # your GUID -> (time, day's proc counts) of the last proc counted as used
         self.fight = self.live.setdefault("fight", {})    # your GUID -> when you last hit an enemy or got hit
+        self.killed = 0      # when a mob you were fighting last died
         self.fought = {}     # mob GUID -> when you last damaged it
         self.deaths = []     # recent deaths of mobs you were fighting
         self.kicks = []      # recent enemy interrupts on you: (time, your GUID)
@@ -101,6 +101,7 @@ class Counter:
                 self.fight[f[5]] = at
         if ev in ("UNIT_DIED", "PARTY_KILL"):
             if abs(ts - self.fought.get(f[5], -99)) < 10:
+                self.killed = at
                 self.deaths = [t for t in self.deaths if abs(ts - t) < 5] + [ts]
                 self._explain("died", ts)
             return
@@ -135,8 +136,6 @@ class Counter:
             sid = consumables.spell_id(f)
             self.recaps.cast(f[1], spell, at, sid)
             self.dry.cast(f[1], sid, at)
-            if len(f) > 12 and f[12] == f[1]:
-                self.level[f[1]] = consumables.level(f, 12) or self.level.get(f[1], 0)
             if flags(f[7]) & HOSTILE:
                 self.fight[f[1]] = at
             self._switched(f[1], spell, ts)
@@ -152,8 +151,9 @@ class Counter:
                 self._add(c, "on_enemy", spell)
         elif len(f) > 12:
             self.recaps.failed(f[1], spell, f[12], at, consumables.spell_id(f))
-            if f[12] == consumables.NO_MANA and 0 <= at - self.fight.get(f[1], -1e9) <= consumables.FIGHTING:
-                self.dry.refused(f[1], f[2], at, self.recaps.items(f[1]).free(at), self.level.get(f[1], 0))
+            hit = self.fight.get(f[1], -1e9)  # nothing since the last kill: that fight is over
+            if f[12] == consumables.NO_MANA and 0 <= at - hit <= consumables.FIGHTING and hit > self.killed:
+                self.dry.refused(f[1], f[2], at, self.recaps.items(f[1]).free(at))
             why = c.setdefault("failed", {}).setdefault(spell, {})
             why[f[12]] = why.get(f[12], 0) + 1
             if f[12] == "Interrupted":
@@ -255,7 +255,7 @@ def upgrade(data):
     if data.get("version") == 5:
         for ch in data.get("chars", {}).values():
             for d in ch.get("deaths", {}).values():
-                d.update(free=[], level=0, bags=None)
+                d.update(free=[], bags=None)
         for me in data.get("live", {}).get("deaths", {}).values():
             me["fails"] = []
         data["version"] = VERSION

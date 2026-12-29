@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from conftest import ME, ME_DST, MOB, combat_line, write_lines
+from conftest import ME, MOB, combat_line, write_lines
 from idiot_suite.engine import Engine
 from idiot_suite.modules import consumables as C
 from idiot_suite.modules import deaths as D
@@ -28,16 +28,12 @@ def death(*before, lines=(), fight=FIGHT):
     return d
 
 
-ALL = {118: 1, 858: 3, 929: 2, 1710: 1, 5512: 1, 1251: 4, 2455: 5, 2459: 1}
+ALL = {0: 13, 118: 1, 858: 3, 929: 2, 1710: 1, 5512: 1, 1251: 4, 2455: 5, 2459: 1}
 OPEN = [(10, "=", ALL), (200, ".", {})]
 
 
-def low(line, level=13):
-    return line.replace("3.0,49", f"3.0,{level}")
-
-
 def test_what_was_left_in_your_bags():
-    d = death(lines=OPEN, fight=[low(x) for x in FIGHT])
+    d = death(lines=OPEN)
     # no Greater Healing Potion at level 13, no mana potion, no Swiftness Potion
     assert d["bags"] == [["Healing Potion", 2, "potion"], ["Minor Healthstone", 1, "stone"]]  # the best of each
     assert D.body(d).endswith("In your bags (looked ready): Healing Potion (2), Minor Healthstone")
@@ -45,20 +41,44 @@ def test_what_was_left_in_your_bags():
 
 def test_a_bandage_needs_a_quiet_moment():
     quiet = [swing(100, 900, 600), swing(108.5, 600, 0), died(108.6)]
-    d = death(lines=[(1, "=", {1251: 4, 6450: 2}), (200, ".", {})], fight=quiet)
-    assert d["bags"] == [["Silk Bandage", 2, "bandage"]] and "Silk Bandage (2) (nothing hit you for 8 seconds)" in D.body(d)
+    used, few = cast("First Aid", 10, sid=746), [(1, "=", {1251: 4, 6450: 2}), (200, ".", {})]
+    d = death(used, lines=few, fight=quiet)
+    assert death(lines=few, fight=quiet)["bags"] == []  # never used one: maybe no First Aid
+    assert death(used, lines=few, fight=quiet[:1] + [swing(104, 50, 600, over=50)] + quiet[1:])["bags"] == []  # absorbed
+    assert death(used, failed("Blink", "Can't do that while feared", 103), lines=few, fight=quiet)["bags"] == []
+    assert d["bags"] == [["Silk Bandage", 2, "bandage"]] and "Silk Bandage (2) (no damage for 8 seconds)" in D.body(d)
     assert death(cast("First Aid", 60, sid=746), lines=[(1, "=", {1251: 4}), (200, ".", {})], fight=quiet)["bags"] == []
     full = [swing(100, 10, 1990), swing(108.5, 1990, 0), died(108.6)]
-    assert death(lines=[(1, "=", {1251: 4}), (200, ".", {})], fight=full)["bags"] == []
+    assert death(used, lines=few, fight=full)["bags"] == []
+
+
+def test_the_best_potion():
+    best = lambda what, *ids, lvl=60: C.unused({0: lvl, **dict.fromkeys(ids, 1)}, ["potion"], what)[0][0]
+    assert best("health", 118, 858) == "Lesser Healing Potion" and best("health", 118, 858, lvl=2) == "Minor Healing Potion"
+    assert best("health", 2456, 858) == "Lesser Healing Potion" and best("mana", 18253, 13444) == "Major Mana Potion"
+    assert best("health", 18253, 3928) == "Major Rejuvenation Potion"
+
+
+def test_after_the_kill_is_not_a_fight():
+    hit = combat_line("SPELL_DAMAGE", f'{MOB},10,"Fireball",0x4,5,0,16,0,0,0,nil,nil,nil,nil', at(100))
+    dead = f"12/19/2026 {at(101)}-6  UNIT_DIED,{NOBODY},{MOB},0"
+    refused = failed("Frostbolt", C.NO_MANA, 104)
+    assert "no_mana" not in read([hit, dead, refused]) and "no_mana" in read([hit, refused])
+
+
+def test_tip_with_two_kinds_of_potion():
+    spell = lambda *names: {"casts": 2, "used": False, "bags": [[n, 1, g] for n, g in names]}
+    seen = C.tip([spell(("Mana Potion", "potion")), spell(("Lesser Mana Potion", "potion"), ("Mana Agate", "stone"))])[1]
+    assert seen.endswith("looked ready: a mana potion in 2 and Mana Agate in 1.")
 
 
 def test_versions_of_one_healthstone_add_up():
-    assert C.unused({5509: 1, 19008: 1, 5511: 1}, ["stone"], 40, "health") == [["Healthstone", 2, "stone"]]
+    assert C.unused({0: 40, 5509: 1, 19008: 1, 5511: 1}, ["stone"], "health") == [["Healthstone", 2, "stone"]]
 
 
 def test_cooldowns():
     names = lambda d: [x[0] for x in d["bags"]]
-    few = [(1, "=", {929: 1, 5509: 1, 1251: 1}), (200, ".", {})]
+    few = [(1, "=", {0: 49, 929: 1, 5509: 1, 1251: 1}), (200, ".", {})]
     assert names(death(cast("Healing Potion", 2, sid=441), lines=few)) == ["Healthstone"]
     assert names(death(cast("Speed", 2, sid=2380), lines=few)) == ["Healthstone"]                      # any potion
     assert names(death(cast("Healing Potion", 2, sid=1244433), lines=few)) == ["Healing Potion", "Healthstone"]   # making one
@@ -92,13 +112,12 @@ def dry(t, *, used=0, n=2):
 
 
 def test_running_out_of_mana():
-    lvl = combat_line("SPELL_CAST_SUCCESS", f'{MOB},133,"Fireball",0x4,{ME},0,9,9,1,1,1,0,0,0,0,5,900,30,1.0,2.0,1435,3.0,30', at(1))
-    lines = [lvl] + dry(100) + dry(300) + dry(500) + dry(700, used=1) + [failed("Fireball", C.NO_MANA, 900)]  # not fighting
+    lines = dry(100) + dry(300) + dry(500) + dry(700, used=1) + [failed("Fireball", C.NO_MANA, 900)]  # not fighting
     ch = read(lines)
     assert [d["casts"] for d in ch["no_mana"].values()] == [2, 2, 2, 2] and C.sound(ch["no_mana"])
     assert [d["used"] for d in ch["no_mana"].values()] == [False] * 3 + [True]
     assert C.tip(P.dry_spells(ch)) is None  # nothing known about the bags
-    C.fill({ME: ch}, {ME: bags((1, "=", {3385: 2, 3827: 1, 5514: 1, 6149: 1, 118: 9}), (1000, ".", {}))})
+    C.fill({ME: ch}, {ME: bags((1, "=", {0: 30, 3385: 2, 3827: 1, 5514: 1, 6149: 1, 118: 9}), (1000, ".", {}))})
     first = ch["no_mana"][DAY + "20:01:41"]
     assert [x[0] for x in first["bags"]] == ["Mana Potion", "Mana Agate"]
     title, seen, advice, _ = C.tip(P.dry_spells(ch))
@@ -116,7 +135,7 @@ def test_the_addons_file(data_dir, fake_wow):
     write_lines(log, FIGHT)
     assert play.run(ctx).ok and play.deaths(ctx, ME)[0]["bags"] is None
     assert not play._bags_due(ctx, play.data(ctx))
-    sv.write_text('\nIdiotCheckMobStatsDB = {\n["bags"] = {\n["%s"] = {\n"%s=118:2 1251:1", -- [1]\n"%s.", -- [2]\n"junk", -- [3]\n},\n},\n'
+    sv.write_text('\nIdiotCheckMobStatsDB = {\n["bags"] = {\n["%s"] = {\n"%s=0:20 118:2 1251:1", -- [1]\n"%s.", -- [2]\n"junk", -- [3]\n},\n},\n'
                   '["settings"] = {\n["recordBags"] = true,\n},\n}\n' % (ME, DAY + "20:00:01", DAY + "20:30:00"), encoding="utf-8")
     os.utime(sv, (os.path.getmtime(sv) + 5,) * 2)
     data = play.data(ctx)
@@ -127,7 +146,7 @@ def test_the_addons_file(data_dir, fake_wow):
 
 def test_counts_from_0_10_0_are_kept():
     d = death()
-    for k in ("free", "level", "bags"):
+    for k in ("free", "bags"):
         del d[k]
     data = P.upgrade({"version": 5, "chars": {ME: {"name": "Me", "days": {}, "deaths": {DAY + "20:00:00": d}}}})
     assert data["version"] == P.VERSION and P.Play._sound(data["chars"][ME])
@@ -135,5 +154,5 @@ def test_counts_from_0_10_0_are_kept():
 
 @pytest.mark.parametrize("change", [{"bags": [["x", 1, "sword"]]}, {"free": 3}, {"casts": "1"}, {"extra": 1}])
 def test_odd_shared_dry_spells_are_refused(change):
-    good = {"casts": 2, "free": ["potion"], "level": 9, "used": False, "bags": [["Mana Potion", 1, "potion"]]}
+    good = {"casts": 2, "free": ["potion"], "used": False, "bags": [["Mana Potion", 1, "potion"]]}
     assert C.sound({DAY + "20:00:00": good}) and not C.sound({DAY + "20:00:00": dict(good, **change)})

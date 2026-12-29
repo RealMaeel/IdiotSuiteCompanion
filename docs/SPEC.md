@@ -94,7 +94,7 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
 - **Missed consumables** (RealMaeel, December 29, 2026), on the Play tab. The log shows a potion you drink but not one left in your
   bags, so Mob Stats records the consumables you carry (`Bags.lua`, a setting, on, kept 7 days) and the companion
   matches it with the log by time (`modules/consumables.py`). A death recap names the best healing potion and healthstone
-  that looked ready, and a bandage only after 8 seconds without damage; never for deaths within 2 seconds. A tip
+  that looked ready, and a bandage only after 8 seconds without damage if you've used one before; never for deaths within 2 seconds. A tip
   appears after 2 fights in which casts were refused for lack of mana while a mana potion or gem looked ready. Without a
   bag record (older deaths, setting off) nothing is said. Items and cooldowns come from WoWSims Forever's data. Mostly
   Gemini's design; its "3 refused casts in one fight" was left out because pressing a key a few times reaches it.

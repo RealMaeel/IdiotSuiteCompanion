@@ -102,10 +102,11 @@ class Recaps:
             me["hits"], me["fails"] = [], []
             return
         hit = read_hit(ev, f)
+        if hit:
+            me["seen"] = [t for t in me.get("seen", []) if 0 <= at - t <= WINDOW] + [at]  # absorbed ones too
         if hit and hit[1] > hit[2]:  # not fully absorbed, and not after the killing blow
             who = "" if ev.startswith("ENV") else "Yourself" if f[1] == f[5] else "Another player" if f[1].startswith("Player-") \
                 else f[2] if f[2] and f[2] != "nil" else "Something unseen"
-            me["level"] = consumables.level(f, 12 if ev.startswith(("SPELL", "RANGE")) else 9) or me.get("level", 0)
             me["hits"] = [h for h in me["hits"] if 0 <= at - h[0] <= WINDOW] + [[at, f[1], who, *hit]]
 
     def _died(self, guid, name, me, at):
@@ -132,13 +133,20 @@ class Recaps:
                 continue
             if 0 <= ago <= WINDOW + 5:
                 used.append([s, round(ago)])
-            elif ago - cd >= FAIR and ago < FORGET and s not in waiting and not (dry and s != POTION):
+            elif ago - cd >= FAIR and ago < FORGET and s not in waiting and not (s == POTION and at - first[0] < QUICK) \
+                    and not (dry and s != POTION):
                 ready.append(s)
         for key, name in (("mana", "Mana Potion"), ("gem", "Mana gem"), ("Healthstone", "Healthstone"), ("bandage", "Bandage")):
             if 0 <= at - me["used"].get(key, -1e9) <= WINDOW + 5:
                 used.append([name, round(at - me["used"][key])])
         tried = {x[3] for x in fails if len(x) > 3}
-        calm = any(b[0] - a[0] >= consumables.CALM and a[6] < a[7] * 0.8 for a, b in zip(hits, hits[1:]))
+        held = sorted({why.rsplit(" ", 1)[1] for _, _, why, *_ in fails
+                       if re.fullmatch(r"Can't do that while (stunned|silenced|feared|asleep|charmed)", why)})
+        seen = me.get("seen", [])
+        # a bandage needs a quiet moment while hurt, and only counts if you've used one before
+        calm = "bandage" in me["used"] and not set(held) - {"silenced"} and any(
+            h[6] < h[7] * 0.8 and at - h[0] >= consumables.CALM and not any(0 < t - h[0] < consumables.CALM for t in seen)
+            for h in hits)
         free = [g for g in self.items(guid).free(at) if g not in tried and (calm or g != "bandage")] \
             if at - first[0] >= QUICK else []
         ch = self.chars.setdefault(guid, {"name": name, "days": {}})
@@ -147,11 +155,10 @@ class Recaps:
             "who": last[2], "what": last[3], "hit": last[4], "from": min(first[7], first[6] + first[4] - first[5]), "max": first[7],
             "secs": round(at - first[0], 1), "enemies": len({h[1] for h in hits if h[2] and h[1] != guid}),
             "by": [[who, what, *v] for (who, what), v in sorted(by.items(), key=lambda x: (-x[1][0], x[0]))],
-            "held": sorted({why.rsplit(" ", 1)[1] for _, _, why, *_ in fails
-                            if re.fullmatch(r"Can't do that while (stunned|silenced|feared|asleep|charmed)", why)}),
+            "held": held,
             "dry": dry, "no_mana": sorted(no_mana),
             "ready": ready, "used": sorted(used, key=lambda x: x[1]),
-            "free": free, "level": me.get("level", 0), "bags": None}
+            "free": free, "bags": None}
         for old in sorted(deaths)[:-KEPT]:
             del deaths[old]
 
@@ -192,7 +199,7 @@ def body(d):
         more.append("Looked ready: " + ", ".join(s + " (if you had one)" * (s == POTION) for s in ready(d)))
     if d["bags"]:
         more.append("In your bags (looked ready): " + consumables.listed(d["bags"])
-                    + " (nothing hit you for 8 seconds)" * (d["bags"][-1][2] == "bandage"))
+                    + " (no damage for 8 seconds)" * (d["bags"][-1][2] == "bandage"))
     return "\n".join(out + [""] * bool(more) + more)
 
 
@@ -221,7 +228,7 @@ def sound(deaths):
     texts = lambda v: isinstance(v, list) and all(text(x) for x in v)
     kinds = {"who": text, "what": text, "hit": num, "from": num, "max": num, "secs": num, "enemies": num,
              "by": lambda v: rows(v, text, text, num, num), "held": texts, "dry": lambda v: isinstance(v, bool),
-             "no_mana": texts, "ready": texts, "free": consumables.sound_free, "level": num, "bags": consumables.sound_items, "used": lambda v: rows(v, text, num)}
+             "no_mana": texts, "ready": texts, "free": consumables.sound_free, "bags": consumables.sound_items, "used": lambda v: rows(v, text, num)}
 
     def date(at):
         try:

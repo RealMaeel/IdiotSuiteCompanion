@@ -5,7 +5,8 @@
 -- IdiotCheckMobStatsDB.bags[your GUID] is a list of lines, oldest first:
 --   "2026-12-29 10:35:40=118:5 1251:12"   everything you carry (item ID:count), once per login or /reload
 --   "2026-12-29 10:54:17 118:4 929:0"     only what changed
---   "2026-12-29 12:01:09."                logout or /reload, which is when the game saves this
+-- Item 0 is your level, because potions need one and the log doesn't have it.
+--   "2026-12-29 12:01:09."                what follows isn't known: logout, /reload, or the game hid the counts
 local _, ns = ...
 local B = {}
 ns.Bags = B
@@ -60,8 +61,11 @@ function B.Record()
   local me = ns.Read(UnitGUID, "player")
   local now = me and B.Scan()
   if not now then return end
+  now[0] = ns.Read(UnitLevel, "player") or B.last and B.last[0]
   ns.db.bags = ns.db.bags or {}
   if not B.last then
+    -- characters not played for a week have nothing left to look up
+    for guid, old in pairs(ns.db.bags) do if guid ~= me and #Trim(old) == 0 then ns.db.bags[guid] = nil end end
     local list = Trim(ns.db.bags[me] or {})
     list[#list + 1] = Line("=", now)
     ns.db.bags[me] = list
@@ -87,10 +91,20 @@ ns.On("PLAYER_ENTERING_WORLD", function()
   -- bags fill up in the first moments after a login
   C_Timer.After(2, function() B.ready = true; B.Record() end)
 end)
-local function Changed() if B.ready then B.Record() end end
-ns.On("BAG_UPDATE_DELAYED", Changed)
-ns.On("PLAYER_LOGOUT", function()
+local function Close()
   local list = B.last and ns.db.bags and ns.db.bags[ns.Read(UnitGUID, "player")]
   if list then list[#list + 1] = Stamp() .. "." end
+  B.last = nil
+  return list
+end
+local function Changed() if B.ready then B.Record() end end
+ns.On("BAG_UPDATE_DELAYED", function()
+  -- something changed but the game won't say what: what we have is out of date until it does
+  if B.last and not B.Scan() then Close() else Changed() end
+end)
+ns.On("PLAYER_LEVEL_UP", function() C_Timer.After(1, Changed) end)
+ns.On("PLAYER_LOGOUT", function()
+  local list = Close()
+  if list then ns.db.bags[ns.Read(UnitGUID, "player")] = Trim(list) end
 end)
 ns.On("PLAYER_REGEN_ENABLED", Changed)  -- in case the game kept the counts secret during the fight

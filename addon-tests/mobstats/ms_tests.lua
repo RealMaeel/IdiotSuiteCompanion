@@ -409,25 +409,31 @@ C_Container = { GetContainerNumSlots = function(b) return BAGS[b] and #BAGS[b] o
 C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, id == 2589 and 7 or 0 end }
 local function Lines() return (IdiotCheckMobStatsDB.bags or {})["Player-1-ME"] or {} end
 local old = os.date("!%Y-%m-%d %H:%M:%S", NOW - 8 * 86400) .. "=118:1"
-IdiotCheckMobStatsDB.bags = { ["Player-1-ME"] = { old } }
+IdiotCheckMobStatsDB.bags = { ["Player-1-ME"] = { old }, ["Player-1-ALT"] = { old } }
 Fire("BAG_UPDATE_DELAYED")
 check("nothing recorded before the bags are loaded", #Lines() == 1)
 Fire("PLAYER_ENTERING_WORLD")
 local day = os.date("!%Y-%m-%d %H:%M:%S", NOW)
-check("consumables in all bags recorded, old lines dropped", #Lines() == 1 and Lines()[1] == day .. "=118:7 1251:12", Lines()[1])
+check("consumables in all bags recorded, old lines dropped", #Lines() == 1 and Lines()[1] == day .. "=0:18 118:7 1251:12", Lines()[1])
 Fire("BAG_UPDATE_DELAYED")
+check("a character not played for a week is dropped", IdiotCheckMobStatsDB.bags["Player-1-ALT"] == nil)
 check("no change, no line", #Lines() == 1)
+T.level = 19; Fire("PLAYER_LEVEL_UP"); T.level = 18
+check("a new level is noted", Lines()[2] == day .. " 0:19", Lines()[2])
+table.remove(Lines()); Fire("BAG_UPDATE_DELAYED"); table.remove(Lines())
 BAGS[0][1].stackCount = 4; BAGS[1][1] = false
 Fire("BAG_UPDATE_DELAYED")
 check("only the change is added", Lines()[2] == day .. " 118:6 1251:0", Lines()[2])
 BAGS[0][1].stackCount = SECRET
 Fire("BAG_UPDATE_DELAYED")
-check("secret counts wait", #Lines() == 2)
+check("secret counts: what we knew ends here", #Lines() == 3 and Lines()[3] == day .. ".", Lines()[3])
+Fire("BAG_UPDATE_DELAYED")
+check("...once", #Lines() == 3)
 BAGS[0][1].stackCount = 3
 Fire("PLAYER_REGEN_ENABLED")
-check("...and are read after the fight", Lines()[3] == day .. " 118:5", Lines()[3])
+check("...and are read after the fight", Lines()[4] == day .. "=0:18 118:5", Lines()[4])
 Fire("PLAYER_LOGOUT")
-check("logout is marked", Lines()[4] == day .. ".", Lines()[4])
+check("logout is marked", Lines()[5] == day .. ".", Lines()[5])
 PROXIES["ICMOBSTATS_RECORDBAGS"].set(false)
 Fire("BAG_UPDATE_DELAYED")
 check("setting off: forgotten, and nothing new", IdiotCheckMobStatsDB.bags == nil)

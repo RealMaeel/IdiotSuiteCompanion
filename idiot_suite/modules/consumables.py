@@ -11,13 +11,13 @@ from ..core import paths
 from ..vendor.trainer_core import LuaReader, as_list
 
 # Item -> (name, level it needs, group, what it restores), from the Forever item data in WoWSims (MIT); bandages have
-# no level there. Items of one group share a cooldown.
+# no level there, and the smallest potion and healthstone need none (it lists their item level). Items of one group share a cooldown.
 _H, _M, _HM = "health", "mana", "health mana"
 ITEMS = {
-    118: ("Minor Healing Potion", 5, "potion", _H), 858: ("Lesser Healing Potion", 3, "potion", _H),
+    118: ("Minor Healing Potion", 1, "potion", _H), 858: ("Lesser Healing Potion", 3, "potion", _H),
     929: ("Healing Potion", 12, "potion", _H), 1710: ("Greater Healing Potion", 21, "potion", _H),
     3928: ("Superior Healing Potion", 35, "potion", _H), 13446: ("Major Healing Potion", 45, "potion", _H),
-    268881: ("Perishable Minor Healing Potion", 5, "potion", _H),
+    268881: ("Perishable Minor Healing Potion", 1, "potion", _H),
     268882: ("Perishable Lesser Healing Potion", 3, "potion", _H),
     268883: ("Perishable Healing Potion", 12, "potion", _H),
     282011: ("Restored Healing Potion", 60, "potion", _H),
@@ -26,7 +26,7 @@ ITEMS = {
     3827: ("Mana Potion", 22, "potion", _M), 6149: ("Greater Mana Potion", 31, "potion", _M),
     13443: ("Superior Mana Potion", 41, "potion", _M), 13444: ("Major Mana Potion", 49, "potion", _M),
     282013: ("Restored Mana Potion", 60, "potion", _M),
-    **{i: ("Minor Healthstone", 10, "stone", _H) for i in (5512, 19004, 19005)},
+    **{i: ("Minor Healthstone", 1, "stone", _H) for i in (5512, 19004, 19005)},
     **{i: ("Lesser Healthstone", 12, "stone", _H) for i in (5511, 19006, 19007)},
     **{i: ("Healthstone", 24, "stone", _H) for i in (5509, 19008, 19009)},
     **{i: ("Greater Healthstone", 36, "stone", _H) for i in (5510, 19010, 19011)},
@@ -73,14 +73,6 @@ def spell_id(f):
         return 0
 
 
-def level(f, at):
-    """Level in the details that start at column at; 0 if the line has none."""
-    try:
-        return int(f[at + 18])
-    except (IndexError, ValueError):
-        return 0
-
-
 class Use:
     """When you last used one of each group. used: {group: time}, kept between runs."""
 
@@ -108,7 +100,7 @@ class DrySpells:
         last, key = self.live.get(guid, (-1e9, ""))
         return self.chars.get(guid, {}).get("no_mana", {}).get(key) if 0 <= at - last <= PAUSE else None
 
-    def refused(self, guid, name, at, free, lvl):
+    def refused(self, guid, name, at, free):
         now = self._open(guid, at)
         if now:
             now["casts"] += 1
@@ -116,7 +108,7 @@ class DrySpells:
             return
         spells = self.chars.setdefault(guid, {"name": name, "days": {}}).setdefault("no_mana", {})
         key = self.when(at)
-        spells[key] = {"casts": 1, "free": free, "level": lvl, "used": False, "bags": None}
+        spells[key] = {"casts": 1, "free": free, "used": False, "bags": None}
         self.live[guid] = [at, key]
         for old in sorted(spells)[:-KEPT]:
             del spells[old]
@@ -130,7 +122,8 @@ class DrySpells:
 
 # ---------------------------------------------------------------- what was in the bags
 def files(wow_dir, account):
-    return [p for p in paths.saved_variables(wow_dir, account, "IdiotCheck_MobStats.lua") if os.path.isfile(p)]
+    found = [p for p in paths.saved_variables(wow_dir, account, "IdiotCheck_MobStats.lua") if os.path.isfile(p)]
+    return sorted(found, key=os.path.getmtime, reverse=True)
 
 
 def stamp(wow_dir, account):
@@ -154,6 +147,8 @@ def read_bags(wow_dir, account):
         except (OSError, ValueError, IndexError, AttributeError):
             continue
         for guid, lines in bags.items() if isinstance(bags, dict) else ():
+            if guid in out:
+                continue  # an older copy of the same character
             for ln in as_list(lines):
                 m = re.fullmatch(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)([= .])((?:\d+:\d+ ?)*)", str(ln))
                 if m:
@@ -178,15 +173,15 @@ def bags_at(lines, at):
     return {i: n for i, n in have.items() if n} if have is not None and lines[-1][0] == at else None
 
 
-def unused(have, free, lvl, what):
+def unused(have, free, what):
     """[[name, count, group]], the best one of each group: what you carried, could use at your level, and wasn't on
     cooldown."""
-    out = {}
+    out, lvl = {}, have.get(0, 0)  # item 0 is your level
     for item, n in have.items():
         name, needs, group, gives = ITEMS.get(item, ("", 0, "", ""))
         if what in gives and group in free and needs <= lvl:
-            best, count = out.get(group, ((-1, 0, ""), 0))
-            this = (needs, item, name)
+            best, count = out.get(group, ((-99, 0, ""), 0))
+            this = (needs - 8 * (gives == _HM), item, name)  # a rejuvenation potion gives less of each
             if name == best[2]:
                 out[group] = max(best, this), count + n  # a healthstone comes in three versions
             elif this > best:
@@ -203,7 +198,7 @@ def fill(chars, bags):
                 if d["bags"] is None:
                     have = bags_at(lines, at)
                     if have is not None:
-                        d["bags"] = unused(have, d["free"], d["level"], what)
+                        d["bags"] = unused(have, d["free"], what)
 
 
 def waiting(chars, since):
@@ -228,7 +223,10 @@ def tip(dry):
         for name, _, group in d["bags"]:
             count[name, group] = count.get((name, group), 0) + 1
     top = sorted(count.items(), key=lambda x: (-x[1], x[0]))
-    names = [next((f"{name} in {n}" for (name, g), n in top if g == group), "") for group in ("potion", "stone")]
+    names = []
+    for group, any_of in (("potion", "a mana potion"), ("stone", "a mana gem")):
+        found = [(name, n) for (name, g), n in top if g == group]
+        names.append(f"{found[0][0] if len(found) == 1 else any_of} in {sum(n for _, n in found)}" if found else "")
     advice = "Using a mana potion before you're empty starts its 2-minute cooldown sooner, which helps in long fights."
     if names[1]:
         advice = ("Using a mana gem early in a long fight starts its 2-minute cooldown sooner. It doesn't share that "
@@ -250,8 +248,7 @@ def sound_free(v):
 
 def sound(spells):
     """True if this looks like dry spells (they can come from a shared file)."""
-    kinds = {"casts": lambda v: type(v) is int, "free": sound_free, "level": lambda v: type(v) is int,
-             "used": lambda v: isinstance(v, bool), "bags": sound_items}
+    kinds = {"casts": lambda v: type(v) is int, "free": sound_free, "used": lambda v: isinstance(v, bool), "bags": sound_items}
     return isinstance(spells, dict) and all(
         re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", at) and isinstance(d, dict) and set(d) == set(kinds)
         and all(ok(d[k]) for k, ok in kinds.items()) for at, d in spells.items())
