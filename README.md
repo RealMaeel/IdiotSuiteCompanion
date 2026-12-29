@@ -25,7 +25,9 @@ On first start a short setup asks for your WoW Forever folder (`...\World of War
 
 ## The addons
 
-The five addons (Idiot Filter, Idiot Filter Notes, Idiot Check - Range, Mob Stats and Gear) come with the companion, in `addons\`. The **Addons** tab shows what you have and installs or updates them; by default the companion also updates the ones you have each time it starts, unless WoW is running. Updates keep the files the companion writes (the Chat Filter model, Mob Stats data and gear weights), your settings in WTF, and anything else you put in an addon folder. Uninstalling the companion leaves the addons in place.
+The six addons (Idiot Filter, Idiot Filter Notes, Idiot Check - Range, Mob Stats and Gear, and Idiot Prep) come with the companion, in `addons\`. The **Addons** tab shows what you have and installs or updates them; by default the companion also updates the ones you have each time it starts, unless WoW is running. Updates keep the files the companion writes (the Chat Filter model, Mob Stats data and gear weights), your settings in WTF, and anything else you put in an addon folder. Uninstalling the companion leaves the addons in place.
+
+**Idiot Prep** (`/iprep`) lists, for the zones you can level in, the quest items you can buy or gather before you go, and saves what you're missing as an Auctionator shopping list. It reads quests from the QuestieDB addon, which you install yourself; Auctionator is needed for prices and lists. It never buys anything.
 
 From the command line: `python -m idiot_suite addons` lists them, `addons --install` installs or updates them.
 

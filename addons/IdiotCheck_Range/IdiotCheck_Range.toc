@@ -2,7 +2,7 @@
 ## Title: Idiot Check - Range
 ## Notes: Range bars for your chosen spells under your target's nameplate (or target frame): attacks, melee and heals, for every class. Plus missing-buff reminders. Built for World of Warcraft: Forever.
 ## Author: RealMaeel
-## Version: 1.1.2
+## Version: 1.1.3
 ## SavedVariables: IdiotCheckRangeDB, IdiotSuiteButtonDB
 
 Core.lua
