@@ -1,4 +1,4 @@
-# Idiot Check - Mob Stats 1.2.0 (WoW: Forever)
+# Idiot Check - Mob Stats 1.2.1 (WoW: Forever)
 
 Mob HP and mana on your target frame, an info line, icons for what each mob resists, and icons for the
 dangerous things it does (enrage, fear, stun, sleep, charm...), all learned from your own fights.

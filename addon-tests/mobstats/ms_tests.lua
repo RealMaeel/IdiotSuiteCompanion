@@ -293,6 +293,24 @@ check("only the enrage type is visible in the curve", CURVE and CURVE.p[0].a == 
 check("a hidden answer goes to the text untouched", #RageTexts() == 2 and RageTexts()[1]._ca == 0 and RageTexts()[2]._ca == SECRET and not ns.errShown)
 C_UnitAuras = nil
 
+-- SWITCHING MOBS: no icon of the last mob stays behind (it showed POISON and FLEES twice)
+local n0 = #frames
+Load()
+local function Labels(guid)
+  T.guid, T.name = "Creature-0-6923-1-1-" .. guid .. "-000000DDDD", "Mob " .. guid
+  Fire("PLAYER_TARGET_CHANGED")
+  local out = {}
+  for i = n0 + 1, #frames do local f = frames[i]; if f.tex and f.edge and f._shown then out[#out + 1] = f.txt._text end end
+  table.sort(out)
+  return table.concat(out, " ")
+end
+local function Mob(frost) return { live = { frost = frost and { n = 10, r = 8 } }, liveAb = { [301] = { name = "Poison", n = 2 } }, flee = 1 } end
+ns.db.mobs[8001], ns.db.mobs[8002], ns.db.mobs[8003] = Mob(true), Mob(false), { live = {} }
+check("a mob with a resist, a poison and flees", Labels(8001) == "80% FLEES POISON", Labels(8001))
+check("the next mob shows each tag once", Labels(8002) == "FLEES POISON", Labels(8002))
+check("a mob with nothing learned shows none", Labels(8003) == "", Labels(8003))
+check("and back again", Labels(8001) == "80% FLEES POISON", Labels(8001))
+
 -- ONE SET OF NUMBERS: the game's Status Text and other addons' numbers on the same bars
 CVARS = { statusText = "1" }
 GetCVar = function(k) return CVARS[k] end

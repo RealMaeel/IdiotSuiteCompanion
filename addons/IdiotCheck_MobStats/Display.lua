@@ -248,7 +248,9 @@ local function UpdateIcons(id, name, ctype)
     else b.txt:SetText("") end
     b:Show()
   end
-  for i = last + 1, #iconFrames do iconFrames[i]:Hide() end
+  -- pairs, not #: there are gaps between the resists and the abilities, and # can stop at one, which left the last
+  -- mob's icons up beside this one's
+  for i, b in pairs(iconFrames) do if i > last then b:Hide() end end
 end
 
 -- "no resists (24 hits)": the mob has been learned and doesn't resist anything, which shows as no icons
