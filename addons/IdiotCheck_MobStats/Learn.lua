@@ -74,6 +74,23 @@ function L.MobName(id)
   return imp and imp.name or nil
 end
 
+---------------------------------------------------------------- danger: what this kind of mob cost you before
+-- Only from the companion, for the character you're playing, over your last fights with it (it only writes the
+-- dangerous ones): n = fights, k = deaths it had a part in, avg / worst = percent of your health lost per
+-- fight, by = what did the most damage
+local FAR_BELOW = 8 -- levels under yours: it was dangerous once, not now
+
+function L.Danger(id)
+  local f = IdiotCheckMobStats_Learned
+  local all = type(f) == "table" and type(f.danger) == "table" and f.danger
+  local me = all and id and ns.Read(UnitGUID, "player")
+  local d = me and all[me] and all[me][id]
+  if type(d) ~= "table" then return nil end
+  local mine, its = ns.Read(UnitLevel, "player"), ns.Read(UnitLevel, "target")
+  if mine and its and its > 0 and mine - its >= FAR_BELOW then return nil end
+  return d
+end
+
 ---------------------------------------------------------------- verdicts
 -- state: "immune", "high", "resists", "low" (seen, fine), or nil (not enough data)
 function L.Verdict(id, school)

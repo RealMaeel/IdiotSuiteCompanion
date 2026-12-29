@@ -18,6 +18,12 @@ def read_new(path, offset):
     return data[:cut + 1].decode("utf-8", errors="replace").splitlines(), offset + cut + 1
 
 
+def read_before(path, offset):
+    """The lines before offset: what was already read, for a count that is new and has to catch up."""
+    with open(path, "rb") as f:
+        return f.read(offset).decode("utf-8", errors="replace").splitlines()
+
+
 def has_new(path, offset):
     """True if the file has bytes past offset, or was replaced (shrunk)."""
     if not os.path.isfile(path):
