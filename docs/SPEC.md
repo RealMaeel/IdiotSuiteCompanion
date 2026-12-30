@@ -143,6 +143,14 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
   unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
   Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
+- **"What next" card** (RealMaeel, December 30, 2026), at the top of the Home tab, so RealMaeel doesn't have to read every tip. It covers
+  the last play session (`modules/sessions.py`, counted by Play Tips; an hour without a fight ends one) of the character
+  played last: deaths, the best fight, and the one thing to work on. That is the spell or potion that looked ready in most
+  of the session's deaths, else a mob that killed you twice, else the top tip that also holds on the day of the session,
+  with tips that only offer a handier macro last. The best fight is the won one with the most damage by you and your pet
+  to enemies that died. Its button opens the recap or tip, and Dismiss hides it until you've played again. No LLM. Logs read
+  before this version are read once more for it. Mostly Gemini's design; its rule that any solo win beats any win with
+  help was left out, because one straggler killed alone would then beat every dungeon boss.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

@@ -271,6 +271,14 @@ def often_ready(found):
     return f"Looked ready in your last {len(found)} deaths: {', '.join(top)}." if top else ""
 
 
+def is_date(at):
+    """True for text like "2026-12-19 20:01:02"."""
+    try:
+        return at == datetime.datetime.strptime(at, "%Y-%m-%d %H:%M:%S").strftime("%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return False
+
+
 def sound(deaths):
     """True if this looks like recaps (they can come from a shared file)."""
     text = lambda v: isinstance(v, str)
@@ -283,12 +291,6 @@ def sound(deaths):
              "no_mana": texts, "ready": texts, "free": consumables.sound_free, "bags": consumables.sound_items, "used": lambda v: rows(v, text, num),
              "broken": lambda v: rows(v, text, text, num, text, text, num)}
 
-    def date(at):
-        try:
-            return at == datetime.datetime.strptime(at, "%Y-%m-%d %H:%M:%S").strftime("%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            return False
-
     return isinstance(deaths, dict) and all(
-        date(at) and isinstance(d, dict) and set(d) == set(kinds)
+        is_date(at) and isinstance(d, dict) and set(d) == set(kinds)
         and all(ok(d[k]) for k, ok in kinds.items()) for at, d in deaths.items())
