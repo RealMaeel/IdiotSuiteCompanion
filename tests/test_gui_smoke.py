@@ -251,6 +251,24 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     win.addons_tab._auto(False)
     assert eng.settings.data["addons"]["auto_update"] is False
 
+    # the checkup under it: found, kept on purpose, shown again
+    tab = win.addons_tab
+    assert tab.found is None and tab.isAncestorOf(tab.scroll)
+    for a in ("BigWigs", "DBM-Core"):
+        (fake_wow / "Interface" / "AddOns" / a).mkdir()
+        (fake_wow / "Interface" / "AddOns" / a / f"{a}.toc").write_text("## Interface: 16001\n")
+    d = fake_wow / "WTF" / "Account" / "TESTACCT" / "91" / "Testy-Tester"
+    d.mkdir(parents=True)
+    (d / "AddOns.txt").write_text("BigWigs: enabled\n")
+    tab.refresh(force=True)
+    oid = tab.found[0]["id"]
+    assert oid == "boss-mods:BigWigs:DBM-Core"
+    tab._keep(oid, True)
+    tab._toggle_kept()
+    assert eng.settings.data["addons"]["checkup_kept"] == [oid]
+    tab._keep(oid, False)
+    assert eng.settings.data["addons"]["checkup_kept"] == []
+
     # wizard
     wiz = setup_wizard.SetupWizard(eng, None)
     wiz.p_wow.edit.setText(str(fake_wow))

@@ -137,6 +137,12 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   because RealMaeel wants to shop for many zones in one trip. Vendor items stay off the lists unless asked for.
   Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first (RealMaeel, same day,
   "to save money"). An item only the other faction's vendors sell counts as an auction house item.
+- **Addon checkup** (RealMaeel, December 29, 2026), on the Addons tab (`core/checkup.py`): which of all the player's addons do the
+  same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: on RealMaeel's
+  laptop EnhanceQoL can do most of these jobs but had them off. So a fixed list says, per job, which saved
+  setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
+  unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
+  Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview
