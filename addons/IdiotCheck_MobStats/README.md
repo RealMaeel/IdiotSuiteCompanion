@@ -1,4 +1,4 @@
-# Idiot Check - Mob Stats 1.3.0 (WoW: Forever)
+# Idiot Check - Mob Stats (WoW: Forever)
 
 Mob HP and mana on your target frame, an info line, icons for what each mob resists, and icons for the
 dangerous things it does (enrage, fear, stun, sleep, charm...), all learned from your own fights.
@@ -45,20 +45,14 @@ Resists also go up when a mob is higher level than you, so a "resists sometimes"
 ## How it learns
 1. **Live**, from your own attacks, wherever this client still lets addons read combat events
    (`/icmob status` tells you whether that's working).
-2. **The companion** (`companion\mobstats_learner.py`): reads WoW's combat log file, which works everywhere,
-   dungeons included. The addon turns combat logging on at login (setting: **Turn On Combat Logging at Login**),
-   so WoW writes `Logs\WoWCombatLog.txt`.
+2. **Idiot Suite Companion**: reads WoW's combat log files, which works everywhere, dungeons included. The addon
+   turns combat logging on at login (setting: **Turn On Combat Logging at Login**), so WoW writes
+   `Logs\WoWCombatLog-....txt`. After you play, the companion writes `MobStatsLearned.lua` into the addon folder; it
+   loads at your next login or `/reload`. The addon then drops its live counts for the mobs the file covers, so fights
+   are never counted twice. Only your own and your pet's attacks are counted.
 
-   ```
-   python mobstats_learner.py --wow "C:\Program Files (x86)\World of Warcraft\_forever_"
-   ```
-
-   Add `--watch 300` to keep it running. It writes `MobStatsLearned.lua` into the addon folder; `/reload`
-   to load it. When a new file loads, the addon drops its live counts for the mobs the file covers, so
-   fights are never counted twice. Only your own and your pet's attacks are counted.
-
-   The combat log file grows quickly (several MB per hour of fighting). Delete it now and then; the
-   companion notices and keeps everything it already learned (in `mobstats_data.json` next to the script).
+   The logs grow quickly (several MB per hour of fighting). Once they're read and WoW is closed, the companion deletes
+   them when they reach a limit (50 MB, on its Mob Stats tab) and keeps everything it learned.
 
 ## What's in your bags
 The combat log shows a potion you drink, but not one that stays in your bags. The addon keeps a list of the

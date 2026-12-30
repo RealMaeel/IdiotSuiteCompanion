@@ -1,0 +1,189 @@
+# Player guide
+
+How to use the Idiot Suite addons and the companion app. To install them, see the [front page](../README.md#install).
+
+**The addons:** [Idiot Filter](#idiot-filter) · [Idiot Filter Notes](#idiot-filter-notes) · [Range](#idiot-check---range) · [Mob Stats](#idiot-check---mob-stats) · [Gear](#idiot-check---gear) · [Idiot Prep](#idiot-prep)
+
+**The companion:** [How it works](#how-the-companion-works) · [Tabs](#the-tabs) · [Optional AI model](#the-optional-ai-model) · [Several computers](#playing-on-several-computers) · [WoW's log files](#wows-log-files) · [Fixing problems](#fixing-problems)
+
+## Idiot Filter
+
+It watches General and Trade chat. When it's sure a message is junk it hides it, and when it isn't sure it shows it in dark gray. Trade posts, group calls, links and questions are protected, so they're only fully hidden if you flag them yourself.
+
+**Teach it:**
+
+- Right-click a player's name in chat and open **Idiot Filter** to flag the last message as junk, say it's not junk, give it a topic, or whitelist the player.
+- Type `/if` to open the window. The Review tab lists the messages waiting for you; **Confirm** or **Rescue** settles that exact message for good.
+
+**Topics** hide whole subjects. Politics and guild recruitment are on; religion, real-world news and sports are off. You can add your own.
+
+It also limits repeated ads: the same ad from the same player shows at most once every 5 minutes. All of this can be changed in Options > AddOns > Idiot Filter.
+
+| Command | What it does |
+|---|---|
+| `/if` or `/idiot` | Open the window |
+| `/idiot settings` | Open the settings |
+| `/idiot on`, `/idiot off` | Turn filtering on or off |
+| `/idiot channel <name>` | Start or stop watching a channel |
+| `/idiot channels` | List your channels |
+| `/idiot junk <name>`, `/idiot fine <name>` | Teach it about a player's last message |
+| `/idiot stats` | Show a summary in chat |
+
+## Idiot Filter Notes
+
+Right-click a player and choose **Player Notes** to give them a category and a note. Avoid, Spammer, Caution, Trusted and Friend are there to start with, and you can add your own.
+
+Marked players get an icon in chat and above their nameplate, and your note in their tooltip. You get a warning when someone from a category with alerts joins your group or applies to it. With Idiot Filter, categories can also hide a player's chat.
+
+To see icons above friendly players, WoW's own friendly nameplates must be on. The addon's settings have a switch for it.
+
+Notes go by first and last name, so a note with only a first name won't show up.
+
+| Command | What it does |
+|---|---|
+| `/pnotes` | Open your list |
+| `/pnotes add <name> [category] [note]` | Add a note |
+| `/pnotes remove <name>` | Remove a note |
+| `/pnotes categories` | Edit your categories |
+| `/pnotes share`, `/pnotes import` | Share your list as text, or load someone else's |
+
+Imported lists only mark and warn. They never hide anyone.
+
+## Idiot Check - Range
+
+One bar per spell sits under your target's nameplate or target frame: green when the spell can reach, red when it can't. It covers attacks, melee and heals. Out of combat it also lists class buffs you're missing or about to lose.
+
+| Command | What it does |
+|---|---|
+| `/icrange` | Open the settings and pick your spells |
+| `/icrange test` | Preview everything for 12 seconds |
+| `/icrange move`, `/icrange lock` | Unlock the frames to drag them, or lock them |
+| `/icrange reset` | Put the frames back |
+
+## Idiot Check - Mob Stats
+
+Around the target frame you see HP and mana numbers, the mob's level, type and ID, and icons for what it resists and what it can do (enrage, fear, stun, heal and more). Hover an icon for the details. Faded icons with a **?** are guesses until you've fought the mob enough.
+
+**KILLED YOU** or **HITS HARD** appears above mobs that have been dangerous to this character. This warning needs the companion.
+
+If other HP numbers show on the same bars, Mob Stats hides them while its own are on. To keep the others instead, turn off **Hide Other HP and Mana Numbers** in its settings.
+
+| Command | What it does |
+|---|---|
+| `/icmob` | What it knows about your target |
+| `/icmob status` | Check that learning works |
+| `/icmob on`, `/icmob off` | Turn the display on or off |
+| `/icmob settings` | Open the settings |
+
+More detail is in the [addon's own page](../addons/IdiotCheck_MobStats/README.md).
+
+## Idiot Check - Gear
+
+1. In the companion's **Gear** tab, press **Download or update sim engine** once and agree to the download.
+2. Log in with a character. The addon saves your gear and talents by itself.
+3. Log out. The companion simulates your character.
+4. Log back in, or type `/reload`. The weights are in Pawn as **Idiot Check: your spec**, and upgrades are marked in item tooltips.
+
+Do this once per character on each computer. Healer and tank specs aren't simulated yet, so they get the recommended gear without damage numbers.
+
+| Command | What it does |
+|---|---|
+| `/icgear` | What's saved, and which weights are loaded |
+| `/icgear next` | What to get next, in order |
+| `/icgear save` | Save your gear right away |
+| `/icgear sets` | Turn set bonus scores in tooltips on or off |
+| `/icgear options` | Open the settings |
+
+More detail is in the [addon's own page](../addons/IdiotCheck_Gear/README.md).
+
+## Idiot Prep
+
+Type `/iprep`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
+
+At first it lists only quests that are done as soon as you hand in the items, and leaves items a vendor sells off your shopping list. Untick **Instant turn-ins only** or **Skip vendor items** to change that. For vendor items it names a vendor and where they stand.
+
+**Send Zone** makes an Auctionator shopping list for that zone, and **Send All Zones** makes one list for all of them. It never buys anything.
+
+It needs the QuestieDB addon, and Auctionator for prices and lists.
+
+## How the companion works
+
+Addons can't read files or run simulations, so the companion does that outside the game:
+
+1. While you play, WoW writes log files, and saves your addons' data when you log out.
+2. Then the companion reads them and learns.
+3. The addons load the results at your next login or `/reload`.
+
+In **Settings** you can have it run while you play instead, or only when you press **Run now**.
+
+Closing the window keeps it running in the tray. To quit, right-click the tray icon, or tick *Closing the window quits the companion and stops Ollama* in Settings.
+
+## The tabs
+
+| Tab | What's there |
+|---|---|
+| **Home** | What happened in your last play session, the one thing to work on next, and the state of each part |
+| **Chat Filter** | Which channels to learn from, and the latest report |
+| **Mob Stats** | What it has learned about mobs |
+| **Gear** | Your characters, their stat weights and what to get next, with a box to ask about an item, a dungeon or a slot |
+| **Play** | Tips, death recaps and the danger list |
+| **Addons** | Install or update the addons, and see which of your addons do the same job |
+| **Settings** | WoW folder, when to run, the AI model, sharing between computers |
+| **Activity** | A log of what the app did |
+| **About** | Your version, and **Check for updates** |
+
+On the **Play** tab, **Comment** tells the app why you do something on purpose, so it stops counting it. **Dismiss** hides a tip. The combat log doesn't show key presses or why a cast was stopped, so read the tips as hints.
+
+## The optional AI model
+
+Everything except the Chat Filter tab's own learning works without it, and Idiot Filter still learns from your clicks. With it:
+
+- **Chat Filter** reads the conversation around hidden and dimmed messages and leaves only the unsure ones for you.
+- **Gear** understands questions in your own words, like "something for my feet, but I can't raid". The answer still comes from the simulations.
+
+The model runs on your PC through [Ollama](https://ollama.com), and your chat never leaves your computer for it.
+
+**Let the companion set it up:** in Settings, tick **Use a local LLM** and **Let the companion download and install Ollama and AI models**, then press **Install Ollama / download the model**. Ollama is about 1 GB and the model a few GB more. Ollama comes from its official release and is only installed if its checksum and signature are right. Like any Ollama install, it starts with Windows.
+
+**Or do it yourself:** install Ollama, run `ollama pull phi4-mini`, and press **Check Ollama** in Settings. `ministral-3:3b` also works.
+
+## Playing on several computers
+
+In Settings, under **Share between your computers**, pick a folder that Google Drive, OneDrive or similar syncs. Pick the same folder on each computer. Start with the one whose filter you like best.
+
+Shared: your filter's rules, topics, settings and what it learned, the text of messages you confirmed or rescued, player notes with names, mob data, and play tip counts with your comments. Not shared: the chat log, who said something, your WoW folder and account, and gear simulations.
+
+Everyone who can open that folder can read this, so use a private one. Keep the companion on the same version on all your computers.
+
+## WoW's log files
+
+The companion learns from two files in `World of Warcraft\_forever_\Logs`. The addons turn them on at login:
+
+| File | Turned on by | Turn it off |
+|---|---|---|
+| `WoWChatLog.txt` | Idiot Filter | Options > AddOns > Idiot Filter > **Turn On Chat Logging at Login** |
+| `WoWCombatLog-….txt` | Mob Stats | Options > AddOns > Idiot Check - Mob Stats > **Turn On Combat Logging at Login** |
+
+The chat log holds all your chat, whispers and guild chat included. It stays on your PC, and the companion learns only from the channels you picked.
+
+These files grow. Once the companion has read them and WoW is closed, it deletes the chat log at 10 MB and the combat logs at 50 MB. Change the limits on the Chat Filter and Mob Stats tabs; 0 means never. A part that is turned off doesn't clean up its log. Chat Filter only runs with the AI model on, so without it, delete the chat log yourself now and then or turn chat logging off.
+
+## Fixing problems
+
+**An addon doesn't show up in the game.** Check on the Addons tab that it's installed, then close WoW fully and start it again. `/reload` isn't enough for new files.
+
+**An addon isn't up to date.** The companion can't replace addons while WoW is open. Close WoW and wait a moment, or press the button on the Addons tab.
+
+**The Play tab is empty, or mob data doesn't grow.** Type `/icmob status` in the game to see whether the combat log is on. Play for a while, log out, then press **Run now**.
+
+**No gear weights.** The sim engine must be installed (Gear tab) and Pawn must be on. Type `/icgear` to see what's missing.
+
+**No icon next to a player I marked.** The note needs the player's first and last name. Open `/pnotes` and edit it.
+
+**Update now doesn't do anything.** Versions 0.3.7 and 0.3.8 had this problem. Download the newest setup from the [releases page](https://github.com/RealMaeel/IdiotSuiteCompanion/releases/latest) and run it over the old one. Your settings stay.
+
+**Something else?** The Activity tab says what the app did. [Open an issue](https://github.com/RealMaeel/IdiotSuiteCompanion/issues) with what you see there, and leave out other players' names.
+
+## Uninstall
+
+Remove Idiot Suite Companion in Windows Settings. The addons stay in your WoW folder; delete their folders in `_forever_\Interface\AddOns` if you don't want them. The companion's own data is in `%LOCALAPPDATA%\IdiotSuiteCompanion`.

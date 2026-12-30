@@ -1,81 +1,77 @@
-# Idiot Suite Companion
+# Idiot Suite
 
-A free, local Windows app that does the heavy work for the Idiot Suite addons for WoW Forever, outside the game. By default it waits until you log out, so it never competes with WoW for your PC.
+Free addons for **World of Warcraft: Forever**, and a Windows app that makes them smarter. They filter junk chat, remember players, show what mobs resist, check your range and gear, and tell you what killed you.
 
-- **Chat Filter**: labels your chat log with an optional local LLM (Ollama) and trains Idiot Filter.
-- **Play Tips**: counts your failed and stopped casts in the combat log and suggests macros you can copy. Shows which enemy casts to save your interrupt for, what killed you, which defensive spells looked ready, how many free Arcane Missiles went unused, when your damage over time is cut short, and which spells have a newer rank.
-- **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what, and which ones killed you or cost you a lot of health (the **Danger list** on the Play tab, with a warning in game when you target one).
-- **Gear**: stat weights simmed on your own gear and talents with [WoWSims Forever](https://github.com/wowsims/forever), handed to Pawn by the Idiot Check - Gear addon. The Gear tab installs the free sim engine (after you agree) and has a Copy button for a Pawn scale tag. It also shows **what to get next**: current recommended gear for your spec and good items for your level, each simmed on your character, with a box to ask about an item, a dungeon or a slot.
+**[Download the latest version](https://github.com/RealMaeel/IdiotSuiteCompanion/releases/latest)** · [Player guide](docs/GUIDE.md) · [Report a problem](https://github.com/RealMaeel/IdiotSuiteCompanion/issues)
 
-Everything stays on your PC: no account, no telemetry, no cloud AI. If you play on several computers, you can pick a folder that Google Drive, OneDrive or similar syncs (Settings, off by default) to keep your filter, player notes and what the companion learned the same on all of them. The app reads files WoW writes and writes data files the addons load at login or `/reload`. It never touches the game itself.
+![The Play tab with three tips and a macro to copy](docs/images/play-tips.png)
 
-## Install it
-
-**Installer (easiest):** download `IdiotSuiteCompanion-Setup-<version>.exe` from the Releases page and run it. It installs for your Windows user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Idiot Suite Companion`, adds a Start menu entry, and can be uninstalled from Windows Settings. Installing a newer version over it keeps your settings. Windows may show a SmartScreen warning because the app isn't code-signed: choose *More info*, then *Run anyway*.
-
-**Portable:** download `IdiotSuiteCompanion-<version>-portable.zip`, unzip it anywhere, and run `IdiotSuiteCompanion.exe`.
-
-`SHA256SUMS.txt` on each release lists the checksums, and GitHub Actions builds every release from the tagged source.
-
-**Updating:** the companion checks for a new version each time it starts (turn that off in Settings) and whenever you press **Check for updates** on the About tab. When there is one, **Update now** downloads the new installer, checks it against the release's SHA-256 checksums (no checksum, no install), installs it over the old version and starts the companion again. Nothing is downloaded until you press it. A portable copy gets a link to the release page instead.
-
-**Closing the window** keeps the companion running in the tray, unless you tick *Closing the window quits the companion and stops Ollama* in Settings.
-
-On first start a short setup asks for your WoW Forever folder (`...\World of Warcraft\_forever_`) and your account, **installs the Idiot Suite addons** into that WoW folder, and offers to import data from the old companion scripts. Closing the window keeps the app in the tray; quit from the tray menu.
+*Tips from your own combat log. The character in these pictures is made up.*
 
 ## The addons
 
-The six addons (Idiot Filter, Idiot Filter Notes, Idiot Check - Range, Mob Stats and Gear, and Idiot Prep) come with the companion, in `addons\`. The **Addons** tab shows what you have and installs or updates them; by default the companion also updates the ones you have each time it starts, unless WoW is running. Updates keep the files the companion writes (the Chat Filter model, Mob Stats data and gear weights), your settings in WTF, and anything else you put in an addon folder. Uninstalling the companion leaves the addons in place.
+| Addon | What it does | Open it with |
+|---|---|---|
+| **Idiot Filter** | Hides or dims spam, trolling, meme chains and topics you choose (like politics) in the channels you pick. Learns from your clicks. | `/if` |
+| **Idiot Filter Notes** | Notes on players, with your own categories and icons in chat, tooltips and above nameplates. Warns you when someone you marked is in your group. | `/pnotes` |
+| **Idiot Check - Range** | Bars that show which of your spells can reach your target, for every class. Also reminds you of missing buffs. | `/icrange` |
+| **Idiot Check - Mob Stats** | HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icmob` |
+| **Idiot Check - Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. | `/icgear` |
+| **Idiot Prep** | Quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/iprep` |
 
-**Idiot Prep** (`/iprep`) lists, for the zones you can level in, the quest items you can buy or gather before you go, and saves what you're missing as an Auctionator shopping list. It reads quests from the QuestieDB addon, which you install yourself; Auctionator is needed for prices and lists. It never buys anything.
+They share one minimap button. `/isuite` shows or hides it.
 
-From the command line: `python -m idiot_suite addons` lists them, `addons --install` installs or updates them.
+## The companion app
 
-## Working on it with Claude Code and Gemini
+Idiot Suite Companion installs the addons, keeps them up to date, and does the heavy work outside the game. By default it waits until you log out or close WoW, so it doesn't slow down your game.
 
-`AGENTS.md` is the project guide both AI tools read: Claude Code through `CLAUDE.md`, and Gemini through the
-Antigravity CLI (`agy`, which replaced Gemini CLI for Google AI Pro accounts and reads `AGENTS.md` and
-`GEMINI.md` itself). In Claude Code, `/gemini-design <feature>` asks Gemini for the player-facing design
-first, and `/gemini-review` has Gemini review the current changes. Each PC needs `agy` installed and signed in.
+- **Play:** tips and macros from your combat log, a recap of each death, and a list of the mobs most dangerous to you.
+- **Gear:** simulates your character with [WoWSims Forever](https://github.com/wowsims/forever) and puts your upgrades in the order to get them.
+- **Mob Stats:** learns resists and abilities from your fights.
+- **Chat Filter:** with an optional AI model that runs on your own PC, reads the conversation and settles most of the messages the filter wasn't sure about.
+- **Addons:** updates the Idiot Suite addons and points out when two of your addons do the same job.
 
-## Make a release
+![A death recap: what hit you, and what looked ready to use](docs/images/death-recap.png)
 
-1. Put this folder on GitHub as `RealMaeel/IdiotSuiteCompanion`, with `ci\build.yml` copied to `.github\workflows\build.yml`.
-2. Change `VERSION` in `idiot_suite\__init__.py` (and copy in any changed addons under `addons\`).
-3. Commit and push to `main`.
+## Install
 
-GitHub Actions tests it, builds the app and the installer, and, because that version has no release yet, tags it `vX.Y.Z` and publishes the release. (Pushing a tag `vX.Y.Z` yourself, or publishing a release with that tag on GitHub, works too; the tag must match `VERSION`, or the build stops.) The app's update check looks at the same Releases page.
+You need Windows and World of Warcraft: Forever.
 
-## Run or build it yourself
+1. Download `IdiotSuiteCompanion-Setup-<version>.exe` from the [latest release](https://github.com/RealMaeel/IdiotSuiteCompanion/releases/latest) and run it. It doesn't need administrator rights.
+2. Windows may show a blue SmartScreen warning, because the app isn't code-signed. Choose **More info**, then **Run anyway**.
+3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, then installs the addons.
+4. If WoW was open, close it and start it again.
 
-**From source:** install Python 3.10+ and run `python -m pip install -r requirements.txt`, then `run.bat`.
+Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Prep) and **Auctionator** (prices and shopping lists).
 
-**Build on your PC:** `build.bat` makes `dist\IdiotSuiteCompanion\`, and also `dist\IdiotSuiteCompanion-Setup-<version>.exe` if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed.
+Prefer not to install? Download the `portable.zip` instead, unzip it anywhere and run `IdiotSuiteCompanion.exe`.
 
-## The LLM is optional
+## Update
 
-Every feature except Chat Filter's labeling works without it, and Idiot Filter still learns in game from your own clicks. In Gear, it lets you ask in your own words, like "something for my feet, but I can't raid"; the answer comes from the sims, never from the LLM. To use it, turn it on in the setup wizard or in Settings.
+The companion looks for a new version each time it starts. Press **Update now** on the About tab to install it; nothing is downloaded before that. It then updates the addons you have, or waits until WoW is closed. A portable copy links to the download page instead.
 
-**The companion can install it for you, only if you allow it.** "Let the companion download and install Ollama and AI models" is off until you tick it, and even then each download asks first (the setup wizard's tick counts as that yes). Ollama's Windows installer comes from the latest official release of [github.com/ollama/ollama](https://github.com/ollama/ollama/releases); before it runs, it must match the release's SHA-256 checksum and carry a valid signature from Ollama, or nothing is installed. It installs silently for your Windows user (no admin) and, like any Ollama install, starts with Windows. The model is downloaded by Ollama itself.
+## Your privacy
 
-To do it yourself instead: install [Ollama](https://ollama.com), run `ollama pull phi4-mini` (or `ministral-3:3b`), and press *Check Ollama* in Settings. The app only talks to Ollama on this PC, won't install anything for an Ollama address that isn't on this PC, and warns you if Ollama can be reached from other machines.
+- Your logs and what the app learns stay on your PC. There is no account, no tracking and no cloud AI.
+- The app reads files WoW writes, and writes files the addons load. It never touches the running game.
+- It goes online to check for updates, and to download the gear simulator or the AI model if you agree to that.
+- If you play on several computers, you can share your filter, notes and learned data through a folder that Google Drive, OneDrive or similar syncs. This is off until you pick a folder.
+- **Good to know:** two addons turn on WoW's own log files at login. The chat log holds everything in your chat window, whispers included. You can turn both off; [the guide says how](docs/GUIDE.md#wows-log-files).
 
-## Command line
+## Good to know
 
-```
-python -m idiot_suite status
-python -m idiot_suite run            # run modules with new input, then exit
-python -m idiot_suite run --force
-python -m idiot_suite watch          # scheduler without a window
-python -m idiot_suite set run_mode while_playing
-python -m idiot_suite import-old "C:\path\to\old\companion"
-```
+- Healer and tank specs aren't simulated yet. They get the recommended gear list without damage numbers.
+- Some play tips are for mages only so far, and tips read English spell names.
+- Little tested in the game so far: Idiot Prep, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
 
-Settings, state and learned data live in `%LOCALAPPDATA%\IdiotSuiteCompanion`.
+## More
 
-## Tests
+- [Player guide](docs/GUIDE.md): how to use each addon and tab, all commands, and fixes for common problems
+- [Developer guide](docs/DEVELOPING.md): run it from source, test, build and release
+- [Spec](docs/SPEC.md): the original plan and every decision since
 
-```
-python -m pip install pytest
-python -m pytest -q tests
-```
+## Credits
+
+Gear simulations by [WoWSims Forever](https://github.com/wowsims/forever) (MIT). Talent export code from [WowSimsExporter](https://github.com/wowsims/exporter) (MIT). The optional AI model runs through [Ollama](https://ollama.com). The app is built with Qt for Python (PySide6, LGPL).
+
+Idiot Suite is a fan project. It isn't made or endorsed by Blizzard Entertainment.
