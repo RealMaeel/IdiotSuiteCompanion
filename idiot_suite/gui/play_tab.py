@@ -42,6 +42,7 @@ class PlayTab(QWidget):
         self.show_old, self._drawn = False, None
         self.view, self.deaths, self.opened = "tips", [], None  # opened: times of the open recaps; None: the newest
         self.dangers = []
+        self.cards = {}  # what's on screen: tip id or time of death -> its box
         self.counting, self.has_fights = True, False  # Mob Stats on; this character has fights
         self.editing, self.rest = "", {}  # tip id with an open comment box; comments whose tip isn't showing
         lay = QVBoxLayout(self)
@@ -105,6 +106,20 @@ class PlayTab(QWidget):
     def _show_view(self, view):
         self.view, self.editing, self._drawn = view, "", None
         self.refresh()
+
+    def show_next(self, guid, todo):
+        """Show what the card on the Home tab is about: a recap or a tip."""
+        self.refresh()  # the character may be new here
+        guids = [g for g, _ in self.chars]
+        if guid in guids:
+            self.who.setCurrentIndex(guids.index(guid))
+        self.view = "deaths" if todo["at"] and todo["kind"] != "tip" else "tips"
+        self.opened = {todo["at"]} if self.view == "deaths" else None
+        self.editing, self._drawn = "", None
+        self.refresh()
+        at = self.cards.get(todo["at"] if self.view == "deaths" else todo["id"])
+        if at is not None:
+            QTimer.singleShot(0, at, lambda: self.scroll.ensureWidgetVisible(at, 0, 0))
 
     def _open(self, at):
         """Open or close one recap."""
@@ -242,7 +257,7 @@ class PlayTab(QWidget):
         return box
 
     def _card(self, tip, old):
-        box = QFrame()
+        box = self.cards[tip["id"]] = QFrame()
         box.setFrameShape(QFrame.StyledPanel)
         v = QVBoxLayout(box)
         top = QHBoxLayout()
@@ -283,7 +298,7 @@ class PlayTab(QWidget):
         return box
 
     def _death_card(self, d):
-        box = QFrame()
+        box = self.cards[d["at"]] = QFrame()
         box.setFrameShape(QFrame.StyledPanel)
         v = QVBoxLayout(box)
         is_open = d["at"] in self._opened()
@@ -347,6 +362,7 @@ class PlayTab(QWidget):
         return "No tips right now\nNothing in your recent log stands out."
 
     def _draw(self):
+        self.cards = {}
         body = QWidget()
         v = QVBoxLayout(body)
         self.empty = _wrap(self._empty_text())

@@ -19,7 +19,7 @@ from ..core import atomic, logs, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import add_counts
 from ..vendor.mobstats_core import FRIENDLY, MINE, TYPE_PLAYER, flags, seconds
-from . import consumables, deaths, gear, interrupts, spells
+from . import consumables, deaths, gear, interrupts, sessions, spells
 from .mobstats import LOG_GLOB
 
 DAYS_USED = 10    # tips look at the last days you played, so fixed habits drop off
@@ -75,6 +75,7 @@ class Counter:
         self.missile = {}    # (your GUID, spell) -> time of the last missile
         self.watch = interrupts.Watch(chars, self._day)
         self.spells = spells.Watch(self.live, self._day)
+        self.sessions = sessions.Watch(chars, self.live.setdefault("sessions", {}))
         self.open = []       # stopped casts still without a cause: (time, GUID, day counts, spell)
 
     def line(self, raw):
@@ -103,6 +104,7 @@ class Counter:
                     counts["used"] -= 1
             elif flags(f[7]) & MINE and f[5].startswith("Player-") and f[1] != f[5]:
                 self.fight[f[5]] = at
+        self.sessions.line(ev, f, at)  # after the recaps: they tell a death from Feign Death
         if ev in ("UNIT_DIED", "PARTY_KILL"):
             if abs(ts - self.fought.get(f[5], -99)) < 10:
                 self.killed = at
@@ -291,6 +293,21 @@ def catch_up(data, files):
     for k in ("dots", "points"):
         data.setdefault("live", {})[k] = live.get(k, {})
     data["live"].setdefault("deaths", {})["control"] = live["deaths"].get("control", {})
+
+
+def catch_up_sessions(data, files):
+    """Find the play sessions in the part of the logs that was read before the app counted them."""
+    chars, live = {}, {}
+    counter = Counter(chars, live)
+    for p in files:
+        end = data.get("offsets", {}).get(os.path.basename(p), 0)
+        if 0 < end <= os.path.getsize(p):
+            for raw in logs.read_before(p, end):
+                counter.line(raw)
+    for guid, new in chars.items():
+        if guid in data.get("chars", {}) and "sessions" in new:
+            data["chars"][guid]["sessions"] = new["sessions"]
+    data.setdefault("live", {})["sessions"] = live["sessions"]
 
 
 def dry_spells(ch):
@@ -582,6 +599,7 @@ class Play(Module):
 
         return (isinstance(ch, dict) and isinstance(ch.get("name"), str) and isinstance(ch.get("days"), dict)
                 and deaths.sound(ch.get("deaths", {})) and consumables.sound(ch.get("no_mana", {}))
+                and sessions.sound(ch.get("sessions", {}))
                 and all(isinstance(d, dict) and all(
                     isinstance(v, dict) and all(counts(x) for x in v.values()) and (kind != "enemy" or interrupts.sound(v))
                     if kind in NESTED
@@ -595,7 +613,7 @@ class Play(Module):
         if not playing and ctx.sharing.due(self.state(ctx), "play"):
             return True
         data = self.data(ctx)
-        if data.get("catch_up"):
+        if data.get("catch_up") or data.get("chars") and not data.get("sessions"):
             return not playing
         offsets = data.get("offsets", {}) if data.get("version") == VERSION else {}
         if not any(logs.has_new(p, offsets.get(os.path.basename(p), 0)) for p in self.log_files(ctx)) \
@@ -623,6 +641,9 @@ class Play(Module):
         old = data.get("offsets", {})
         if data.pop("catch_up", False):
             catch_up(data, self.log_files(ctx))
+        if not data.get("sessions"):
+            catch_up_sessions(data, self.log_files(ctx))
+            data["sessions"] = 1  # done: from here on they're counted with the rest
         offsets, n = {}, 0
         chars = data.setdefault("chars", {})
         counter = Counter(chars, data.setdefault("live", {}))
@@ -679,6 +700,28 @@ class Play(Module):
         found = tips(totals(ch), macro_bodies(ctx.wow_dir, ctx.settings.get("account"), ch["name"]),
                      self.notes(ctx, guid), dry_spells(ch), self.level(ctx, ch["name"]), gone)
         return [t for t in found if (t["id"] in gone) == hidden]
+
+    def last_session(self, ctx):
+        """What the "what next" card on the Home tab shows: sessions.last() of the character played last, plus "guid",
+        "name" and "next". None without a session, or when the player dismissed it and hasn't played since."""
+        chars = self.chars(ctx)
+        found = [dict(s, guid=g) for g, ch in chars.items() for s in [sessions.last(ch)] if s]
+        s = max(found, key=lambda s: (s["end"], s["guid"]), default=None)
+        if not s or self.state(ctx).get("session_done") == [s["guid"], s["end"]]:
+            return None
+        ch = chars[s["guid"]]
+        # counts are kept per day, so a tip has to hold on the day of the session too, not just over the last days
+        days = {day: c for day, c in ch["days"].items() if s["start"][:10] <= day <= s["end"][:10]}
+        dry = [d for at, d in ch.get("no_mana", {}).items() if s["start"] <= at <= s["end"]]
+        kind = lambda t: "ranks:" if t["id"].startswith("ranks:") else t["id"]  # its id changes with what it lists
+        now = {kind(t): t for t in tips(totals({"days": days}), macro_bodies(
+            ctx.wow_dir, ctx.settings.get("account"), ch["name"]), self.notes(ctx, s["guid"]), dry, self.level(ctx, ch["name"]))}
+        both = [dict(now[kind(t)], id=t["id"]) for t in self.tips(ctx, s["guid"]) if kind(t) in now]
+        return dict(s, name=ch["name"], next=sessions.work_on(s, both))
+
+    def dismiss_session(self, ctx, s):
+        self.state(ctx).set("session_done", [s["guid"], s["end"]])
+        self.state(ctx).save()
 
     @staticmethod
     def level(ctx, name):

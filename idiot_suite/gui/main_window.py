@@ -3,12 +3,14 @@ import os
 import time
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
                                QPushButton, QRadioButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import APP_NAME, REPO, VERSION
 from ..core import autostart, llm, migrate, paths
+from ..modules import sessions as S
+from ..modules.play import show_name
 from .common import STATE_WORDS, ago, open_path, state_icon
 
 
@@ -56,6 +58,10 @@ class HomeTab(QWidget):
         run.clicked.connect(win.run_now)
         top.addWidget(run)
         lay.addLayout(top)
+        body = QWidget()
+        inner = QVBoxLayout(body)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addWidget(self._session_card())
         self.cards = {}
         for m in (m for m in self.eng.modules if m.listed):
             box = QGroupBox(m.name)
@@ -64,13 +70,75 @@ class HomeTab(QWidget):
             for k in ("status", "last", "summary", "details"):
                 v.addWidget(labels[k])
             self.cards[m.id] = labels
-            lay.addWidget(box)
+            inner.addWidget(box)
         self.notice = _wrap()
-        lay.addWidget(self.notice)
-        lay.addStretch(1)
+        inner.addWidget(self.notice)
+        inner.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(body)
+        lay.addWidget(scroll, 1)
+
+    def _session_card(self):
+        """What you did last time, and the one thing to work on next."""
+        self.session, self._session_key = None, None
+        self.card = QGroupBox("")
+        v = QVBoxLayout(self.card)
+        self.card_deaths, self.card_best, self.card_next, self.card_why = (_wrap() for _ in range(4))
+        f = self.card_next.font()
+        f.setBold(True)
+        self.card_next.setFont(f)
+        for lab in (self.card_deaths, self.card_best, self.card_next, self.card_why):
+            v.addWidget(lab)
+        row = QHBoxLayout()
+        self.card_go = QPushButton("")
+        self.card_go.clicked.connect(lambda: self._session_go())
+        row.addWidget(self.card_go)
+        row.addStretch(1)
+        done = QPushButton("Dismiss")
+        done.setFlat(True)
+        done.setToolTip("Hides this until you've played again")
+        done.clicked.connect(lambda: self._session_done())
+        row.addWidget(done)
+        v.addLayout(row)
+        self.card.setVisible(False)
+        return self.card
+
+    def _session_go(self):
+        s = self.session
+        if s:
+            self.win.tabs.setCurrentWidget(self.win.play)
+            self.win.play.show_next(s["guid"], s["next"])
+
+    def _session_done(self):
+        if self.session:
+            self.eng.module("play").dismiss_session(self.eng.ctx, self.session)
+            self.refresh()
+
+    def _refresh_session(self):
+        mod, ctx = self.eng.module("play"), self.eng.ctx
+        st = mod.state(ctx)
+        off = bool(mod.inactive_reason(ctx))
+        key = repr([off, *(st.get(k) for k in ("last_run", "session_done", "hidden", "notes"))])
+        if key == self._session_key:
+            return  # this runs every few seconds, and nothing it depends on has changed
+        self._session_key = key
+        self.session = s = None if off else mod.last_session(ctx)
+        self.card.setVisible(bool(s))
+        if s:
+            todo = s["next"]
+            self.card.setTitle(f"Last session: {show_name(s['name'])}, {S.when_line(s)}")
+            self.card_deaths.setText(S.deaths_line(s))
+            self.card_best.setText(S.best_line(s))
+            self.card_next.setText(f"Work on next: {todo['title']}" if todo["title"] else "Work on next")
+            self.card_why.setText(todo["text"])
+            self.card_go.setText({"death": "See death recap", "mob": "See what killed you", "tip": "Open this tip"}.get(
+                todo["kind"], "See deaths" if s["deaths"] else "Open Play tab"))
 
     def refresh(self):
         self.state.setText(self.win.state_text)
+        self._refresh_session()
         for m in (m for m in self.eng.modules if m.listed):
             c = self.cards[m.id]
             reason = m.inactive_reason(self.eng.ctx)
