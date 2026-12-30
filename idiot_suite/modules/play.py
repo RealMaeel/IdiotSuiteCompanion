@@ -307,7 +307,13 @@ def catch_up_sessions(data, files):
     for guid, new in chars.items():
         if guid in data.get("chars", {}) and "sessions" in new:
             data["chars"][guid]["sessions"] = new["sessions"]
-    data.setdefault("live", {})["sessions"] = live["sessions"]
+    known, old = data.get("chars", {}), live["sessions"]
+    if old.get("me") not in known:
+        old.pop("me", None)
+    if old.get("fight", {}).get("me") not in known:
+        old.pop("fight", None)
+    old["now"] = {g: now for g, now in old.get("now", {}).items() if g in known}
+    data.setdefault("live", {})["sessions"] = old
 
 
 def dry_spells(ch):
@@ -714,8 +720,9 @@ class Play(Module):
         days = {day: c for day, c in ch["days"].items() if s["start"][:10] <= day <= s["end"][:10]}
         dry = [d for at, d in ch.get("no_mana", {}).items() if s["start"] <= at <= s["end"]]
         kind = lambda t: "ranks:" if t["id"].startswith("ranks:") else t["id"]  # its id changes with what it lists
+        gone = self.state(ctx).get("hidden", {}).get(s["guid"], [])
         now = {kind(t): t for t in tips(totals({"days": days}), macro_bodies(
-            ctx.wow_dir, ctx.settings.get("account"), ch["name"]), self.notes(ctx, s["guid"]), dry, self.level(ctx, ch["name"]))}
+            ctx.wow_dir, ctx.settings.get("account"), ch["name"]), self.notes(ctx, s["guid"]), dry, self.level(ctx, ch["name"]), gone) if t["id"] not in gone}
         both = [dict(now[kind(t)], id=t["id"]) for t in self.tips(ctx, s["guid"]) if kind(t) in now]
         return dict(s, name=ch["name"], next=sessions.work_on(s, both))
 

@@ -90,6 +90,7 @@ class HomeTab(QWidget):
         f.setBold(True)
         self.card_next.setFont(f)
         for lab in (self.card_deaths, self.card_best, self.card_next, self.card_why):
+            lab.setTextFormat(Qt.PlainText)
             v.addWidget(lab)
         row = QHBoxLayout()
         self.card_go = QPushButton("")
@@ -120,7 +121,7 @@ class HomeTab(QWidget):
         mod, ctx = self.eng.module("play"), self.eng.ctx
         st = mod.state(ctx)
         off = bool(mod.inactive_reason(ctx))
-        key = repr([off, *(st.get(k) for k in ("last_run", "session_done", "hidden", "notes"))])
+        key = repr([off, ctx.wow_dir, ctx.settings.get("account"), ctx.sharing.version("play"), *(st.get(k) for k in ("last_run", "session_done", "hidden", "notes"))])
         if key == self._session_key:
             return  # this runs every few seconds, and nothing it depends on has changed
         self._session_key = key
@@ -134,7 +135,7 @@ class HomeTab(QWidget):
             self.card_next.setText(f"Work on next: {todo['title']}" if todo["title"] else "Work on next")
             self.card_why.setText(todo["text"])
             self.card_go.setText({"death": "See death recap", "mob": "See what killed you", "tip": "Open this tip"}.get(
-                todo["kind"], "See deaths" if s["deaths"] else "Open Play tab"))
+                todo["kind"], "See death recap" if len(s["deaths"]) == 1 else "See deaths" if s["deaths"] else "Open Play tab"))
 
     def refresh(self):
         self.state.setText(self.win.state_text)

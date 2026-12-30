@@ -407,7 +407,8 @@ class PlayTab(QWidget):
             self.who.blockSignals(False)
         self.shown = self.mod.tips(ctx, self.guid) if on else []
         self.old = self.mod.tips(ctx, self.guid, hidden=True) if on else []
-        self.deaths = self.mod.deaths(ctx, self.guid)[:DEATHS_SHOWN] if on else []
+        self.deaths = [d for i, d in enumerate(self.mod.deaths(ctx, self.guid))
+                       if i < DEATHS_SHOWN or d["at"] in (self.opened or ())] if on else []
         self.counting = bool(self.eng.settings.module("mobstats").get("enabled", True))
         self.has_fights = self.guid in fights
         self.enabled.setVisible(self.view != "danger")  # it's only about the tips and recaps
