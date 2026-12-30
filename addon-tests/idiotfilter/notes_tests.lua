@@ -153,7 +153,7 @@ IdiotFilterNotesDB.categories = nil
 IdiotFilterNotesDB.imported = {}
 LoadNotes(); ns = IFns
 local src, cnt = nns.Share.Import(text)
-check("import works", src == "RealMaeel" and cnt == 5, tostring(src) .. " " .. tostring(cnt))
+check("import works", src == "Testy Tester" and cnt == 5, tostring(src) .. " " .. tostring(cnt))
 local ge, gsrc = nns.Lookup("gold bot")
 check("missing category created on import", ge and nns.Cat(ge.tag) and nns.Cat(ge.tag).name == "Gold Seller" and nns.Cat(ge.tag).imported, ge and ge.tag)
 check("imported entries never hide", IdiotFilterNotes.GetFilterAction("gold bot") == nil)

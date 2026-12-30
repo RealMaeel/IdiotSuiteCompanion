@@ -29,12 +29,12 @@ check("secret msg passes", r == false)
 local r2 = FILTER(nil, "CHAT_MSG_CHANNEL", "hello", "X", "", "SECRET", "", "", 1, 1, "SECRET", 7, 50001, "G")
 check("secret channel name passes", r2 == false)
 -- 7. own messages never filtered
-local _, _, me = say("RealMaeel", "moo", nil, { guid = "Player-1-ME" })
+local _, _, me = say("Testy Tester", "moo", nil, { guid = "Player-1-ME" })
 check("own message protected", me.action == "pass")
-check("myKey includes surname", ns.myKey == "RealMaeel", tostring(ns.myKey))
+check("myKey includes surname", ns.myKey == "testy tester", tostring(ns.myKey))
 -- 8. a new meme wave: dims at first, never fully hidden by one wave
 local acts = {}
-for i, who in ipairs({ "Al A", "Bo B", "Cy C", "Di D", "RealMaeel E" }) do
+for i, who in ipairs({ "Al A", "Bo B", "Cy C", "Di D", "El E" }) do
   local _, _, w = say(who, "banana phone lol", nil, { dt = 3 })
   acts[#acts + 1] = w.action
 end

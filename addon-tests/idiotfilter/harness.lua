@@ -108,7 +108,7 @@ UNITS = {}   -- unit -> {name, surname}
 UnitIsPlayer = function(u) return UNITS[u] ~= nil end
 UnitExists = function(u) return UNITS[u] ~= nil end
 UnitName = function(u)
-  if u == nil or u == "player" then return "RealMaeel", "" end
+  if u == nil or u == "player" then return "Testy", "Tester" end
   local x = UNITS[u]; if x then return x[1], x[2] end
 end
 IsInRaid = function() return false end

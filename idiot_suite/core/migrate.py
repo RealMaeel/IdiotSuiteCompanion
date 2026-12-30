@@ -21,7 +21,7 @@ def looks_like_old_companion(folder):
 
 
 def find_old_companion():
-    """Usual places RealMaeel's scripts lived: a 'companion' folder on the Desktop (also OneDrive's)."""
+    """Usual places the old scripts lived: a 'companion' folder on the Desktop (also OneDrive's)."""
     home = os.path.expanduser("~")
     cands = [os.path.join(home, "Desktop", "companion"),
              os.path.join(home, "OneDrive", "Desktop", "companion"),

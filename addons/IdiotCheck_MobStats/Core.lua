@@ -1,7 +1,7 @@
 -- Idiot Check - Mob Stats: core, saved data, mob IDs, magic schools, secret-value helpers
 local ADDON, ns = ...
 IdiotCheckMobStats = ns
-ns.version = "1.4.0"
+ns.version = "1.4.1"
 
 local issecret = issecretvalue or function() return false end
 ns.issecret = issecret

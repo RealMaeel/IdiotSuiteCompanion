@@ -11,5 +11,5 @@ Run, from the repo root, sending the request and the diff together as the prompt
 
 (If `git diff HEAD` is empty, use `git show HEAD` instead.)
 If `agy` isn't found or isn't signed in, say so in one line and do the review yourself.
-Then fix what Gemini got right, run both test suites, and tell RealMaeel in a few lines what you changed and what
+Then fix what Gemini got right, run both test suites, and tell the owner in a few lines what you changed and what
 you disagreed with.

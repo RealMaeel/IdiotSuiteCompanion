@@ -4,8 +4,8 @@ Shared by Claude Code (via `CLAUDE.md`) and Gemini through the Antigravity CLI, 
 and `GEMINI.md` itself).
 Keep project facts here; put tool-specific roles in those two files.
 
-The owner, RealMaeel, plans the apps and decides what goes in; he is not a professional developer, so explain
-changes in plain words, keep answers short, and ask before anything hard to undo.
+The owner, RealMaeel, sets the direction and decides what goes in. Explain changes in plain words, keep answers
+short, and ask before anything hard to undo.
 
 ## What this is
 
@@ -62,7 +62,8 @@ companion version so installed copies update.
   The copies under `addons/` are empty placeholders: keep them that way.
 - **Credit MIT code**: WoWSims Forever (sim engine) and WowSimsExporter (talent export in
   `IdiotCheck_Gear/Talents.lua`, with its license file).
-- No personal data in the repo (account names, character names in fixtures: use made-up ones).
+- No personal data in the repo (real names, account names, character names in fixtures: use made-up ones). The owner is
+  RealMaeel everywhere.
 
 ## WoW: Forever facts that trip people up
 

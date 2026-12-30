@@ -212,7 +212,7 @@ for _, t in ipairs(normal) do check("normal whisper passes: " .. t:sub(1, 30), w
 EVENT_FRAME._OnEvent(EVENT_FRAME, "CHAT_MSG_WHISPER_INFORM", "hello", "Pal Person")
 check("whisper from someone you messaged passes", whisper("Pal Person", "want to join our guild?") == false)
 check("GM whisper never filtered", whisper("Game Master", "join our guild", { flags = "GM" }) == false)
-check("own guid never filtered", whisper("RealMaeel", "join our guild", { guid = "Player-1-ME" }) == false)
+check("own guid never filtered", whisper("Testy Tester", "join our guild", { guid = "Player-1-ME" }) == false)
 check("recruit whisper is in Review", ns.db.history[#ns.db.history].ch == "whisper" and
   ns.Model.Explain(ns.db.history[#ns.db.history].reasons):find("recruitment") ~= nil)
 -- rescue lets that person through for the session

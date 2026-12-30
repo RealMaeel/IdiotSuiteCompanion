@@ -225,7 +225,7 @@ local starter = { Strength = 1, Agility = 0.3, Intellect = 0.6, Stamina = 0.3, S
     HitRating = 6.56552, CritRating = 7.65, HasteRating = 4.818, ExpertiseRating = 14.069, SpellPenetration = 0.11,
     Ap = 0.42, SpellDamage = 0.3, DefenseRating = 0.075, DodgeRating = 0.472, ParryRating = 0.472, Mp5 = 1.2,
     Hp5 = 1, FireResist = 0.04, NatureSpellDamage = 0.3, MeleeDps = 6, IsPlate = -1000000 }
--- George's real per-point sim numbers (level 23; hit and expertise left out below 60)
+-- The test shaman's real per-point sim numbers (level 23; hit and expertise left out below 60)
 local raw = { Strength = 0.3298, Agility = 0.0882, Intellect = 0.2638, Spirit = 0.02, Ap = 0.1499, SpellDamage = 0.1033,
     CritRating = 2.0921, HasteRating = 2.6422, Mp5 = 0.1578, MainHandDps = 2.0985, OffHandDps = 0,
     NatureSpellDamage = 0.0356, FireSpellDamage = 0.0676 }
@@ -243,7 +243,7 @@ check(final.IsPlate == -1000000, "Pawn's can't-use rules kept")
 check(final.FireSpellDamage and final.FireSpellDamage > 0, "simmed stats Pawn didn't weight are added")
 local f2 = ns.MergeScale(starter, raw, { Stamina = 1.2 })
 check(f2.Stamina == 1.2, "your survival override wins")
--- George's chest pieces: equipped Armor of the Fang vs Feral Harness of the Gorilla
+-- The test shaman's chest pieces: equipped Armor of the Fang vs Feral Harness of the Gorilla
 local function score(v, item) local t = 0; for k, n in pairs(item) do t = t + (v[k] or 0) * n end; return t end
 local fang = { Armor = 91, Strength = 3, Intellect = 3, Spirit = 10 }
 local gorilla = { Armor = 81, Strength = 5, Intellect = 5 }
