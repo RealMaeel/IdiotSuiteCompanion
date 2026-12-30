@@ -1,15 +1,22 @@
-# Idiot Suite Companion spec
+# Idiot Suite: direction and design
 
-Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
+Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear information in a fight, and honest advice about your gear and your play. The addons do what has to happen in the game. The companion does the heavy work outside it, on the player's own PC.
 
-> **Read this first.** This is the original plan. Where it disagrees with the list below or with `AGENTS.md`,
-> the list and `AGENTS.md` are current. Later changes go in this list (newest last); the plan below stays as written.
+**Where it's going**
 
-## What changed since this was written
+- **Learn, then stop asking.** Anything the player has settled once stays settled, and the suite takes on more of the reviewing itself.
+- **Advice from real data.** Tips, warnings and upgrades come from the player's own logs, their own gear and real simulations, and say what the data can't show.
+- **Show the one thing that matters next**, not a wall of numbers.
+- **Never in the way.** No doubled displays, no load while playing by default, and nothing that acts for the player.
+- **Private and free.** Local by default, with the LLM useful but always optional.
 
-- **Addons ship inside the companion** (was: separate downloads). Setup installs them; the Addons tab and each
+**How to read this document:** [Current behavior](#current-behavior) says how things work today and why. The [original design](#original-design) below it is the first version's plan, kept for its technical detail. Where the two disagree, current behavior and `AGENTS.md` win. When a decision changes, update current behavior.
+
+## Current behavior
+
+- **Addons ship inside the companion.** Setup installs them; the Addons tab and each
   start update the ones a player has, never overwriting what the companion learned.
-- **Updates:** "Check for updates" and a once-a-day check; **Update now** downloads the installer, checks it
+- **Updates:** a check at every start plus "Check for updates"; **Update now** downloads the installer, checks it
   against the release's SHA-256 list, installs and restarts (only when the player presses it). Releases are
   published automatically when `VERSION` changes on `main`.
 - **Ollama can be installed by the companion**, only with the player's permission ("Let the companion download
@@ -31,26 +38,26 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
 - **Idiot Filter:** guild-recruitment topic and a limit on repeated ads.
 - **Idiot Filter Notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.
-- **Notes use first and last names** (RealMaeel, December 27, 2026). Forever's right-click menu gives the last name as
+- **Notes use first and last names.** Forever's right-click menu gives the last name as
   `surname`, not `server`; reading the wrong one saved first names only, so chat icons never matched. Old
   first-name notes are kept but not guessed at: the player's menu offers "Use Your Old ... Note", or add the last
   name with Edit. The chat icon now sits inside the name's brackets.
-- **Addon updates wait for WoW to close** (December 27, 2026). The companion updates the installed addons when it
+- **Addon updates wait for WoW to close.** The companion updates the installed addons when it
   starts; if WoW is open then, it says so and does it as soon as WoW closes. Before, it skipped them silently.
 - **Idiot Suite minimap button** shared by all the addons, with an option to hide it.
 - **Working on it:** the repo is set up for Claude Code (builds) and Gemini through the Antigravity CLI (design
   and review); see `AGENTS.md`.
-- **Update check:** runs every time the companion starts (was: at most once a day), plus "Check for updates" on the
-  About tab. Installing still takes a press of **Update now** (RealMaeel, December 27, 2026).
-- **Gear follows what's current** (RealMaeel, December 27, 2026): after the weights, the companion looks for upgrades in
+- **Update check:** runs every time the companion starts, plus "Check for updates" on the
+  About tab. Installing still takes a press of **Update now**.
+- **Gear follows what's current**: after the weights, the companion looks for upgrades in
   WoWSims Forever's recommended gear sets for the spec (pre-raid, raid) and its item list, and sims each one on the
   character; leveling characters get the best items for their level. Shown on the Gear tab, in item tooltips and with
   `/icgear next`. Healers and tanks get the recommended list without gains. The lists come with the engine's
-  release, so "Keep the sim engine and gear lists up to date" (off by default, about once a week) keeps rotations,
+  release, so "Download new sim engine and gear list versions automatically" (off by default, about once a week) keeps rotations,
   weights and lists current together, and a new engine sims everyone again. Changes in the lists are shown.
   Not used: Warcraft Logs, because its API terms don't allow showing its data in add-ons or keeping copies, or
   putting a key in an open source project; guide sites, because of the no-scraping rule.
-- **An ordered path of upgrades** (RealMaeel, December 27, 2026): this item in this zone next, then that one. What the
+- **An ordered path of upgrades**: this item in this zone next, then that one. What the
   character's level can do comes first (the places that help most first), then dungeons still too hard, then raids.
   Each step is simmed with the earlier ones already worn, and nothing is listed that is replaced right after. Random
   world drops are mentioned under the path. The addon saves professions, so gear only its crafter can wear shows for
@@ -59,46 +66,45 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   sims and the item list, never from the LLM; with the LLM on, "I can't raid" and the like give a path that fits.
 - **The LLM in Gear** (optional) only works out what a question in the Ask box means, choosing from fixed lists (slots,
   and ways of getting gear to skip or keep, like "I can't raid"). The sims give the answer and the code words it.
-  Letting phi4-mini write plans and answers was tried on RealMaeel's characters on December 27, 2026 and dropped: it
+  Letting phi4-mini write plans and answers was tried on real characters and dropped: it
   named wrong items and made up reasons. Without the LLM, item names, places and slots still work, typos included.
-- **Chat check decides by itself** (RealMaeel, December 27, 2026: "I still have to manually review everything, even
-  previously learned stuff"). Only dimmed (unsure) messages count as **Needs you**; confident hides, your rules and your
+- **Chat check decides by itself.** Only dimmed (unsure) messages count as **Needs you**; confident hides, your rules and your
   topics don't. Confirm or Rescue settles that exact message for good, with or without the LLM. With the LLM on, the
   companion also settles what was hidden or dimmed: it reads the lines around each message in its own channel, follows
   your earlier decisions, and leaves only the unsure ones. phi4-mini mixes messages up
   when asked about several at once, so each gets its own question, and an exact message is only settled for later
   after several matching answers. `tests/try_local_llm.py` scores an installed model on made-up chat. The LLM alone never fully hides trade posts, links, group
   calls or questions. Labeling goes channel by channel with the lines before and after, and asks Ollama for an
-  8,192-token window (a longer prompt is silently cut). The LLM stays optional (RealMaeel, same day).
-- **Play Tips** (RealMaeel, December 27, 2026): the companion counts your own casts in the combat log and shows tips with the
+  8,192-token window (a longer prompt is silently cut). The LLM stays optional.
+- **Play Tips**: the companion counts your own casts in the combat log and shows tips with the
   count behind each, plus a macro to copy where one helps. Tips and macros are fixed rules in `modules/play.py`, not
   written by the LLM, and a macro you already have hides its tip. A box to ask the LLM
   about your play was tried and left out: phi4-mini sorted only 12 of 20 new questions right. General tips work for every class; the
   ground-target, focus, channel and mana tips are mage only so far. Spell names and error texts are matched in English.
   The log has no key presses, macros used or current target, and no reason for a stopped cast, so tips say so.
-- **Comments on Play tips** (RealMaeel, December 27, 2026: "That way it learns"): a comment can stop some casts from counting
+- **Comments on Play tips**: a comment can stop some casts from counting
   (stops to cast a named spell), hide the tip, or just be kept; it applies to later logs too. The app looks for a spell
   name in the text and the player confirms the effect, so it works without the LLM. Stopping a cast to use a Missile
   Barrage proc is seen in the log and never counts. Arcane Missiles is logged once per missile and counted per cast.
-- **Missed interrupts** (RealMaeel, December 29, 2026), one tip on the Play tab (`modules/interrupts.py`): enemy casts that landed
+- **Missed interrupts**, one tip on the Play tab (`modules/interrupts.py`): enemy casts that landed
   on you, by enemy and spell, and which to save your interrupt for. The log doesn't say which casts can be stopped, so
   physical ones are left out and spells seen being stopped are named. What the interrupt could have stopped counts one
   cast per cooldown and only casts that took 5% of your health or more; the log doesn't show range, so it reads "up to".
   The tip appears from 5 such casts. Pet interrupts, stuns and enemy heals aren't covered, and enemy players never are.
-- **Death recaps and unused procs** (RealMaeel, December 29, 2026), on the Play tab. A recap (`modules/deaths.py`) covers up to 10
+- **Death recaps and unused procs**, on the Play tab. A recap (`modules/deaths.py`) covers up to 10
   seconds before a death: health, damage by enemy and ability, stuns, mana, and defensive spells used or that looked
   ready. "Ready" comes from the last use and the normal cooldown (from WoWSims Forever's spell data), so the tab says so;
   a spell never cast in a log can't show. The last 20 deaths are kept, 10 shown, and enemy players are never named.
   Free Arcane Missiles (Missile Barrage, 15 seconds) are counted as used, run out in or after a fight, or replaced. The
   tab always shows the count; a tip appears only from 5 wasted in fights and 10%.
-- **Missed consumables** (RealMaeel, December 29, 2026), on the Play tab. The log shows a potion you drink but not one left in your
+- **Missed consumables**, on the Play tab. The log shows a potion you drink but not one left in your
   bags, so Mob Stats records the consumables you carry (`Bags.lua`, a setting, on, kept 7 days) and the companion
   matches it with the log by time (`modules/consumables.py`). A death recap names the best healing potion and healthstone
   that looked ready, and a bandage only after 8 seconds without damage if you've used one before; never for deaths within 2 seconds. A tip
   appears after 2 fights in which casts were refused for lack of mana while a mana potion or gem looked ready. Without a
-  bag record (older deaths, setting off) nothing is said. Items and cooldowns come from WoWSims Forever's data. Mostly
-  Gemini's design; its "3 refused casts in one fight" was left out because pressing a key a few times reaches it.
-- **Damage over time, spell ranks, broken crowd control** (RealMaeel, December 29, 2026), on the Play tab. Five ideas were first
+  bag record (older deaths, setting off) nothing is said. Items and cooldowns come from WoWSims Forever's data. "3 refused casts in one
+  fight" isn't used as a rule, because pressing a key a few times reaches it.
+- **Damage over time, spell ranks, broken crowd control**, on the Play tab. Five ideas were first
   checked on a real log. Left out: avoidable damage (the log can't tell what could be dodged) and fights above your level
   (the danger list covers the mobs that hurt you). `modules/spells.py` counts, for spells that only do damage over
   time, how many enemies died before one finished and how many of its ticks landed. The tip needs 10 landed, 5 and 40%
@@ -107,16 +113,16 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   newest rank never counts, and ranks from level 60 are left out because many come from books. Hiding it hides
   just the spells and ranks shown. Ranks and ticks are in `modules/spell_data.py`, generated from WoWSims Forever's data. A death
   recap says who broke your last crowd control and with what, only if that mob then hit you; roots are left out, and other
-  players are never named. Mostly Gemini's design; its rule to count only casts made after you reached the level was left
+  players are never named. Counting only casts made after you reached the level was left
   out, because the log doesn't say when that was. Counts made by 0.10.0 are kept, and the logs still there are read once more for these.
-- **Danger list** (RealMaeel, December 29, 2026): `modules/danger.py`, counted by Mob Stats from the same log lines, per
+- **Danger list**: `modules/danger.py`, counted by Mob Stats from the same log lines, per
   character, over the last 20 fights with each kind of mob. A mob is dangerous if its kind had a part in a death (30% of the
   damage in the last 15 seconds, and 20% of your health then or over the fight), or costs 40% of your health on average (60% if
   there was only one fight). Shown on the Play tab; `MobStatsLearned.lua` hands the dangerous ones to the addon, which
   shows KILLED YOU or HITS HARD above the target, not for mobs 8+ levels below. Mobs not fought for 30 days drop
-  off. Gemini's design, except that it wanted
-  50% over 3 fights: on real logs that missed the elites met once or twice, which are the ones worth a warning.
-- **Sharing between the player's own computers** (RealMaeel, December 27, 2026). Off until the player picks a folder that Google
+  off. A stricter rule,
+  50% over 3 fights, was tried: on real logs it missed the elites met once or twice, which are the ones worth a warning.
+- **Sharing between the player's own computers.** Off until the player picks a folder that Google
   Drive, OneDrive or similar syncs; the companion has no sign-in and sends nothing itself. This is the one exception to
   "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players
   (names), the text of messages the player confirmed or rescued, rules, topics, settings, Play tab comments, and learned
@@ -130,33 +136,36 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   Changes count from the logout or `/reload` that saved them. A wiped WTF folder removes nothing elsewhere. A computer
   without the LLM uses what the others' LLM learned. With several WoW accounts on one PC, only the account picked in
   Settings is shared.
-- **Addon updates don't wait for other work** (December 27, 2026). Once WoW closes, the waiting addon update installs even
+- **Addon updates don't wait for other work.** Once WoW closes, the waiting addon update installs even
   while chat is being labeled. Swapping an addon folder and writing a learned file into it never happen at once
   (`addons.LOCK`), also when the player presses the button in the Addons tab.
-- **Idiot Prep**, a sixth addon (RealMaeel, December 29, 2026): for the zones a character can level in, the quest items to buy or
+- **Idiot Prep**, a sixth addon: for the zones a character can level in, the quest items to buy or
   gather beforehand, and Auctionator shopping lists of what is missing. In game only; the companion just installs it.
   Quests come from the player's own QuestieDB addon at run time, never bundled. "Instant" means bringing the items
-  finishes the quest; only those show at first. Gemini's design, plus a "Send All Zones" button for one combined list,
-  because RealMaeel wants to shop for many zones in one trip. Vendor items stay off the lists unless asked for.
-  Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first (RealMaeel, same day,
-  "to save money"). An item only the other faction's vendors sell counts as an auction house item.
-- **Addon checkup** (RealMaeel, December 29, 2026), on the Addons tab (`core/checkup.py`): which of all the player's addons do the
-  same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: on RealMaeel's
-  laptop EnhanceQoL can do most of these jobs but had them off. So a fixed list says, per job, which saved
+  finishes the quest; only those show at first. A "Send All Zones" button makes one combined list,
+  for shopping for many zones in one trip. Vendor items stay off the lists unless asked for.
+  Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first, so players don't overpay. An item only the other faction's vendors sell counts as an auction house item.
+- **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
+  same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: for
+  example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved
   setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
   unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
   Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
-- **"What next" card** (RealMaeel, December 30, 2026), at the top of the Home tab, so RealMaeel doesn't have to read every tip. It covers
+- **"What next" card**, at the top of the Home tab, so the player doesn't have to read every tip. It covers
   the last play session (`modules/sessions.py`, counted by Play Tips; an hour without a fight ends one) of the character
   played last: deaths, the best fight, and the one thing to work on. That is the spell or potion that looked ready in most
   of the session's deaths, else a mob that killed you twice, else the top tip that also holds on the day of the session,
   with tips that only offer a handier macro last. The best fight is the won one with the most damage by you and your pet
   to enemies that died. Its button opens the recap or tip, and Dismiss hides it until you've played again. No LLM. Logs read
-  before this version are read once more for it. Mostly Gemini's design; its rule that any solo win beats any win with
+  before this version are read once more for it. Letting any solo win beat any win with
   help was left out, because one straggler killed alone would then beat every dungeon boss.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
-## Overview
+## Original design
+
+The plan for version 1, from December 2026.
+
+### Overview
 
 Idiot Suite Companion is one free, local Windows app that replaces the separate companion scripts and adds a new Gear module. It does the heavy work for the Idiot Suite addons outside the game, by default after the player logs out, and hands the results back at the next login.
 
@@ -178,7 +187,7 @@ It serves these addons:
 
 **Not in version 1:** leveling help (talent reminders, gear to hunt), LLM explanations of gear choices, and a guide-notes library. These are planned for later phases.
 
-## Ground rules
+### Ground rules
 
 Every design choice below follows these rules; a feature that breaks one is cut or changed.
 
@@ -190,7 +199,7 @@ Every design choice below follows these rules; a feature that breaks one is cut 
 6. **No scraping.** No bots crawling Wowhead, Icy Veins or Blizzard sites. Game data comes from the client itself (through the addons) and from openly licensed projects. Guide notes, when added later, are pages the player saves for personal use and are never shipped with the app.
 7. **Credit what we use.** WoWSims Forever is MIT licensed and asks projects that use it to keep a visible link back to it; the app’s About page and the Gear tab carry that link.
 
-## Architecture
+### Architecture
 
 The addons and the companion never talk directly: the game writes logs and SavedVariables, the companion reads them, and it writes Lua files the addons load at the next login or `/reload`.
 
@@ -225,11 +234,11 @@ The window sits on top of the engine and only shows status and settings; the eng
 - `status()`: a short summary for the Home card and the Activity log.
 - State (read positions, caches) lives in the app’s own data folder, not in the WoW folder.
 
-**Detecting logout:** the app checks for a running WoW process, as the log cleanup already does. When it can’t tell, it assumes WoW is running and waits. After the process exits it waits about 3 seconds before reading, so Windows finishes writing the files. WoW Forever runs as Wow.exe (confirmed on RealMaeel’s PC, client 1.60.1.71542). Retail WoW uses the same name, so the check also looks at the process’s folder and only waits for a Wow.exe running from \_forever\_.
+**Detecting logout:** the app checks for a running WoW process, as the log cleanup already does. When it can’t tell, it assumes WoW is running and waits. After the process exits it waits about 3 seconds before reading, so Windows finishes writing the files. WoW Forever runs as Wow.exe (confirmed on client 1.60.1.71542). Retail WoW uses the same name, so the check also looks at the process’s folder and only waits for a Wow.exe running from \_forever\_.
 
 **Settings** are one JSON file in the app’s data folder, with sensible defaults so the app works after first-run setup with no further changes. Settings and state files are written to a temporary file and swapped in with os.replace, like the Lua outputs, so a crash or power cut can’t wipe saved read positions.
 
-## App shell
+### App shell
 
 The window is a settings-and-status panel; most of the time the app sits in the tray and works on its own.
 
@@ -266,7 +275,7 @@ The window is a settings-and-status panel; most of the time the app sits in the 
 
 A module only runs when its input changed since its last run (new log lines, new gear export). Unchanged input means no work.
 
-## Existing modules
+### Existing modules
 
 Both scripts move into the app with their behavior unchanged; their command-line flags become settings, and their current tests keep passing.
 
@@ -289,7 +298,7 @@ Both scripts move into the app with their behavior unchanged; their command-line
 
 **Migration for current users:** the first run finds the old state files beside the old scripts and imports them, so nothing learned is lost. The old scripts keep working for anyone who prefers them.
 
-## Gear module (new)
+### Gear module (new)
 
 Version 1 shows an upgrade % in item tooltips, computed from stat weights simmed on the player’s current gear, talents and spec.
 
@@ -298,14 +307,14 @@ Version 1 shows an upgrade % in item tooltips, computed from stat weights simmed
 1. **Idiot Check - Gear addon** (new, small). Out of combat, it saves the character’s class, spec, talents, equipped gear and bag items to its SavedVariables. Stats are secret values in combat on Forever, so it snapshots only when out of combat, and on logout.
 2. **Sim step in the companion.** Converts that snapshot into WoWSims Forever’s input format, runs the sim for stat weights, and caches the result per character and spec.
 3. **Weights file.** The companion writes `GearWeights.lua` into the addon folder: weights per character and spec, plus a timestamp and the gear it was simmed on.
-4. **Tooltip display.** Decided in Phase 3: Pawn does the tooltips. Idiot Check - Gear registers the simmed weights as a Pawn plugin scale (“Idiot Suite”) with PawnAddPluginScaleProvider and PawnAddPluginScale, so Pawn’s tooltip reading, upgrade arrows and comparisons use them after /reload. Built and tested December 20, 2026 (Gear v1): the snapshot reuses WowSimsExporter’s MIT-licensed Forever talent code, the companion sims each damage spec with WoWSims’ own defaults.siml setup (RealMaeel’s level 22 Enhancement Shaman: 14 sims in 7 s, 295 DPS as geared), and weights for Pawn’s Forever stat keys, weapon DPS included. In the sim, hit had no effect below level 60, so leveling characters get no Hit weight.
+4. **Tooltip display.** Decided in Phase 3: Pawn does the tooltips. Idiot Check - Gear registers the simmed weights as a Pawn plugin scale (“Idiot Suite”) with PawnAddPluginScaleProvider and PawnAddPluginScale, so Pawn’s tooltip reading, upgrade arrows and comparisons use them after /reload. Built and tested December 20, 2026 (Gear v1): the snapshot reuses WowSimsExporter’s MIT-licensed Forever talent code, the companion sims each damage spec with WoWSims’ own defaults.siml setup (a level 22 Enhancement Shaman: 14 sims in 7 s, 295 DPS as geared), and weights for Pawn’s Forever stat keys, weapon DPS included. In the sim, hit had no effect below level 60, so leveling characters get no Hit weight.
 
 **Sim engine**
 
 - SimulationCraft and Raidbots do not support WoW Forever. WoWSims Forever is the open-source engine built for it (MIT license, Go).
 - Its repository has a `wowsimcli` command and prebuilt Windows releases. From its docs (checked December 19, 2026): the release build makes the CLI for Windows alongside the GUI sim; the sim command runs one sim from a RaidSimRequest JSON file and prints the result (DPS and details). The docs don’t mention stat weights for the CLI, so v1 plans on the fallback below.
-- **Feasibility check before any Gear code:** run `wowsimcli` headless on RealMaeel’s PC with one character, confirm stat weights come out, and time one run.
-- Feasibility test results on RealMaeel’s PC (Ryzen 7 7445HS, Linux sandbox with 4 cores):
+- **Feasibility check before any Gear code:** run `wowsimcli` headless with one character, confirm stat weights come out, and time one run.
+- Feasibility test results (Ryzen 7 7445HS, Linux sandbox with 4 cores):
 
   | Test | Result |
   | --- | --- |
@@ -316,9 +325,9 @@ Version 1 shows an upgrade % in item tooltips, computed from stat weights simmed
   | Speed | 1,000 fights in about 1.5 s; 5,000 fights in about 7 s, using about 80 MB of memory |
   | Estimate per spec | About 10 s at 1,000 fights per run, about 1 minute at 5,000, for a baseline plus 6 stat runs |
 
-  Realistic test: RealMaeel’s level 22 Enhancement Shaman from a WoWSims Exporter export (/wse) converted cleanly. A full weights run (baseline plus 8 stats, 5,000 fights each) took 37 s. The weights it produced (Intellect highest, Hit zero) mostly reflect the test rotation, which spams Earth Shock until out of mana: weights are only as good as the rotation, which makes the rotation decision the main open item for Gear.
+  Realistic test: a level 22 Enhancement Shaman from a WoWSims Exporter export (/wse) converted cleanly. A full weights run (baseline plus 8 stats, 5,000 fights each) took 37 s. The weights it produced (Intellect highest, Hit zero) mostly reflect the test rotation, which spams Earth Shock until out of mana: weights are only as good as the rotation, which makes the rotation decision the main open item for Gear.
 
-  **Rotations:** the CLI does not include the spec rotations the site uses. The app needs a rotation per spec, downloaded from the WoWSims project (MIT) together with the CLI, pinned to the same release tag so the two always match. Decided in review: the app does not write its own rotations, since WoWSims updates them for Forever’s mechanics far faster than one developer could. Rotations already in .siml are converted to JSON with the CLI’s own siml parse -json, so the format migration is no obstacle.
+  **Rotations:** the CLI does not include the spec rotations the site uses. The app needs a rotation per spec, downloaded from the WoWSims project (MIT) together with the CLI, pinned to the same release tag so the two always match. Decided in review: the app does not write its own rotations, since WoWSims updates them for Forever’s mechanics far faster than this project could. Rotations already in .siml are converted to JSON with the CLI’s own siml parse -json, so the format migration is no obstacle.
 
   **Updates:** the CLI has its own update command. The app never runs it on its own; it asks first, like every other download.
 - Planned method (unless the CLI turns out to have stat weights after all): sim the character’s DPS, then again with a small amount of each stat added, and derive weights from the differences. This costs more sim runs.
@@ -331,7 +340,7 @@ Pawn export: the Gear tab also shows each character’s weights as a Pawn scale 
 
 **Later phases (not v1):** talent reminders from a build the player picks, a ranked list of upgrades available at their level, LLM explanations of why an item scores higher, and a local guide-notes library the LLM can search.
 
-## Optional LLM layer
+### Optional LLM layer
 
 The LLM is a shared service the modules may call; it is off by default and no feature depends on it.
 
@@ -342,7 +351,7 @@ The LLM is a shared service the modules may call; it is off by default and no fe
 - **Later uses:** plain-language reasons for Gear scores (“this ring wins because Haste is your top stat right now”), summaries in session reports, answers from the player’s own guide notes.
 - **Rule for later uses:** the LLM explains numbers that code produced; it never invents stats, weights or item names.
 
-## Packaging and distribution
+### Packaging and distribution
 
 Players download one Windows .exe and need nothing else installed, except Ollama if they want the LLM.
 
@@ -353,9 +362,9 @@ Players download one Windows .exe and need nothing else installed, except Ollama
 - **Updates:** the app checks GitHub for a newer release at most once a day and only tells the player; it never updates itself silently. The check can be turned off.
 - **Addons** stay separate downloads from the app. The app works with whichever ones are installed.
 
-## Phases and testing
+### Phases and testing
 
-Each phase ends with something RealMaeel can install and use; nothing in a later phase starts before the earlier one works on his PC.
+Each phase ends with something players can install and use; nothing in a later phase starts before the earlier one works on a real install.
 
 1. **Feasibility check (no app code).** Run WoWSims Forever’s CLI headless with one character; confirm stat weights and time a run. Decides the Gear design and the bundling question.
 2. **App shell with the two existing modules.** Tray, first-run setup, Home, Chat Filter, Mob Stats, Settings, Activity, About. Import of old state files. The .exe build in GitHub Actions.
@@ -366,11 +375,11 @@ Each phase ends with something RealMaeel can install and use; nothing in a later
 
 - The engine code stays separate from the window, so it runs and is tested without a GUI. The existing Python tests and Lua mock-API tests keep passing.
 - New tests: WoW running or not, a module skipping work when its input didn’t change, atomic file writes, import of old state, snapshot-to-sim conversion with sample characters.
-- Each phase gets a test on RealMaeel’s real install before release, as with the current addons.
+- Each phase gets a test on a real install before release, as with the current addons.
 
-## Review decisions
+### Review decisions
 
-Settled in Gemini’s review (December 19, 2026):
+Settled before building:
 
 | Question | Decision |
 | --- | --- |
@@ -383,7 +392,7 @@ Settled in Gemini’s review (December 19, 2026):
 | Gear addon name | Idiot Check - Gear; leveling help later as Idiot Check - Leveling |
 | Added from review | Single-instance lock, Ollama bind check, atomic writes for settings and state |
 
-Still open:
+Settled by testing:
 
-- [ ] Done: the WoW Forever process is Wow.exe, the same name as retail, so the check also matches the \_forever\_ folder.
-- [ ] Done (December 19, 2026, wowsimcli v1.0.104): the CLI ships as its own download for Windows and Linux; a RaidSimRequest JSON built by the companion sims fine; bonus stats on the player change the result, so the stat-weight method works. A real character exported with /wse also converts and sims (37 s for a full weights run). Rotations: download WoWSims’ own, pinned to the CLI release. Phase 1 is complete.
+- The WoW Forever process is Wow.exe, the same name as retail, so the check also matches the \_forever\_ folder.
+- With wowsimcli v1.0.104, the CLI ships as its own download for Windows and Linux; a RaidSimRequest JSON built by the companion sims fine; bonus stats on the player change the result, so the stat-weight method works. A real character exported with /wse also converts and sims (37 s for a full weights run). Rotations: download WoWSims’ own, pinned to the CLI release. Phase 1 is complete.

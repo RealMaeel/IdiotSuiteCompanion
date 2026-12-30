@@ -68,7 +68,7 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 - [Player guide](docs/GUIDE.md): how to use each addon and tab, all commands, and fixes for common problems
 - [Developer guide](docs/DEVELOPING.md): run it from source, test, build and release
-- [Spec](docs/SPEC.md): the original plan and every decision since
+- [Spec](docs/SPEC.md): where the suite is going, and how each part works and why
 
 ## Credits
 
