@@ -1,17 +1,38 @@
-"""Addons tab: the Idiot Suite addons that come with the companion, what you have, and installing or updating them."""
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+"""Addons tab: the Idiot Suite addons that come with the companion, what you have, and installing or updating them.
+Below that, the checkup: which of all your addons do the same job, and which to turn off."""
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QScrollArea,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..core import addons, wowproc
+from ..core import addons, checkup, wowproc
 
 ACTION_WORDS = {"install": "Not installed", "update": "Update available", "up to date": "Up to date",
                 "newer installed": "Yours is newer", "not bundled": "Not included"}
+CHECKUP = ("Looks for addons that do the same job at the same time, from the settings they saved at your last logout or "
+           "/reload. It knows the common addons, not every one, and never changes anything itself.")
+CLEAN = "No overlaps found among the addons it knows."
+NOTHING_YET = "Nothing to check yet. Log in to WoW: Forever once with a character, then log out."
+
+
+def _wrap(text):
+    lab = QLabel(text)
+    lab.setWordWrap(True)
+    lab.setTextFormat(Qt.PlainText)
+    lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    return lab
+
+
+def overlap_text(f):
+    """One overlap in words: what's doubled, what to keep, and how to turn the others off."""
+    lines = [f["what"], f"Keep {f['keep']}." + (f" (On {', '.join(f['chars'])}.)" if f["chars"] else "")]
+    return "\n".join(lines + [f"\u2022 {how}" for _, how in f["off"]])
 
 
 class AddonsTab(QWidget):
     def __init__(self, win):
         super().__init__()
         self.win, self.eng = win, win.eng
+        self.found, self._seen, self.show_kept = None, None, False  # the overlaps, and what they were worked out from
         lay = QVBoxLayout(self)
         note = QLabel("The Idiot Suite addons come with the companion. Updating keeps what the companion has learned "
                       "(Chat Filter model, Mob Stats data, gear weights) and your settings. If WoW is open while you "
@@ -39,7 +60,16 @@ class AddonsTab(QWidget):
         self.msg = QLabel("")
         self.msg.setWordWrap(True)
         lay.addWidget(self.msg)
-        lay.addStretch(1)
+        lay.addWidget(QLabel("<b>Addon checkup</b>"))
+        lay.addWidget(_wrap(CHECKUP))
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        lay.addWidget(self.scroll, 1)
+        self.kept_btn = QPushButton("")
+        self.kept_btn.setFlat(True)
+        self.kept_btn.clicked.connect(self._toggle_kept)
+        lay.addWidget(self.kept_btn, 0, Qt.AlignLeft)
 
     def _auto(self, on):
         self.eng.settings.data.setdefault("addons", {})["auto_update"] = bool(on)
@@ -61,15 +91,81 @@ class AddonsTab(QWidget):
             QMessageBox.warning(self, "Addons", "\n".join(lines))
         self.refresh(force=True)
 
+    # ------------------------------------------------------------ the checkup
+    def _kept(self):
+        return self.eng.settings.data.setdefault("addons", {}).setdefault("checkup_kept", [])
+
+    def _keep(self, oid, on):
+        kept = self._kept()
+        if on and oid not in kept:
+            kept.append(oid)
+        elif not on and oid in kept:
+            kept.remove(oid)
+        self.eng.settings.save()
+        self._draw_checkup()
+
+    def _toggle_kept(self):
+        self.show_kept = not self.show_kept
+        self._draw_checkup()
+
+    def _card(self, f, kept):
+        box = QFrame()
+        box.setFrameShape(QFrame.StyledPanel)
+        v = QVBoxLayout(box)
+        head = QHBoxLayout()
+        title = QLabel(f"{f['title']}: {', '.join([f['keep']] + [n for n, _ in f['off']])}")
+        title.setTextFormat(Qt.PlainText)
+        title.setStyleSheet("font-weight: bold;")
+        title.setWordWrap(True)
+        head.addWidget(title, 1)
+        b = QPushButton("Show again" if kept else "I want both" if len(f["off"]) == 1 else "I want them all")
+        b.setToolTip("" if kept else "Hides this until another addon joins in")
+        b.clicked.connect(lambda _=False, i=f["id"]: self._keep(i, not kept))
+        head.addWidget(b)
+        v.addLayout(head)
+        v.addWidget(_wrap(overlap_text(f)))
+        return box
+
+    def _draw_checkup(self):
+        ids = self._kept()
+        found = self.found or []
+        kept = [f for f in found if f["id"] in ids]
+        body = QWidget()
+        v = QVBoxLayout(body)
+        v.setContentsMargins(0, 0, 0, 0)
+        if self.found is None:
+            v.addWidget(_wrap(NOTHING_YET))
+        elif len(kept) == len(found):
+            v.addWidget(_wrap(CLEAN if not kept else "Nothing new. You chose to keep what was found."))
+        for f in found:
+            if f not in kept:
+                v.addWidget(self._card(f, False))
+        for f in kept if self.show_kept else ():
+            v.addWidget(self._card(f, True))
+        v.addStretch(1)
+        self.scroll.setWidget(body)
+        self.kept_btn.setText(f"{len(kept)} you chose to keep - {'hide' if self.show_kept else 'show'}")
+        self.kept_btn.setVisible(bool(kept))
+
+    def _check(self):
+        wow, account = self.eng.settings.wow_dir, self.eng.settings.get("account")
+        seen = (wow, account, checkup.stamp(wow, account) if wow else None)
+        if seen != self._seen:  # only when the game saved something new
+            self._seen = seen
+            self.found = checkup.check(wow, account)
+            self._draw_checkup()
+
     def refresh(self, force=False):
         if not force and not self.isVisible():
             return
+        self._check()
         sts = addons.status(self.eng.settings.wow_dir)
         self.table.setRowCount(len(sts))
         for i, st in enumerate(sts):
             for j, text in enumerate((st["title"], st["installed"] or "-", st["bundled"] or "-",
                                       ACTION_WORDS.get(st["action"], st["action"]))):
                 self.table.setItem(i, j, QTableWidgetItem(str(text)))
+        self.table.setFixedHeight(self.table.horizontalHeader().height() + self.table.verticalHeader().length() + 4)
         todo = sum(1 for st in sts if st["action"] in ("install", "update"))
         self.button.setEnabled(bool(self.eng.settings.wow_dir) and todo > 0)
         self.button.setText(f"Install / update ({todo})" if todo else "All up to date")

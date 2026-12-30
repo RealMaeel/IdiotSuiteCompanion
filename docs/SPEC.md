@@ -80,6 +80,42 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
   (stops to cast a named spell), hide the tip, or just be kept; it applies to later logs too. The app looks for a spell
   name in the text and the player confirms the effect, so it works without the LLM. Stopping a cast to use a Missile
   Barrage proc is seen in the log and never counts. Arcane Missiles is logged once per missile and counted per cast.
+- **Missed interrupts** (RealMaeel, December 29, 2026), one tip on the Play tab (`modules/interrupts.py`): enemy casts that landed
+  on you, by enemy and spell, and which to save your interrupt for. The log doesn't say which casts can be stopped, so
+  physical ones are left out and spells seen being stopped are named. What the interrupt could have stopped counts one
+  cast per cooldown and only casts that took 5% of your health or more; the log doesn't show range, so it reads "up to".
+  The tip appears from 5 such casts. Pet interrupts, stuns and enemy heals aren't covered, and enemy players never are.
+- **Death recaps and unused procs** (RealMaeel, December 29, 2026), on the Play tab. A recap (`modules/deaths.py`) covers up to 10
+  seconds before a death: health, damage by enemy and ability, stuns, mana, and defensive spells used or that looked
+  ready. "Ready" comes from the last use and the normal cooldown (from WoWSims Forever's spell data), so the tab says so;
+  a spell never cast in a log can't show. The last 20 deaths are kept, 10 shown, and enemy players are never named.
+  Free Arcane Missiles (Missile Barrage, 15 seconds) are counted as used, run out in or after a fight, or replaced. The
+  tab always shows the count; a tip appears only from 5 wasted in fights and 10%.
+- **Missed consumables** (RealMaeel, December 29, 2026), on the Play tab. The log shows a potion you drink but not one left in your
+  bags, so Mob Stats records the consumables you carry (`Bags.lua`, a setting, on, kept 7 days) and the companion
+  matches it with the log by time (`modules/consumables.py`). A death recap names the best healing potion and healthstone
+  that looked ready, and a bandage only after 8 seconds without damage if you've used one before; never for deaths within 2 seconds. A tip
+  appears after 2 fights in which casts were refused for lack of mana while a mana potion or gem looked ready. Without a
+  bag record (older deaths, setting off) nothing is said. Items and cooldowns come from WoWSims Forever's data. Mostly
+  Gemini's design; its "3 refused casts in one fight" was left out because pressing a key a few times reaches it.
+- **Damage over time, spell ranks, broken crowd control** (RealMaeel, December 29, 2026), on the Play tab. Five ideas were first
+  checked on a real log. Left out: avoidable damage (the log can't tell what could be dodged) and fights above your level
+  (the danger list covers the mobs that hurt you). `modules/spells.py` counts, for spells that only do damage over
+  time, how many enemies died before one finished and how many of its ticks landed. The tip needs 10 landed, 5 and 40%
+  that died first, and at most 65% of the ticks. The rank tip compares the highest rank you cast with your level, which the
+  log doesn't have: it comes from Idiot Check - Gear, or at least from the ranks you cast. A spell also cast at its
+  newest rank never counts, and ranks from level 60 are left out because many come from books. Hiding it hides
+  just the spells and ranks shown. Ranks and ticks are in `modules/spell_data.py`, generated from WoWSims Forever's data. A death
+  recap says who broke your last crowd control and with what, only if that mob then hit you; roots are left out, and other
+  players are never named. Mostly Gemini's design; its rule to count only casts made after you reached the level was left
+  out, because the log doesn't say when that was. Counts made by 0.10.0 are kept, and the logs still there are read once more for these.
+- **Danger list** (RealMaeel, December 29, 2026): `modules/danger.py`, counted by Mob Stats from the same log lines, per
+  character, over the last 20 fights with each kind of mob. A mob is dangerous if its kind had a part in a death (30% of the
+  damage in the last 15 seconds, and 20% of your health then or over the fight), or costs 40% of your health on average (60% if
+  there was only one fight). Shown on the Play tab; `MobStatsLearned.lua` hands the dangerous ones to the addon, which
+  shows KILLED YOU or HITS HARD above the target, not for mobs 8+ levels below. Mobs not fought for 30 days drop
+  off. Gemini's design, except that it wanted
+  50% over 3 fights: on real logs that missed the elites met once or twice, which are the ones worth a warning.
 - **Sharing between the player's own computers** (RealMaeel, December 27, 2026). Off until the player picks a folder that Google
   Drive, OneDrive or similar syncs; the companion has no sign-in and sends nothing itself. This is the one exception to
   "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players
@@ -97,6 +133,27 @@ Written December 19, 2026, by RealMaeel (the plan as reviewed before building).
 - **Addon updates don't wait for other work** (December 27, 2026). Once WoW closes, the waiting addon update installs even
   while chat is being labeled. Swapping an addon folder and writing a learned file into it never happen at once
   (`addons.LOCK`), also when the player presses the button in the Addons tab.
+- **Idiot Prep**, a sixth addon (RealMaeel, December 29, 2026): for the zones a character can level in, the quest items to buy or
+  gather beforehand, and Auctionator shopping lists of what is missing. In game only; the companion just installs it.
+  Quests come from the player's own QuestieDB addon at run time, never bundled. "Instant" means bringing the items
+  finishes the quest; only those show at first. Gemini's design, plus a "Send All Zones" button for one combined list,
+  because RealMaeel wants to shop for many zones in one trip. Vendor items stay off the lists unless asked for.
+  Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first (RealMaeel, same day,
+  "to save money"). An item only the other faction's vendors sell counts as an auction house item.
+- **Addon checkup** (RealMaeel, December 29, 2026), on the Addons tab (`core/checkup.py`): which of all the player's addons do the
+  same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: on RealMaeel's
+  laptop EnhanceQoL can do most of these jobs but had them off. So a fixed list says, per job, which saved
+  setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
+  unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
+  Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
+- **"What next" card** (RealMaeel, December 30, 2026), at the top of the Home tab, so RealMaeel doesn't have to read every tip. It covers
+  the last play session (`modules/sessions.py`, counted by Play Tips; an hour without a fight ends one) of the character
+  played last: deaths, the best fight, and the one thing to work on. That is the spell or potion that looked ready in most
+  of the session's deaths, else a mob that killed you twice, else the top tip that also holds on the day of the session,
+  with tips that only offer a handier macro last. The best fight is the won one with the most damage by you and your pet
+  to enemies that died. Its button opens the recap or tip, and Dismiss hides it until you've played again. No LLM. Logs read
+  before this version are read once more for it. Mostly Gemini's design; its rule that any solo win beats any win with
+  help was left out, because one straggler killed alone would then beat every dungeon boss.
 - **The sim engine's own error reporting is turned off** (`DO_NOT_TRACK`), so nothing leaves the PC.
 
 ## Overview

@@ -251,6 +251,24 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     win.addons_tab._auto(False)
     assert eng.settings.data["addons"]["auto_update"] is False
 
+    # the checkup under it: found, kept on purpose, shown again
+    tab = win.addons_tab
+    assert tab.found is None and tab.isAncestorOf(tab.scroll)
+    for a in ("BigWigs", "DBM-Core"):
+        (fake_wow / "Interface" / "AddOns" / a).mkdir()
+        (fake_wow / "Interface" / "AddOns" / a / f"{a}.toc").write_text("## Interface: 16001\n")
+    d = fake_wow / "WTF" / "Account" / "TESTACCT" / "91" / "Testy-Tester"
+    d.mkdir(parents=True)
+    (d / "AddOns.txt").write_text("BigWigs: enabled\n")
+    tab.refresh(force=True)
+    oid = tab.found[0]["id"]
+    assert oid == "boss-mods:BigWigs:DBM-Core"
+    tab._keep(oid, True)
+    tab._toggle_kept()
+    assert eng.settings.data["addons"]["checkup_kept"] == [oid]
+    tab._keep(oid, False)
+    assert eng.settings.data["addons"]["checkup_kept"] == []
+
     # wizard
     wiz = setup_wizard.SetupWizard(eng, None)
     wiz.p_wow.edit.setText(str(fake_wow))
@@ -364,6 +382,32 @@ def test_play_tab(qt, data_dir, fake_wow):
         assert tab.shown == [] and tab.rest["cursor:Blizzard"]["text"] == "I like the circle"
         tab._remove_note("cursor:Blizzard")
         assert [t["id"] for t in tab.shown] == ["cursor:Blizzard"] and tab.rest == {}
+        # deaths: the newest is open, the others open on request
+        rec = {"who": "Boar", "what": "Melee", "hit": 5, "from": 20, "max": 90, "secs": 4.0, "enemies": 2,
+               "by": [["Boar", "Melee", 20, 3]], "held": [], "dry": False, "no_mana": [], "ready": ["Blink"], "free": [], "bags": None, "broken": [], "used": []}
+        old, new = "2026-12-19 20:00:00", "2026-12-19 21:00:00"
+        tab.mod.deaths = lambda ctx, guid: [dict(rec, at=new), dict(rec, at=old)]
+        tab._show_view("deaths")
+        assert tab.tabs["deaths"].text() == "Deaths (2)" and tab._opened() == {new}
+        assert tab.info.text().startswith("Looked ready in your last 2 deaths: Blink in 2.")
+        assert tab.dismissed.isHidden() and tab.empty.isHidden()
+        tab._open(old)
+        assert tab._opened() == {new, old}
+        tab._open(new)
+        assert tab._opened() == {old}
+        tab._show_view("tips")
+        assert "Blizzard" in tab.shown[0]["title"]
+    # the danger list is Mob Stats' count, so it stays when the tips are off
+    fight = [1, 45, 0, {"Melee": 45}]
+    eng.module("mobstats").dangers = lambda ctx: {ME: {"name": "Me", "mobs": {
+        "7": {"name": "Boar", "fights": [fight, fight]}, "8": {"name": "Ogre", "fights": [[2, 90, 1, {"Smash": 80}]]}}}}
+    tab._show_view("danger")
+    if qt == "real":
+        assert tab.tabs["danger"].text() == "Danger list (2)" and tab.dismissed.isHidden()
+        table = tab.scroll.widget()
+        assert [table.item(0, j).text() for j in range(6)] == ["Ogre", "1", "once", "90%", "90%", "Smash"]
+        assert table.item(1, 0).text() == "Boar" and table.item(1, 2).text() == "-"
+    tab._show_view("tips")
     tab._set("enabled", False)
     tab.refresh()
     assert eng.settings.module("play")["enabled"] is False

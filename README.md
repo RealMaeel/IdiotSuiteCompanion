@@ -3,8 +3,8 @@
 A free, local Windows app that does the heavy work for the Idiot Suite addons for WoW Forever, outside the game. By default it waits until you log out, so it never competes with WoW for your PC.
 
 - **Chat Filter**: labels your chat log with an optional local LLM (Ollama) and trains Idiot Filter.
-- **Play Tips**: counts your failed and stopped casts in the combat log and suggests macros you can copy.
-- **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what.
+- **Play Tips**: counts your failed and stopped casts in the combat log and suggests macros you can copy. Shows which enemy casts to save your interrupt for, what killed you, which defensive spells looked ready, how many free Arcane Missiles went unused, when your damage over time is cut short, and which spells have a newer rank.
+- **Mob Stats**: reads your combat log and teaches Idiot Check - Mob Stats which mobs resist what, and which ones killed you or cost you a lot of health (the **Danger list** on the Play tab, with a warning in game when you target one).
 - **Gear**: stat weights simmed on your own gear and talents with [WoWSims Forever](https://github.com/wowsims/forever), handed to Pawn by the Idiot Check - Gear addon. The Gear tab installs the free sim engine (after you agree) and has a Copy button for a Pawn scale tag. It also shows **what to get next**: current recommended gear for your spec and good items for your level, each simmed on your character, with a box to ask about an item, a dungeon or a slot.
 
 Everything stays on your PC: no account, no telemetry, no cloud AI. If you play on several computers, you can pick a folder that Google Drive, OneDrive or similar syncs (Settings, off by default) to keep your filter, player notes and what the companion learned the same on all of them. The app reads files WoW writes and writes data files the addons load at login or `/reload`. It never touches the game itself.
@@ -25,7 +25,9 @@ On first start a short setup asks for your WoW Forever folder (`...\World of War
 
 ## The addons
 
-The five addons (Idiot Filter, Idiot Filter Notes, Idiot Check - Range, Mob Stats and Gear) come with the companion, in `addons\`. The **Addons** tab shows what you have and installs or updates them; by default the companion also updates the ones you have each time it starts, unless WoW is running. Updates keep the files the companion writes (the Chat Filter model, Mob Stats data and gear weights), your settings in WTF, and anything else you put in an addon folder. Uninstalling the companion leaves the addons in place.
+The six addons (Idiot Filter, Idiot Filter Notes, Idiot Check - Range, Mob Stats and Gear, and Idiot Prep) come with the companion, in `addons\`. The **Addons** tab shows what you have and installs or updates them; by default the companion also updates the ones you have each time it starts, unless WoW is running. Updates keep the files the companion writes (the Chat Filter model, Mob Stats data and gear weights), your settings in WTF, and anything else you put in an addon folder. Uninstalling the companion leaves the addons in place.
+
+**Idiot Prep** (`/iprep`) lists, for the zones you can level in, the quest items you can buy or gather before you go, and saves what you're missing as an Auctionator shopping list. It reads quests from the QuestieDB addon, which you install yourself; Auctionator is needed for prices and lists. It never buys anything.
 
 From the command line: `python -m idiot_suite addons` lists them, `addons --install` installs or updates them.
 

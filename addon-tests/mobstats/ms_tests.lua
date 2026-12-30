@@ -76,7 +76,7 @@ local function Load(withLearned)
   IdiotCheckMobStats_Learned = nil
   local n0 = #frames
   if withLearned then dofile(withLearned) end
-  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
+  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Bags.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
     assert(loadfile(DIR .. "/" .. f))("IdiotCheck_MobStats", ns)
   end
   local ev = ns.EventFrame
@@ -293,6 +293,55 @@ check("only the enrage type is visible in the curve", CURVE and CURVE.p[0].a == 
 check("a hidden answer goes to the text untouched", #RageTexts() == 2 and RageTexts()[1]._ca == 0 and RageTexts()[2]._ca == SECRET and not ns.errShown)
 C_UnitAuras = nil
 
+-- SWITCHING MOBS: no icon of the last mob stays behind (it showed POISON and FLEES twice)
+local n0 = #frames
+Load()
+local function Labels(guid)
+  T.guid, T.name = "Creature-0-6923-1-1-" .. guid .. "-000000DDDD", "Mob " .. guid
+  Fire("PLAYER_TARGET_CHANGED")
+  local out = {}
+  for i = n0 + 1, #frames do local f = frames[i]; if f.tex and f.edge and f._shown then out[#out + 1] = f.txt._text end end
+  table.sort(out)
+  return table.concat(out, " ")
+end
+local function Mob(frost) return { live = { frost = frost and { n = 10, r = 8 } }, liveAb = { [301] = { name = "Poison", n = 2 } }, flee = 1 } end
+ns.db.mobs[8001], ns.db.mobs[8002], ns.db.mobs[8003] = Mob(true), Mob(false), { live = {} }
+check("a mob with a resist, a poison and flees", Labels(8001) == "80% FLEES POISON", Labels(8001))
+check("the next mob shows each tag once", Labels(8002) == "FLEES POISON", Labels(8002))
+check("a mob with nothing learned shows none", Labels(8003) == "", Labels(8003))
+check("and back again", Labels(8001) == "80% FLEES POISON", Labels(8001))
+
+-- DANGER WARNING: from the companion, for this character only
+T.guid, T.name, T.level = "Creature-0-6923-43-1234-3632-0000ABCDEF", "Deviate Lurker", 18
+local MYLEVEL = 20
+local oldLevel = UnitLevel
+UnitLevel = function(u) if u == "player" then return MYLEVEL end return T.level end
+Load("addon-tests/mobstats/learned_sample.lua")
+local function Danger() Fire("PLAYER_TARGET_CHANGED"); return IdiotCheckMobStatsDanger._shown and IdiotCheckMobStatsDanger.text._text or nil end
+check("no warning without danger data", Danger() == nil)
+IdiotCheckMobStats_Learned.danger = {
+  ["Player-1-ME"] = { [3632] = { n = 6, k = 2, avg = 48, worst = 96, by = "Melee" }, [3654] = { n = 3, k = 0, avg = 55, worst = 60, by = "" } },
+  ["Player-1-ALT"] = { [5850] = { n = 1, k = 1, avg = 90, worst = 90, by = "Fire Nova" } } }
+check("a mob that killed you", Danger() == "KILLED YOU (2x)", Danger())
+TIP = ""; D = ns.Display; D.ShowTooltip(IdiotCheckMobStatsInfo)
+check("tooltip has the reasons", TIP:find("Killed you twice %(6 fights%)") and TIP:find("48%% of your health on average, 96%% at worst")
+  and TIP:find("Most damage from: Melee"), TIP)
+T.guid, T.name = "Creature-0-6923-43-1234-3654-0000ABCDEF", "Mutanus the Devourer"
+check("a mob that costs a lot of health", Danger() == "HITS HARD", Danger())
+T.guid, T.name = "Creature-0-6923-43-1234-5850-0000ABCDEF", "Blazing Elemental"
+check("what killed another of your characters doesn't count", Danger() == nil)
+T.guid, T.name = "Creature-0-6923-43-1234-3632-0000ABCDEF", "Deviate Lurker"
+MYLEVEL = 28; check("no warning for mobs 8 levels below you", Danger() == nil)
+MYLEVEL = 20; T.level = -1; check("...but one for a skull", Danger() ~= nil); T.level = 18
+UnitIsDeadOrGhost = function() return true end
+Fire("UNIT_HEALTH", "target"); check("the warning goes when the target dies", not IdiotCheckMobStatsDanger._shown)
+check("no warning on a corpse", Danger() == nil); UnitIsDeadOrGhost = nil
+PROXIES["ICMOBSTATS_DANGERWARNING"].set(false); check("can be turned off", Danger() == nil)
+PROXIES["ICMOBSTATS_DANGERWARNING"].set(true)
+T.guid = SECRET; check("a hidden mob ID in combat: no warning, no error", Danger() == nil and not ns.errShown)
+T.guid = "Creature-0-6923-43-1234-3632-0000ABCDEF"
+UnitLevel = oldLevel
+
 -- ONE SET OF NUMBERS: the game's Status Text and other addons' numbers on the same bars
 CVARS = { statusText = "1" }
 GetCVar = function(k) return CVARS[k] end
@@ -350,5 +399,45 @@ CVARS.statusText = "0"; other._shown = false
 for _, f in ipairs({ hpb.TextString, hpb.LeftText, hpb.RightText }) do f._shown = false end
 Fire("PLAYER_TARGET_CHANGED")
 check("...but show ours when nothing else does", OurHP())
+-- WHAT'S IN YOUR BAGS, for the companion
+NOW = 1798550000
+time = function() return NOW end
+date = function(f, t) return os.date("!" .. f, t) end
+C_Timer = { After = function(_, fn) fn() end }
+BAGS = { [0] = { { itemID = 118, stackCount = 5 }, false, { itemID = 118, stackCount = 2 } }, [1] = { { itemID = 1251, stackCount = 12 }, { itemID = 2589, stackCount = 20 } } }
+C_Container = { GetContainerNumSlots = function(b) return BAGS[b] and #BAGS[b] or 0 end, GetContainerItemInfo = function(b, s) return BAGS[b][s] or nil end }
+C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, id == 2589 and 7 or 0 end }
+local function Lines() return (IdiotCheckMobStatsDB.bags or {})["Player-1-ME"] or {} end
+local old = os.date("!%Y-%m-%d %H:%M:%S", NOW - 8 * 86400) .. "=118:1"
+IdiotCheckMobStatsDB.bags = { ["Player-1-ME"] = { old }, ["Player-1-ALT"] = { old } }
+Fire("BAG_UPDATE_DELAYED")
+check("nothing recorded before the bags are loaded", #Lines() == 1)
+Fire("PLAYER_ENTERING_WORLD")
+local day = os.date("!%Y-%m-%d %H:%M:%S", NOW)
+check("consumables in all bags recorded, old lines dropped", #Lines() == 1 and Lines()[1] == day .. "=0:18 118:7 1251:12", Lines()[1])
+Fire("BAG_UPDATE_DELAYED")
+check("a character not played for a week is dropped", IdiotCheckMobStatsDB.bags["Player-1-ALT"] == nil)
+check("no change, no line", #Lines() == 1)
+T.level = 19; Fire("PLAYER_LEVEL_UP"); T.level = 18
+check("a new level is noted", Lines()[2] == day .. " 0:19", Lines()[2])
+table.remove(Lines()); Fire("BAG_UPDATE_DELAYED"); table.remove(Lines())
+BAGS[0][1].stackCount = 4; BAGS[1][1] = false
+Fire("BAG_UPDATE_DELAYED")
+check("only the change is added", Lines()[2] == day .. " 118:6 1251:0", Lines()[2])
+BAGS[0][1].stackCount = SECRET
+Fire("BAG_UPDATE_DELAYED")
+check("secret counts: what we knew ends here", #Lines() == 3 and Lines()[3] == day .. ".", Lines()[3])
+Fire("BAG_UPDATE_DELAYED")
+check("...once", #Lines() == 3)
+BAGS[0][1].stackCount = 3
+Fire("PLAYER_REGEN_ENABLED")
+check("...and are read after the fight", Lines()[4] == day .. "=0:18 118:5", Lines()[4])
+Fire("PLAYER_LOGOUT")
+check("logout is marked", Lines()[5] == day .. ".", Lines()[5])
+PROXIES["ICMOBSTATS_RECORDBAGS"].set(false)
+Fire("BAG_UPDATE_DELAYED")
+check("setting off: forgotten, and nothing new", IdiotCheckMobStatsDB.bags == nil)
+PROXIES["ICMOBSTATS_RECORDBAGS"].set(true)
+check("on again: a full line", #Lines() == 1 and Lines()[1]:find("=", 1, true) ~= nil)
 check("no errors along the way", not ns.errShown)
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

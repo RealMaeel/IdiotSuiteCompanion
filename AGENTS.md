@@ -19,7 +19,7 @@ changes in plain words, keep answers short, and ask before anything hard to undo
 | Path | What |
 |---|---|
 | `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (shared, chatfilter, play, mobstats, gear), `gui/`, `vendor/` |
-| `addons/` | The five addons as shipped: IdiotFilter, IdiotFilter_Notes, IdiotCheck_Range, IdiotCheck_MobStats, IdiotCheck_Gear. Each also carries the shared `IdiotSuiteButton.lua` (minimap button) |
+| `addons/` | The six addons as shipped: IdiotFilter, IdiotFilter_Notes, IdiotCheck_Range, IdiotCheck_MobStats, IdiotCheck_Gear, IdiotPrep. Each also carries the shared `IdiotSuiteButton.lua` (minimap button) |
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
 | `tests/` | Companion tests (pytest; a stand-in Qt when PySide6 isn't installed) |
 | `installer/` | Inno Setup script (per-user install, no admin) |
@@ -75,6 +75,9 @@ companion version so installed copies update.
   feeds Pawn through its plugin API, merging simmed weights into Pawn's own starter scale.
 - WoWSims Forever only ships `defaults.siml` for 7 specs; the rest are assembled in `modules/gear.py`
   (`BUILT_SETUPS`). Items missing from the sim's database are left out (`sim_known_items`).
+
+- Idiot Prep reads quests through QuestieDB's public API (`GetLibQuestieDB`). Never copy QuestieDB's or Questie's data
+  into this repo: their license is unclear. The game itself says what is tradable (bind type) and how many are wanted.
 
 ## Style
 

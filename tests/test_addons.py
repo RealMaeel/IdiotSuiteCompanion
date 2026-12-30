@@ -24,9 +24,9 @@ def test_real_bundle_has_every_addon():
 def test_install_then_update_keeps_learned_files(tmp_path):
     wow = tmp_path / "_forever_"
     b1 = make_bundle(tmp_path / "v1", "1.0.0")
-    assert [st["action"] for st in addons.status(str(wow), b1)] == ["install"] * 5
+    assert [st["action"] for st in addons.status(str(wow), b1)] == ["install"] * 6
     res = addons.install_all(str(wow), bundle=b1)
-    assert len(res) == 5 and all(v == "1.0.0" and not e for _, v, e in res)
+    assert len(res) == 6 and all(v == "1.0.0" and not e for _, v, e in res)
     gear = wow / "Interface" / "AddOns" / "IdiotCheck_Gear"
     (gear / "GearWeights.lua").write_text("REAL WEIGHTS")          # written by the companion
     (gear / "notes.txt").write_text("mine")                         # something of yours
@@ -38,7 +38,7 @@ def test_install_then_update_keeps_learned_files(tmp_path):
     import shutil
     shutil.rmtree(wow / "Interface" / "AddOns" / "IdiotCheck_Range")
     res = addons.install_all(str(wow), only_installed=True, bundle=b2)
-    assert len(res) == 4
+    assert len(res) == 5
     assert (gear / "Core.lua").read_text() == "-- 1.1.0\n"
     assert (gear / "GearWeights.lua").read_text() == "REAL WEIGHTS"
     assert (gear / "notes.txt").read_text() == "mine"

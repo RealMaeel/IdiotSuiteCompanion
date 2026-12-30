@@ -30,6 +30,7 @@ local function RegisterSettings()
   Check("infoLine", "Info Line Above the Target Frame", "Level, elite/rare, creature type and mob ID.")
   Check("icons", "Resist Icons Beside the Portrait", "School icons for what this mob resists, learned from your fights. Hover for numbers.")
   Check("abilities", "Ability Icons (Enrage, Fear, Stun...)", "A column beside the resist icons for the dangerous things this mob has been seen doing: enrage, fear, stun, sleep, charm, extra attacks, heals, runs away... Hover for every spell it used.")
+  Check("dangerWarning", "Warn on Dangerous Mobs", "KILLED YOU or HITS HARD above the target frame for mobs that killed you or usually take a lot of your health. Counted by the companion from your last fights with them; updates at login or /reload. Not shown for mobs 8 or more levels below you.")
   Check("enragedNow", "Show ENRAGED While It Is", "A red ENRAGED above the target frame while your target has an enrage on it, or just after it says so.")
   Check("showGuesses", "Show Name-Based Guesses", "Faded icons guessed from a mob's name and type (like fire elementals) until real data exists.")
   Slider("minSamples", "Attempts Before Showing an Icon", "How many of your attacks of a school it needs to see before judging.", 2, 15, 1)
@@ -37,6 +38,9 @@ local function RegisterSettings()
   Check("autoCombatLog", "Turn On Combat Logging at Login",
     "Writes Logs\\WoWCombatLog.txt so the companion can learn resists, including in dungeons. The file grows quickly; delete it now and then.",
     function(v) ns.SetCombatLog(v) end)
+  Check("recordBags", "Remember Consumables in My Bags",
+    "Saves which potions, bandages and other consumables you carry, so the companion's Play tab can show what was still in your bags when you died or ran out of mana. Stays on your computer. Turning it off deletes what was saved.",
+    function(v) ns.Bags.Toggled(v) end)
   Settings.RegisterAddOnCategory(category)
 end
 
