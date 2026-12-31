@@ -283,6 +283,19 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     assert eng.settings.data["addons"]["checkup_kept"] == [oid]
     tab._keep(oid, False)
     assert eng.settings.data["addons"]["checkup_kept"] == []
+    # "Fix for me": nothing without a yes, then done, then undone
+    listed = (d / "AddOns.txt").read_text()
+    tab._agreed = lambda f, running: False
+    tab._fix(tab.found[0])
+    assert (d / "AddOns.txt").read_text() == listed and not eng.fixes.all
+    from idiot_suite.gui import addons_tab
+    text = addons_tab.fix_text(tab.found[0], True)
+    assert "Deadly Boss Mods: the whole addon" in text and "For: Testy Tester" in text and "when you close it" in text
+    tab._agreed = lambda f, running: True
+    tab._fix(tab.found[0])
+    assert "DBM-Core: disabled" in (d / "AddOns.txt").read_text() and tab.found == []
+    tab._undo(eng.fixes.all[0]["id"])
+    assert [f["id"] for f in tab.found] == [oid] and not eng.fixes.all
 
     # what suits this PC: shown first, used on a click
     from idiot_suite.core import specs

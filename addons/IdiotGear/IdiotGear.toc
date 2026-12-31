@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: Idiot Gear
-## Notes: Stat weights simmed on your own gear by the Idiot Suite Companion, shown in Pawn, plus set bonus scores in item tooltips. Built for World of Warcraft: Forever.
+## Notes: Stat weights simmed on your own gear by the Idiot Suite Companion, shown in Pawn, plus set bonus scores in item tooltips. Marks what to sell, auction, keep or send to another character in your bags. Built for World of Warcraft: Forever.
 ## Author: RealMaeel
-## Version: 2.1.0
-## OptionalDeps: Pawn
+## Version: 2.4.0
+## OptionalDeps: Pawn, Auctionator, QuestieDB, Baganator, IdiotProfessions
 ## SavedVariables: IdiotCheckGearDB, IdiotSuiteButtonDB
 
 IdiotSuiteButton.lua
@@ -14,5 +14,6 @@ Core.lua
 Pawn.lua
 SetBonus.lua
 Picks.lua
+Bags.lua
 Options.lua
 Parts.lua

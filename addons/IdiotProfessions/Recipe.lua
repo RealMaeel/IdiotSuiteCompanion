@@ -174,6 +174,7 @@ local function Build(parent)
     panel.swap:SetScript("OnClick", function()
         ns.planning = true
         ns.RefreshRecipe()
+        ns.RefreshStrip()
     end)
     S.Tip(panel.swap, "Leveling guide", "The cheapest route to level this profession, step by step. What you and your other characters "
         .. "already have counts as free.")
@@ -201,7 +202,7 @@ function ns.RefreshRecipe()
     local left = p and ns.PlanLeft(p)
     if left and planned == times then times = left end    -- crafting one counts the number down
     planned = left
-    if IdiotStashDB.panel and info and ns.planning and ns.GuideOn() then
+    if ns.planning and ns.GuideOn() then
         if panel then panel:Hide() end
         if not ns.DockGuide(form:GetParent()) then ns.TellNoRoom() end
         return
@@ -270,5 +271,7 @@ function ns.HookRecipes()
     if form or not (page and page.SchematicForm) then return end
     form = page.SchematicForm
     -- Init runs whenever a recipe is chosen or the window opens
-    hooksecurefunc(form, "Init", function() pcall(ns.RefreshRecipe) end)
+    hooksecurefunc(form, "Init", function() pcall(ns.RefreshRecipe); pcall(ns.RefreshStrip, true) end)
+    ProfessionsFrame:HookScript("OnShow", function() pcall(ns.RefreshStrip) end)
+    pcall(ns.RefreshStrip)
 end

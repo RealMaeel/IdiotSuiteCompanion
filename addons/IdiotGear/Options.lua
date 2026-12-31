@@ -30,6 +30,10 @@ local oneHand = WeaponBox("Show upgrades for one-handed weapons, shields and off
 local twoHand = WeaponBox("Show upgrades for two-handed weapons")
 local setsBox = WeaponBox("Show set bonuses you'd gain or lose in item tooltips, scored with your weights")
 
+local fullBox = WeaponBox("When your bags are full, offer to delete the least valuable thing marked for the vendor")
+local limitText = S.Text(panel)
+local limit = S.Slider(panel, 220, 1, #ns.Bags.LIMITS, 1)
+
 local weights = S.Text(panel, "small", S.color.dim)
 weights:SetWidth(560)
 weights:SetJustifyH("LEFT")
@@ -41,6 +45,10 @@ end
 local function PawnScaleExists()
     local full = PawnScaleName()
     return full and PawnCommon and PawnCommon.Scales and PawnCommon.Scales[full] ~= nil
+end
+
+local function ShowLimit()
+    limitText:SetText("Selling tips: auction it if that pays at least " .. ns.Bags.Money(ns.Bags.Limit()) .. " more than a vendor")
 end
 
 local function Refresh()
@@ -80,6 +88,11 @@ local function Refresh()
     pawnBox:SetEnabled(exists and true or false)
     pawnBox:SetChecked(exists and PawnIsScaleVisible and PawnIsScaleVisible(PawnScaleName()) or false)
     local canWeapons = exists and PawnGetShowUpgradesForWeapons and PawnSetShowUpgradesForWeapons and true or false
+    fullBox:SetChecked(ns.Bags.AsksWhenFull())
+    local at = 1
+    for i, copper in ipairs(ns.Bags.LIMITS) do if ns.Bags.Limit() >= copper then at = i end end
+    limit:SetValue(at)
+    ShowLimit()
     for set, box in ipairs({ oneHand, twoHand }) do
         box:SetEnabled(canWeapons)
         box:SetChecked(canWeapons and PawnGetShowUpgradesForWeapons(PawnScaleName(), set) or false)
@@ -116,7 +129,17 @@ setsBox:SetScript("OnClick", function(self)
     IdiotCheckGearDB.setBonuses = self:GetChecked() and true or false
     if ns.SetBonusGearChanged then ns.SetBonusGearChanged() end
 end)
-weights:SetPoint("TOPLEFT", setsBox, "BOTTOMLEFT", 0, -16)
+fullBox:SetPoint("TOPLEFT", setsBox, "BOTTOMLEFT", 0, -10)
+fullBox:SetScript("OnClick", function(self) ns.Bags.SetFull(self:GetChecked()) end)
+limitText:SetPoint("TOPLEFT", fullBox, "BOTTOMLEFT", 0, -14)
+limit:SetPoint("TOPLEFT", limitText, "BOTTOMLEFT", 0, -6)
+limit:SetScript("OnValueChanged", function(_, i)
+    local copper = ns.Bags.LIMITS[math.floor(i + 0.5)]
+    if not copper or copper == ns.Bags.Limit() then return end
+    ns.Bags.SetLimit(copper)
+    ShowLimit()
+end)
+weights:SetPoint("TOPLEFT", limit, "BOTTOMLEFT", 0, -16)
 panel:SetScript("OnShow", Refresh)
 
 if Settings and Settings.RegisterCanvasLayoutCategory then

@@ -193,6 +193,19 @@ do
   local s0 = ns2.Route.Start(plan2)
   ns2.Route.BestStay(plan2, s0, 10, Now)
   check("trying several routes leaves the log as it is", not next(s0.log[1].done) and not next(s0.log[2].done) and s0.log[3] ~= nil)
+  -- work close by is put off while a quest that opens a bit further has work in the same place, when that saves a trip
+  T.quests, T.done, T.progress, T.log = {}, {}, {}, {}
+  Who(501, 10, 40, 50) Who(502, 10, 10, 50) Who(503, 10, 38, 52)
+  local function Kill(id, mob, x, y, giver, o) Q(id, 10, o or {}); T.npcs[id + 1000].at = { x, y }; T.quests[id].startedBy, T.quests[id].finishedBy = { { giver } }, { { giver } } end
+  Kill(1, 1001, 75, 50, 501)                                             -- far east
+  Kill(2, 1002, 25, 50, 501)                                             -- a bit west: opens the next one
+  Kill(3, 1003, 76, 51, 501, { after = 2 })                              -- far east again
+  T.log = { [1] = true }
+  T.me.map, T.me.x, T.me.y = 1, 0.68, 0.5
+  plan2, ns2 = Plan(10, true)
+  local east = 0
+  for _, stop in ipairs(plan2.stays[1].stops) do if #stop.work > 0 and stop.mx > 60 then east = east + 1 end end
+  check("one trip to an area, once its follow-up is open too", east == 1 and plan2.stays[1].quests == 3, east)
   -- two turn-ins ready: the closest, whichever way you go
   T.quests, T.done, T.progress = {}, {}, { 1, 1 }
   Who(401, 10, 30, 50) Who(402, 10, 60, 50)

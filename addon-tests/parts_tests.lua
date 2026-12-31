@@ -43,13 +43,13 @@ end
 -- the state each part keeps its switch in, and what they call
 local refreshed = 0
 local function Refresh() refreshed = refreshed + 1 end
-local filterOn, notesOn, shopOn, planOn = true, true, true, true
+local filterOn, notesOn, shopOn, planOn, tipsOn = true, true, true, true, true
 local chat = { Filter = { IsOff = function() return not filterOn end, TurnOn = function(v) filterOn = v end },
                Notes = { IsOff = function() return not notesOn end, UI = { TurnOn = function(v) notesOn = v end } } }
 local combat = { Range = { modules = { range = { Refresh = Refresh }, reminders = { Refresh = Refresh } } },
                  MobStats = { db = { settings = { enabled = true } }, Display = { Update = Refresh } } }
 IdiotCheckGearDB, IdiotPrepDB, IdiotStashDB = {}, {}, { tooltip = true, vendors = true, panel = true }
-local suites = { IdiotChat = chat, IdiotCombat = combat, IdiotGear = {},
+local suites = { IdiotChat = chat, IdiotCombat = combat, IdiotGear = { Bags = { IsOn = function() return tipsOn end, TurnOn = function(v) tipsOn = v end } },
   IdiotLeveling = { Plates = { Refresh = Refresh }, TurnOnShopping = function(v) IdiotPrepDB.shopping = v end,
                     TurnOnGuide = function(v) IdiotPrepDB.guide = v end },
   IdiotProfessions = { NotifySoon = Refresh, TurnOnPlan = function(v) IdiotStashDB.shopPlan = v end } }

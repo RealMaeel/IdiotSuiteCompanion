@@ -12,3 +12,7 @@ IdiotSuiteButton.AddPart({ addon = "IdiotGear", key = "sets", name = "Set Bonuse
         IdiotCheckGearDB.setBonuses = on
         if ns.SetBonusGearChanged then ns.SetBonusGearChanged() end
     end })
+IdiotSuiteButton.AddPart({ addon = "IdiotGear", key = "bags", name = "Selling Tips in Your Bags",
+    tip = "Small icons on what to sell, auction, keep or send to another character, and why in the tooltip. Never sells or mails anything.",
+    get = function() return ns.Bags.IsOn() end,
+    set = function(on) ns.Bags.TurnOn(on) end })

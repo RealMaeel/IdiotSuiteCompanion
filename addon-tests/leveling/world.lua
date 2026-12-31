@@ -144,9 +144,9 @@ T.lib = {
     class = function() return 2 end, subClass = function() return 5 end,
     questRewards = function(item) for id, q in pairs(T.quests) do if q.reward == item then return { id } end end end,
   },
-  Enum = { raceMaskById = { [1] = 1 } },
+  Enum = { raceMaskById = { [1] = 1 }, sortKeys = { PALADIN = -141 } },
   Support = { Get = function(what)
-    if what == "ZoneDB" then return { private = { areaIdToUiMapId = { [10] = 1, [40] = 2 } } } end
+    if what == "ZoneDB" then return { private = { areaIdToUiMapId = { [10] = 1, [40] = 2 }, dungeons = T.dungeons } } end
     if what == "QuestXP" then local db = {}; for id, q in pairs(T.quests) do db[id] = { q.questLevel, q.xp } end; return { db = db } end
   end },
 }
@@ -166,7 +166,7 @@ function T.Load()
   ns.Library = function() if T.lib then ns.lib = T.lib end return T.lib, "missing" end
   T.ns = ns
   T.Fire = function(e, ...) for _, fn in ipairs(on[e] or {}) do fn(...) end end
-  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "GuidePicks", "GuideFixes", "Guide", "Learn", "Window", "GuideWindow" }) do
+  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "Goals", "GuidePicks", "GuideFixes", "Guide", "Learn", "Window", "GuideWindow" }) do
     assert(loadfile(DIR .. f .. ".lua"))("IdiotLeveling", ns)
   end
   return ns

@@ -370,7 +370,11 @@ local function Usual(entity, ids, home)
     return a and (b and b.n * 3 >= a.n and b.n > 1 and a.name .. " or " .. b.name or a.name) or nil
 end
 
-local function Read(lib, me, id)
+-- the capitals of the other side
+local FOES = { A = { [1637] = true, [1497] = true, [1638] = true }, H = { [1519] = true, [1537] = true, [1657] = true } }
+
+-- from, to: where it can be got and handed in when that isn't with someone outside (an item, a dungeon)
+local function Read(lib, me, id, from, to)
     local Q = lib.Quest
     local sort = Q.zoneOrSort(id) or 0
     if EVENT_SORTS[sort] then return nil end
@@ -399,6 +403,8 @@ local function Read(lib, me, id)
     end
     local side = (UnitFactionGroup("player") or ""):sub(1, 1)
     q.start, q.finish = People(Q.startedBy(id), side), People(Q.finishedBy(id), side)
+    if from and #q.start == 0 then q.start = from end
+    if to and #q.finish == 0 then q.finish = to end
     if #q.finish == 0 or (#q.start == 0 and not q.active) then return nil end
     home = home or q.finish[1].zone
     local o = Q.objectives(id) or {}
@@ -406,8 +412,16 @@ local function Read(lib, me, id)
     local only = #(o[1] or {}) + #(o[2] or {}) + #(o[3] or {}) + #(o[5] or {}) == 1 and select(2, text:gsub("%d+", "")) == 1
         and tonumber(text:match("%d+")) or nil
     if only and (only < 1 or only > 40) then only = nil end
+    -- someone of your own side who isn't to be fought: talk to them
+    local low = text:lower()
+    local peace = not (low:find("slay") or low:find("kill") or low:find("defeat") or low:find("beat ")) and (low:find("speak") or low:find("learn") or low:find("inspect"))
     for _, e in ipairs(o[1] or {}) do
-        q.work[#q.work + 1] = KillWork(lib, me, { e[1] }, CountIn(text, lib.Npc.name(e[1])) or only, home)
+        local friends = peace and lib.Npc.friendlyToFaction(e[1])
+        if friends and friends:find(side, 1, true) then
+            local spots, inside = Spots(lib.Npc, { e[1] }, home)
+            local name = lib.Npc.name(e[1]) or "?"
+            q.work[#q.work + 1] = { kind = "go", name = name, say = (low:find("inspect") and "Look at " or "Talk to ") .. name, spots = spots, inside = inside, each = 15, count = 1 }
+        else q.work[#q.work + 1] = KillWork(lib, me, { e[1] }, CountIn(text, lib.Npc.name(e[1])) or only, home) end
     end
     for _, e in ipairs(o[5] or {}) do
         q.work[#q.work + 1] = KillWork(lib, me, e[1], CountIn(text, e[3]) or CountIn(text, lib.Npc.name(e[2])) or only, home)
@@ -475,6 +489,10 @@ local function Read(lib, me, id)
         q.work[1] = { kind = "go", name = q.name, spots = #q.start > 0 and q.start or q.finish, each = 150, count = 1, slow = true }
     end
     for _, w in ipairs(q.work) do
+        -- what the other side meets in its own capital isn't for you: a demon to be summoned comes at your trainer's
+        local foes = FOES[side] or {}
+        for i = #w.spots, 1, -1 do if foes[w.spots[i].zone] then table.remove(w.spots, i); w.home = true end end
+        if w.home and #w.spots == 0 then w.spots = #q.start > 0 and q.start or q.finish end
         q.group = q.group or w.elite or w.inside
         if #w.spots == 0 then q.odd, q.lost = true, true end               -- Learn.lua may know where
     end
@@ -487,6 +505,8 @@ local function Read(lib, me, id)
     if parent ~= 0 then q.parent = parent end
     return q
 end
+
+R.Read, R.Travel = Read, Travel
 
 ---------------------------------------------------------------------------------------------- the simulation
 
@@ -593,7 +613,7 @@ local function Suits(plan, s, q, zone)
     if left == 0 then return InZone(q.finish, zone) end                 -- only talking or handing in: quick, and it often opens more
     -- slower than just killing mobs: leave it
     local xp = R.QuestXp(q, s.level) + kills * KillXp(s.level)
-    return q.keep or xp / (secs + 40) >= (plan.slack or 0.6) * R.GrindRate(plan.me, s.level)
+    return q.keep or q.must or xp / (secs + 40) >= (plan.slack or 0.6) * R.GrindRate(plan.me, s.level)
 end
 
 -- The other zone a quest is all about, when it can be taken here and is only an errand there
@@ -682,11 +702,59 @@ end
 -- s.arriving: still on the way to the zone. s.aim: the place the player is going to now, kept unless another is much better.
 -- Returns the stay, or nil when there's nothing to do.
 -- way: how it chooses. { batch = how much coming back once more counts, pull = how much it goes for places with much to do,
--- detour = how far off the way something may lie to be done first }
+-- detour = how far off the way something may lie to be done first, wait = how much a place is put off while other quests still open
+-- more to do there }
 R.WAYS = { { batch = 1, pull = 0.6, detour = 0.15 }, { batch = 0, pull = 0.6, detour = 0.15 }, { batch = 0.5, pull = 0.6, detour = 0.15 },
            { batch = 2, pull = 0.6, detour = 0.15 }, { batch = 1, pull = 0.3, detour = 0.3 }, { batch = 1, pull = 1, detour = 0.15 },
-           { batch = 2, pull = 0.3, detour = 0.15 }, { batch = 0.5, pull = 1, detour = 0.3 } }
+           { batch = 2, pull = 0.3, detour = 0.15 }, { batch = 0.5, pull = 1, detour = 0.3 },
+           { batch = 1, pull = 0.6, detour = 0.15, wait = 1 }, { batch = 0, pull = 0.6, detour = 0.15, wait = 3 }, { batch = 2, pull = 0.6, detour = 0.15, wait = 3 },
+           { batch = 1, pull = 1, detour = 0.15, wait = 3 } }
 function R.Closer(far) return far * 0.85 - 10 end
+
+-- the quests of a zone with work around this spot
+local function Beside(plan, zone, at)
+    plan.beside = plan.beside or {}
+    local out = plan.beside[at]
+    if out then return out end
+    out = {}
+    for _, q in ipairs(plan.byZone[zone] or {}) do
+        local close = false
+        for _, w in ipairs(q.work) do for _, p in ipairs(w.spots) do close = close or Dist(p, at) <= AREA end end
+        if close and InZone(q.start, zone) then out[#out + 1] = q end
+    end
+    plan.beside[at] = out
+    return out
+end
+
+-- Will this quest open by doing others that can be done here now, without this one? deep: how many are in between
+local function Comes(plan, s, q, zone, without, deep)
+    if q.odd or q.group or q.aside or q.leave or plan.skip and plan.skip[q.id] or q.need > s.level or q.level > s.level + plan.me.above then return false end
+    for _, other in ipairs(q.exclusive or {}) do if s.done[other] or s.log[other] then return false end end
+    local function Before(id)
+        id = math.abs(id)
+        if IsDone(s, id) then return true end
+        local p = plan.quests[id]
+        if not p or id == without.id or p.odd or p.group then return false end
+        if s.log[id] then return InZone(p.finish, zone) end
+        if not InZone(p.start, zone) or not InZone(p.finish, zone) then return false end
+        return Open(plan, s, p) or deep < 3 and Comes(plan, s, p, zone, without, deep + 1)
+    end
+    if q.parent or q.from and not IsDone(s, q.from) then return false end
+    local any = not q.single
+    for _, id in ipairs(q.single or {}) do any = any or Before(id) end
+    for _, id in ipairs(q.all or {}) do any = any and Before(id) end
+    return any
+end
+
+-- how many quests are still to open for the place where this work is
+local function Coming(plan, s, zone, a, mine)
+    local n = 0
+    for _, q in ipairs(Beside(plan, zone, a.at)) do
+        if q ~= a.q and not s.done[q.id] and not mine[q.id] and not s.log[q.id] and not Open(plan, s, q) and Comes(plan, s, q, zone, a.q, 1) then n = n + 1 end
+    end
+    return math.min(n, 3)
+end
+
 function R.Stay(plan, s, zone, breathe, way)
     way = way or R.WAYS[1]
     local stay = { zone = zone, from = s.level, fromXp = s.xp, stops = {}, quests = 0, xp = 0, secs = 0, walk = 0, rewards = {},
@@ -821,7 +889,10 @@ function R.Stay(plan, s, zone, breathe, way)
             end
             a.far = d
             local v = (d + 70) / (cells[a.cell] ^ way.pull) * (a.kind == "work" and 0.8 or 1)
+            a.wait = way.wait and a.kind == "work" and Coming(plan, s, zone, a, mine) or 0
+            if a.wait > 0 then v = v * (1 + way.wait * a.wait) end
             if s.aim and s.aim.c == a.at.c and Dist(s.aim, a.at) <= HERE then v = v * 0.7 end    -- no going back and forth
+            if a.q.must or a.q.buff then v = v * 0.7 end                 -- a class quest, a mount, a key, or while a world buff lasts: sooner than the rest
             if not best or v < score or (v == score and a.q.id < best.q.id) then best, score = a, v end
         end
         -- something to hand in that is closer goes first. A clear bit closer, so it doesn't jump back and forth halfway.
@@ -838,7 +909,7 @@ function R.Stay(plan, s, zone, breathe, way)
             local first = far
             for _, a in ipairs(acts) do
                 local d = Dist(s.pos, a.at)
-                if d < first and d > HERE and d + Dist(a.at, there) - far <= way.detour * far + 30 then best, first = a, d end
+                if a.wait == 0 and d < first and d > HERE and d + Dist(a.at, there) - far <= way.detour * far + 30 then best, first = a, d end
             end
         end
         local at = best.at
@@ -846,11 +917,16 @@ function R.Stay(plan, s, zone, breathe, way)
         if s.arriving then d, s.arriving = 0, nil end                   -- the trip to the zone is counted apart
         local stop = { zone = zone, area = at.area, mx = at.mx, my = at.my, c = at.c, x = at.x, y = at.y, start = {}, work = {},
                        finish = {}, who = at.who, secs = d * 1.3 / Speed(s.level), walk = d }
+        if #stay.stops == 0 and best.wait == 0 then                      -- what is put off although it's closer, so that the box can say so
+            for _, a in ipairs(acts) do
+                if a.wait > 0 and s.pos and Dist(s.pos, a.at) < d then stay.putoff = stay.putoff or {}; stay.putoff[#stay.putoff + 1] = a.q end
+            end
+        end
         s.pos, s.aim = at, nil
         local killed
         for _, a in ipairs(acts) do
             local near = a.kind == "work" and AREA or HERE
-            if a == best or Dist(at, a.at) <= near then
+            if a == best or Dist(at, a.at) <= near and (a.wait == 0 or best.kind == "work") then
                 if a.kind == "finish" then
                     stop.secs = stop.secs + 8
                     stop.finish[#stop.finish + 1] = a
@@ -944,9 +1020,10 @@ function R.BestStay(plan, s, zone, breathe, travel)
         try.arriving, try.aim = s.arriving, s.aim
         local stay = R.Stay(plan, try, zone, breathe, way)
         if stay then
-            stay.travel, stay.after = travel or 0, try
+            stay.travel, stay.after, stay.way = travel or 0, try, way
             local v, stop = stay.xp / math.max(stay.secs, 60), stay.stops[1]
             if s.aim and stop.c == s.aim.c and Dist(stop, s.aim) <= HERE then v = v * 1.01 end   -- no change of plan for next to nothing
+            if s.way == way then v = v * 1.02 elseif way.wait then v = v * 0.99 end                      -- putting off has to be worth it
             if not best or v > value * 1.001 then best, value = stay, v end
         end
     end
