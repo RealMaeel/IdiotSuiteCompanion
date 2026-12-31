@@ -51,15 +51,9 @@ local function Find(lib, item)
     return out
 end
 
--- Handiest first: where you are now, a city of yours, anywhere else. Empty if no vendor is known.
-function ns.Sellers(item)
-    local lib = ns.Library()
-    if not lib then return {} end
-    if not sellers[item] then
-        local ok, list = pcall(Find, lib, item)
-        sellers[item] = ok and list or {}
-    end
-    local here, list = GetRealZoneText(), sellers[item]
+-- Handiest first: where you are now, a city, anywhere else
+function ns.Handiest(list)
+    local here = GetRealZoneText()
     local function Rank(v) return v.zoneName == here and 1 or CITIES[v.zone] and 2 or 3 end
     table.sort(list, function(a, b)
         local ra, rb = Rank(a), Rank(b)
@@ -68,6 +62,17 @@ function ns.Sellers(item)
         return a.name < b.name
     end)
     return list
+end
+
+-- Empty if no vendor is known
+function ns.Sellers(item)
+    local lib = ns.Library()
+    if not lib then return {} end
+    if not sellers[item] then
+        local ok, list = pcall(Find, lib, item)
+        sellers[item] = ok and list or {}
+    end
+    return ns.Handiest(sellers[item])
 end
 
 function ns.Place(v)

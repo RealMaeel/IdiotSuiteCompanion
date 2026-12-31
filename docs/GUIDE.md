@@ -114,15 +114,19 @@ The same lines show in every item's tooltip, so it also works for quest items. T
 
 To fill it, log in to each character once and open its bank once. After that it keeps itself up to date. It leaves out soulbound items, and characters of another realm or faction, because those can't be mailed.
 
-Leveling a profession? Press **For leveling** in the `/istash` window. It lists what your other characters have that your leveling route still needs, and how many you are short. The route itself, with the cheapest recipes at auction prices, is in the ItemTree addon's Professions tab.
+Pick a recipe you don't know yet and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
-Vendors come from the QuestieDB addon, and the leveling route from ItemTree. Without them, everything else still works.
+Leveling a profession? Press **Cheapest next** on that panel. It lists what to craft for your next 10 skill points, cheapest first, and counts everything you and your other characters already have as free, so the order changes with what you own. It also says who to mail materials from, what to buy, and when learning a new recipe pays off. The skill-up chances are rough, so take the number of crafts as an estimate. Prices come from Auctionator, so scan the auction house and visit the vendors now and then.
+
+To look further ahead, press **For leveling** in the `/istash` window. For each of your professions it shows the next skill tier: the skill and character level it needs, the cost, and the nearest place to learn it. Below that it lists what your other characters have that your leveling route still needs, and how many you are short. The route itself, with the cheapest recipes at auction prices, is in the ItemTree addon's Professions tab.
+
+Vendors come from the QuestieDB addon, the leveling route from ItemTree, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 
 | Command | What it does |
 |---|---|
 | `/istash` | Open the window |
 | `/istash silk` | Search for something |
-| `/istash level` | Materials on your other characters for leveling professions |
+| `/istash level` | Next skill tiers, and materials on your other characters for leveling professions |
 | `/istash forget Name` | Forget a character you deleted or moved |
 
 ## How the companion works

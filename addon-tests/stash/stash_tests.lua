@@ -6,6 +6,8 @@ local function check(name, cond, extra)
   if not cond then fails = fails + 1 end
 end
 
+unpack = unpack or table.unpack
+
 local methods = {}
 local function Obj()
   return setmetatable({ _shown = true, _enabled = true, _lines = {} }, { __index = function(_, k)
@@ -108,6 +110,9 @@ local lib = {
   Support = { Get = function() return nil end },
 }
 GetLibQuestieDB = function() return lib end
+UnitLevel = function() return 9 end
+local SKILLS = {}
+C_SkillInfo = { GetSkillLineInfoByID = function(id) return SKILLS[id] end }
 
 -- recipe: 4 silk (in two slots), 1 thread, 2 dust, 1 red dye; the finishing slot is optional
 local function Slot(id, n, t) return { required = t == nil, reagentType = t or 1, quantityRequired = n, reagents = { { itemID = id } } } end
@@ -122,7 +127,7 @@ local post
 TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end }
 
 local ns = {}
-for _, file in ipairs({ "Core", "Vendors", "Recipe", "Leveling", "Window" }) do
+for _, file in ipairs({ "Core", "Vendors", "RecipeData", "Learn", "Path", "Recipe", "Leveling", "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotStash", ns)
 end
 local ev = frames[1]
@@ -266,6 +271,140 @@ SlashCmdList.IDIOTSTASH("rare")
 check("found in another bank", Rows() == "Rare Dust  x5 = Pim Vale 5", Rows())
 check("says whose bank is missing", ns.CharacterText():find("Mira Vale|cff9a9a9a (bank not seen yet)", 1, true) ~= nil
   and not ns.CharacterText():find("Grum"), ns.CharacterText())
+
+-- learning recipes: a real one with its pattern; the people and places are made up
+local LINE, SPELL, PATTERN
+for id, text in pairs(ns.RecipeData[197]) do
+  local item = tonumber(text:match("^%d+ (%-?%d+)"))
+  if item > 0 and text:find("^235 ") then LINE, SPELL, PATTERN = 197, id, item end
+end
+check("data: a tradable tailoring pattern", PATTERN ~= nil, PATTERN)
+RECIPES[SPELL] = { reagentSlotSchematics = {} }
+local function Plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+local function LearnText(known)
+  local t = {}
+  for _, r in ipairs(ns.LearnRows({ recipeID = SPELL, learned = known })) do t[#t + 1] = Plain(r.text) end
+  return table.concat(t, "\n")
+end
+SKILLS[197] = { name = "Tailoring", rank = 49, maxRank = 75 }
+got = LearnText(false)
+check("learn: without the other addons it still says how", got:find("Learn it  Tailoring 235\n", 1, true)
+  and got:find("What's Training?", 1, true) and not got:find("Auction"), got)
+check("learn: nothing for a recipe you know", LearnText(true) == "", LearnText(true))
+ns.places = nil
+WhatsTraining_RecipeSourcesData = {
+  sources = {
+    { name = "Eva", side = "Alliance", places = { { area = 40, pins = { 10.2, 20.4 } } } },
+    { name = "Uma", side = "Alliance", places = { { area = 1519, pins = { 43.4, 73.2 } } } },
+    { name = "Zug", side = "Horde", places = { { area = 12, pins = { 1, 1 } } } },
+    { name = "Big Boar", places = { { area = 40 } } },
+  },
+  recipes = {
+    [SPELL] = { vendors = { 3, { source = 1 } }, quests = { { name = "Sew It", alternatives = {
+        { sides = { "Horde" }, level = 5, starts = { 3 } }, { sides = { "Alliance" }, level = 20, starts = { 2 } } } } },
+      drops = { { category = "world", levels = { 10, 20 } }, { category = "specific", sources = { 4 } },
+        { category = "zone", area = 12, method = "fishing" } } },
+    [3909] = { trainers = { 1, 2, 3 } },
+  },
+}
+local listed, age = 12345, 0
+Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return id == PATTERN and listed or nil end,
+  GetAuctionAgeByItemID = function() return age end } } }
+got = LearnText(false)
+check("learn: vendor of your faction", got:find("Vendor: Eva, Westfall (10, 20)\n", 1, true) ~= nil, got)
+check("learn: your faction's quest", got:find("Quest: Sew It (level 20), from Uma, Stormwind City (43, 73)", 1, true) ~= nil)
+check("learn: drops", got:find("Drop: any enemy of level 10 to 20; Big Boar, Westfall +1 more", 1, true) ~= nil)
+check("learn: auction price", got:find("Auction house: 1g 23s 45c", 1, true) ~= nil and not got:find("ago"))
+age = 3
+check("learn: old auction price says so", LearnText(false):find("45c (3 days ago)", 1, true) ~= nil)
+age = nil
+check("learn: very old auction price says so", LearnText(false):find("(over 3 weeks ago)", 1, true) ~= nil)
+listed = nil
+check("learn: never listed", LearnText(false):find("not seen there by Auctionator", 1, true) ~= nil)
+pim.bags[PATTERN] = 1
+check("learn: another character has the pattern", LearnText(false):find("Pim Vale has it: 1 in bags", 1, true) ~= nil, LearnText(false))
+pim.bags[PATTERN] = nil
+
+-- tiers
+local tiers = Plain(ns.TierText())
+check("tier: what the next one needs and the handiest trainer", tiers == "Tailoring 49 / 75  next: Journeyman (up to 150): "
+  .. "skill 50, level 10, costs 0g 5s 0c\n    Trainer: Uma, Stormwind City (43, 73) +1 more", tiers)
+check("tier: not in the panel before your skill allows it", not LearnText(false):find("Next tier"))
+SKILLS[197].rank = 50
+check("tier: in the panel once it does", LearnText(true):find("^Next tier\nJourneyman") ~= nil, LearnText(true))
+check("tier: your level still counts", not ns.TierText():find("you can learn"))
+UnitLevel = function() return 10 end
+check("tier: ready", ns.TierText():find("you can learn") ~= nil)
+SKILLS[197] = { name = "Tailoring", rank = 260, maxRank = 300 }
+SKILLS[185] = { name = "Cooking", rank = 130, maxRank = 150 }
+tiers = Plain(ns.TierText())
+check("tier: highest, and a book for cooking", tiers:find("Tailoring 260 / 300  highest tier", 1, true) ~= nil
+  and tiers:find("Expert (up to 225): skill 125\n    From a book a vendor sells", 1, true) ~= nil, tiers)
+form:Init({ recipeID = SPELL, learned = false })
+check("panel: shows how to learn a recipe without materials", ns.panel:IsShown() and PanelText():find("Learn it", 1, true) ~= nil)
+
+-- cheapest next: 1 silk 100c, 2 thread 10c at a vendor, 50 linen, 51 bolt (made from 2 linen, or 90c)
+NAMES[50], NAMES[51], NAMES[60], NAMES[61], NAMES[62] = "Linen", "Bolt", "Shirt", "Robe", "Cape"
+local AH, VENDOR = { [1] = 100, [50] = 30, [51] = 90, [PATTERN] = 5000 }, { [2] = 10 }
+Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return AH[id] end,
+  GetVendorPriceByItemID = function(_, id) return VENDOR[id] end } } }
+local function Recipe(id, name, item, difficulty, learned, ...)
+  RECIPES[id] = { outputItemID = item, quantityMin = 1, reagentSlotSchematics = { ... } }
+  return { recipeID = id, name = name, relativeDifficulty = difficulty, learned = learned }
+end
+local BOOK = {
+  [201] = Recipe(201, "Bolt", 51, 3, true, Slot(50, 2)),
+  [202] = Recipe(202, "Shirt", 60, 0, true, Slot(51, 1), Slot(2, 1)),
+  [203] = Recipe(203, "Robe", 61, 1, true, Slot(1, 1)),
+  [204] = Recipe(204, "Cape", 62, 0, true, Slot(77, 1)),
+  [SPELL] = Recipe(SPELL, "Fancy", 63, 0, false, Slot(2, 1)),
+}
+C_TradeSkillUI.GetAllRecipeIDs = function() return { 201, 202, 203, 204, SPELL } end
+C_TradeSkillUI.GetRecipeInfo = function(id) return BOOK[id] end
+local cooling
+C_TradeSkillUI.GetRecipeCooldown = function(id) return id == cooling and 60 or nil, false end
+C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 197 } end
+SKILLS = { [197] = { name = "Tailoring", rank = 100, maxRank = 150 } }
+local function Path()
+  local t = {}
+  for _, r in ipairs(ns.PathRows(202)) do t[#t + 1] = Plain(r.text) end
+  return table.concat(t, "\n")
+end
+pim.bags, pim.bank, BAGS = {}, nil, { [0] = {} }
+got = Path()
+-- shirt: 10 bolts made from 20 linen (600, not 900) + 100 thread; robe: 14 crafts at 100
+check("path: cheapest first, making a part when that's cheaper", got:find("1. Shirt  0g 7s 0c\nabout 10 crafts\nGet: 10 Fine Thread, 20 Linen\n2. Robe  0g 14s 0c\nabout 14 crafts", 1, true) ~= nil, got)
+check("path: no price comes last, gray recipes not at all", got:find("3. Cape  price not known", 1, true) ~= nil and not got:find("Bolt"))
+check("path: a recipe above your skill is left out", not got:find("Fancy"))
+pim.bags = { [1] = 10 }
+BAGS[0] = { { 1, 4 } }
+got = Path()
+check("path: what you own changes the order", got:find("1. Robe  free\nabout 14 crafts\nPim Vale has: 10 Silk Cloth\n2. Shirt", 1, true) ~= nil, got)
+pim.bags = { [1] = 7 }
+got = Path()
+check("path: part owned, the rest bought", got:find("1. Robe  0g 3s 0c\nabout 14 crafts\nPim Vale has: 7 Silk Cloth\nGet: 3 Silk Cloth", 1, true) ~= nil, got)
+cooling = 203
+check("path: not while it's on cooldown", not Path():find("Robe"))
+cooling = nil
+SKILLS[197] = { name = "Tailoring", rank = 236, maxRank = 300 }
+got = Path()
+check("path: a recipe worth buying counts its price", got:find("Fancy  0g 51s 0c\nabout 10 crafts\nLearn first: buy the recipe, 0g 50s 0c", 1, true) ~= nil, got)
+pim.bags[PATTERN] = 1
+check("path: or free when you have it", Path():find("1. Fancy  0g 1s 0c", 1, true) ~= nil, Path())
+SKILLS[197] = { name = "Tailoring", rank = 150, maxRank = 150 }
+got = Path()
+check("path: at the cap it's the next tier", got:find("^Next tier\nExpert") ~= nil and not got:find("crafts"), got)
+SKILLS[197] = { name = "Tailoring", rank = 300, maxRank = 300 }
+check("path: done", Path():find("Nothing left to level", 1, true) ~= nil)
+SKILLS[197] = { name = "Tailoring", rank = 100, maxRank = 150 }
+form:Init({ recipeID = 202, learned = true })
+ns.panel.swap:_OnClick()
+check("path: in the panel", ns.panel:IsShown() and PanelText():find("^Tailoring 100 to 110") ~= nil and not ns.panel.more:IsShown(), PanelText())
+ns.panel.swap:_OnClick()
+check("path: and back", PanelText():find("^Bolt  0 / 1") ~= nil and ns.panel.more:IsShown(), PanelText())
+Auctionator = nil
+check("path: works without prices", Path():find("Prices need the Auctionator addon", 1, true) ~= nil)
+SKILLS, pim.bags, pim.bank, BAGS = {}, { [1] = 15 }, { [1] = 9, [4] = 5 }, { [0] = { { 1, 2 }, { 2, 5 } } }
 
 -- for leveling: ItemTree's route against what the others hold
 local function Hint() return ns.win.hint:GetText() end

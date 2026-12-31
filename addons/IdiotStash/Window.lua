@@ -77,7 +77,6 @@ local function Row(i)
     if not r then
         r = CreateFrame("Frame", nil, win.child)
         r:SetSize(W - 50, ROW)
-        r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
         r:EnableMouse(true)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(16, 16)
@@ -138,20 +137,23 @@ local function Build()
     win.level:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("For leveling")
-        GameTooltip:AddLine("Materials your other characters have that your professions' leveling route still needs. "
+        GameTooltip:AddLine("What your next skill tier needs, and materials your other characters have for your leveling route. "
             .. "The route comes from the ItemTree addon.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     win.level:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    win.hint = Text(win)
-    win.hint:SetPoint("TOPLEFT", 24, -70)
-    win.hint:SetWidth(W - 70)
     local scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -60)
     scroll:SetPoint("BOTTOMRIGHT", -32, 84)
     win.child = CreateFrame("Frame", nil, scroll)
     win.child:SetSize(W - 50, 10)
     scroll:SetScrollChild(win.child)
+    win.tiers = Text(win.child)                           -- your professions' next tiers, above the list
+    win.tiers:SetPoint("TOPLEFT", 4, -4)
+    win.tiers:SetWidth(W - 60)
+    win.tiers:SetSpacing(3)
+    win.hint = Text(win.child)
+    win.hint:SetWidth(W - 60)
     win.chars = Text(win)
     win.chars:SetPoint("BOTTOMLEFT", 14, 40)
     win.chars:SetWidth(W - 30)
@@ -174,10 +176,18 @@ function ns.RefreshWindow()
     else
         found, all = ns.Search(text)
     end
+    local top, tiers = 0, ns.leveling and ns.TierText() or ""
+    win.tiers:SetText(tiers)
+    if tiers ~= "" then top = win.tiers:GetStringHeight() + 14 end
     win.hint:SetText(hint or "")
+    win.hint:ClearAllPoints()
+    win.hint:SetPoint("TOPLEFT", 4, -top - 4)
+    if hint then top = top + win.hint:GetStringHeight() + 8 end
     win.level:SetText(ns.leveling and "Show all" or "For leveling")
     for i, it in ipairs(found) do
         local r = Row(i)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -top - (i - 1) * ROW)
         r.item = it.id
         r.icon:SetTexture(C_Item.GetItemIconByID(it.id) or 134400)
         r.name:SetText(("%s  %sx%d|r"):format(it.name, GRAY, it.total))
@@ -186,7 +196,7 @@ function ns.RefreshWindow()
             or it.profession .. ": needed for your leveling route")
     end
     for i = #found + 1, #win.rows do win.rows[i]:Hide() end
-    win.child:SetHeight(math.max(#found * ROW, 10))
+    win.child:SetHeight(math.max(top + #found * ROW, 10))
     win.status:SetText(all > #found and ("%d items, first %d shown"):format(all, #found)
         or all == 1 and "1 item" or all .. " items")
     win.chars:SetText(ns.CharacterText())

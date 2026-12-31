@@ -1,4 +1,4 @@
--- Next to the profession window: what the chosen recipe still needs, and where to get it.
+-- Next to the profession window: how to learn the chosen recipe, what it still needs, and where to get it.
 local _, ns = ...
 
 local GREEN, AMBER, GRAY, TEAL = "|cff40d060", "|cffffb040", "|cff9a9a9a", "|cff33cc99"
@@ -9,9 +9,8 @@ local times = 1          -- how many of the recipe to count for
 
 ---------------------------------------------------------------------------------------------- what is missing
 
--- What `times` of this recipe need: { { id, name, need, have, missing, bank, others, vendors }, ... }
--- have is what the game itself would let you craft with; bank is what it leaves out.
-function ns.Needs(recipeID, times)
+-- The materials one of this recipe needs: { { id, need }, ... }
+function ns.Materials(recipeID)
     local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
     local out, byItem = {}, {}
     for _, slot in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
@@ -22,10 +21,18 @@ function ns.Needs(recipeID, times)
                 m = { id = r.itemID, need = 0 }
                 byItem[r.itemID], out[#out + 1] = m, m
             end
-            m.need = m.need + slot.quantityRequired * times
+            m.need = m.need + slot.quantityRequired
         end
     end
+    return out, schematic
+end
+
+-- What `times` of this recipe need: { { id, name, need, have, missing, bank, others, vendors }, ... }
+-- have is what the game itself would let you craft with; bank is what it leaves out.
+function ns.Needs(recipeID, times)
+    local out = ns.Materials(recipeID)
     for _, m in ipairs(out) do
+        m.need = m.need * times
         local bags, bank = ns.Mine(m.id)
         local usable = ItemUtil and ItemUtil.GetCraftingReagentCount and ItemUtil.GetCraftingReagentCount(m.id) or bags
         m.name, m.have = ns.ItemName(m.id), usable
@@ -71,11 +78,17 @@ local function Row(i)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             local list = self.item.vendors
             ns.listingVendors = #list > 1                 -- the list below says it already
-            GameTooltip:SetItemByID(self.item.id)
+            if self.item.id then
+                GameTooltip:SetItemByID(self.item.id)
+            elseif #list > 1 then
+                GameTooltip:AddLine("Where to learn it")
+            else
+                return GameTooltip:Hide()
+            end
             ns.listingVendors = false
             if #list > 1 then
                 GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("Vendors")
+                GameTooltip:AddLine("Everyone who has it")
                 for n = 1, math.min(#list, 8) do
                     GameTooltip:AddDoubleLine(list[n].name, ns.Place(list[n]), 1, 1, 1, 0.8, 0.8, 0.8)
                 end
@@ -161,6 +174,21 @@ local function Build(parent)
         ns.NotifySoon()
         ns.Print("recipe panel hidden. Turn it back on in /istash.")
     end)
+    panel.swap = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    panel.swap:SetSize(104, 20)
+    panel.swap:SetPoint("TOPRIGHT", -26, -4)
+    panel.swap:SetScript("OnClick", function()
+        ns.planning = not ns.planning
+        ns.RefreshRecipe()
+    end)
+    panel.swap:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Cheapest next")
+        GameTooltip:AddLine("What to craft for your next skill points, cheapest first. What you and your other characters "
+            .. "already have counts as free.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    panel.swap:SetScript("OnLeave", function() GameTooltip:Hide() end)
     panel.less = Step("-", -1, "Fewer")
     panel.less:SetPoint("TOPLEFT", PAD, -32)
     panel.count = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -173,28 +201,36 @@ function ns.RefreshRecipe()
     if not form then return end
     local info = form:GetRecipeInfo()
     if info and info.recipeID ~= ns.recipe then ns.recipe, times = info.recipeID, 1 end
-    local needs = IdiotStashDB.panel and info and ns.Needs(info.recipeID, times)
-    if not needs or #needs == 0 then
+    local plan = IdiotStashDB.panel and info and ns.planning
+    local needs = IdiotStashDB.panel and info and (plan and {} or ns.Needs(info.recipeID, times))
+    local learn = plan and ns.PathRows(info.recipeID) or needs and ns.LearnRows(info) or {}
+    if not needs or #needs + #learn == 0 then
         if panel then panel:Hide() end
         return
     end
     if not panel then Build(form:GetParent()) end
     panel.count:SetText("To make " .. times)
     panel.less:SetEnabled(times > 1)
-    local y = 60
+    panel.title:SetText(plan and "Cheapest next" or "Where to get it")
+    panel.swap:SetText(plan and "This recipe" or "Cheapest next")
+    for _, w in ipairs({ panel.less, panel.count, panel.more }) do w:SetShown(not plan) end
+    local y = plan and 34 or 60
     for i, m in ipairs(needs) do
+        m.text = ("%s  %s%d / %d|r"):format(m.name, m.missing == 0 and GREEN or AMBER, m.have, m.need)
+        if m.missing > 0 then m.text = m.text .. "\n" .. table.concat(ns.SourceLines(m), "\n") end
+        learn[#learn + 1] = m
+    end
+    for i, m in ipairs(learn) do
         local r = Row(i)
         r.item = m
-        local text = ("%s  %s%d / %d|r"):format(m.name, m.missing == 0 and GREEN or AMBER, m.have, m.need)
-        if m.missing > 0 then text = text .. "\n" .. table.concat(ns.SourceLines(m), "\n") end
-        r.text:SetText(text)
+        r.text:SetText(m.text)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", PAD, -y)
         local h = r.text:GetStringHeight()
         r:SetHeight(h)
         y = y + h + 8
     end
-    for i = #needs + 1, #panel.rows do panel.rows[i]:Hide() end
+    for i = #learn + 1, #panel.rows do panel.rows[i]:Hide() end
     panel:SetHeight(y + 4)
     local room = Place()
     panel:SetShown(room)

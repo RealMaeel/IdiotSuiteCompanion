@@ -153,7 +153,13 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   bundled. It doesn't send mail. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
   no account bank yet, so none is read. "For leveling" (`/istash level`) lists what the other characters hold that the
   professions' leveling route still needs. The route is ItemTree's, read at run time through its public API and never copied; ItemTree
-  already picks the cheapest recipes at auction prices, but doesn't count other characters.
+  already picks the cheapest recipes at auction prices, but doesn't count other characters. The same view shows each profession's next
+  tier: skill, character level, cost and where to learn it. The recipe panel says how to learn a recipe the player doesn't know, with
+  its auction price from Auctionator. "Cheapest next" in that panel ranks what to craft for the next 10 points by what is left to buy,
+  with the materials of all the player's characters as free; parts are made when that is cheaper than buying them. It is worked out
+  from the game's own recipe data (`Path.lua`), not ItemTree, and not by an LLM: it is arithmetic, and addons can't reach one.
+  It looks only a few points ahead, because the game only tells a recipe's color at the current skill. Skill and level needs are bundled from What's Training? (MIT, `RecipeData.lua`); people and
+  places are read from that addon at run time. All of it is in game: nothing needs a switch to the companion.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
   same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: for
   example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved
