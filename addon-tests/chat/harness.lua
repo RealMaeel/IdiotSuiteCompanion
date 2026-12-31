@@ -136,7 +136,7 @@ C_LFGList = {
 }
 
 dofile("addon-shared/IdiotSuiteStyle.lua")
-FILES = { "LearnedModel.lua", "Core.lua", "Model.lua", "Seed.lua", "Signals.lua", "Topics.lua", "UI.lua", "Settings.lua" }
+FILES = { "LearnedModel.lua", "Core.lua", "Senses.lua", "Model.lua", "Seed.lua", "Signals.lua", "Topics.lua", "UI.lua", "Settings.lua" }
 function LoadAddon(login)
   ns = {}
   local n0 = #frames

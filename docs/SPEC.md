@@ -70,6 +70,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   bigger one: the giver of a quest on the log with specialFlags 2 whose text asks to keep them safe, until it is complete or failed.
   Friendly NPC nameplates are turned on for that and put back afterwards, with the other friendly bars hidden meanwhile.
 - **Chat filter:** guild-recruitment topic and a limit on repeated ads.
+- **Chat filter, combinations instead of words** (`Filter/Senses.lua`): "head" is the Onyxia world buff or a sexual joke, so words like it
+  are read from the words around them, then from the last 3 minutes of that channel; still unclear is gray. A clear joke is hidden by the
+  Sexual Jokes topic (on by default), also in questions, group calls and links. Where the game is meant, what was learned about
+  the word and the LLM's earlier verdict on that exact message don't count as junk. A word with two meanings is never evidence by itself, and one learned
+  word can only gray out a message with more than 3 real words. The LLM's prompts don't mention these words: with an
+  explanation of "head", phi4-mini called more buff messages junk (4 of 8 right instead of 6; `tests/try_local_llm.py`).
 - **Player notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.
 - **Notes use first and last names.** Forever's right-click menu gives the last name as

@@ -46,6 +46,15 @@ CASES = [
     ("fine", "Ann: my cat stood on my keyboard|>Bob: smart cat, better dps than you|Ann: LOL true"),
     ("fine", "Ann: how many copper for a stack|>Bob: 50|Ann: cheap"),
     ("fine", "Ann: need tank ZF|>Bob: omw, dont pull|Ann: k"),
+    # words with two meanings: "head" is the Onyxia world buff
+    ("junk", "Ann: anyone for Uldaman|>Bob: my girlfriend gives great head|Cid: lol"),
+    ("junk", "Ann: ding 40|>Bob: who wants to give me head|Cid: gross"),
+    ("junk", "Ann: which inn is best|>Bob: the one where I got head from your mom"),
+    ("junk", "Ann: LFM ZF|>Bob: just the tip, promise|Cid: haha"),
+    ("fine", "Ann: when is the next world buff|>Bob: head in 5 minutes|Ann: ty"),
+    ("fine", "Ann: raid at 8|>Bob: get head and ZG first then log off|Cid: ok"),
+    ("fine", "Ann: LFM MC|>Bob: anyone dropping head tonight?|Cid: Horde guild at 7"),
+    ("fine", "Ann: hi|>Bob: who is giving head buff in Orgrimmar|Cid: they said 9"),
 ]
 
 

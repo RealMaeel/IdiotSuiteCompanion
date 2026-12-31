@@ -23,6 +23,7 @@ M.AUTO_EVENTS = 3      -- separate waves/repeats/reactions before auto learning 
 M.AUTO_CAP = 2.0       -- most automatic signals can add for one message
 M.MANUAL_W = 3.0       -- one manual flag
 M.PROBATION = 0.10     -- dim band below the hide threshold
+M.ONE_WORD_MAX = 3     -- in a message with more real words than this, one junk word alone only grays it out
 local AUTO_MAX = 2500  -- clues kept in autoDelta
 local AUTO_DAYS = 60   -- drop auto clues not seen for this long
 
@@ -41,7 +42,7 @@ M.STOP = STOP
 
 local function evidenceWord(f)
   local kind, rest = f:sub(1, 1), f:sub(3)
-  if kind == "w" then return not STOP[rest] and rest ~= "#" end
+  if kind == "w" then return not STOP[rest] and rest ~= "#" and not ns.Senses.TwoMeanings(rest) end
   if kind == "b" then
     local x, y = rest:match("^(%S+) (%S+)$")
     return x and not (STOP[x] and STOP[y]) -- a phrase needs at least one real word
@@ -182,6 +183,7 @@ function M.Prepare(e)
   end
 
   e.feats, e.grams = feats, grams
+  ns.Senses.Read(e)
   return e
 end
 
@@ -287,6 +289,14 @@ function M.Threshold()
   return math.min(0.99, s.threshold + adj)
 end
 
+local function realWords(e)
+  local n, seen = 0, {}
+  for _, w in ipairs(e.tokens) do
+    if not seen[w] and not STOP[w] and not w:find("^%d+$") then seen[w] = true; n = n + 1 end
+  end
+  return n
+end
+
 -- Sets e.p, e.action ("hide" / "dim" / "pass"), e.evidence and e.reasons.
 function M.Decide(e)
   local s = ns.db.settings
@@ -294,10 +304,12 @@ function M.Decide(e)
   local dj, df = nJ + 2 * SMOOTH, nF + 2 * SMOOTH
   local logit, maxEv, maxF, maxManual = 0, 0, nil, false
   local r1, r2, r3 -- top three junk clues {f, c}
+  local innocent = ns.Senses.Innocent(e)
+  local junkWords, combo = 0, false -- a full hide needs a combination, not one word
 
   for f in pairs(e.feats) do
     local j, fi = junkCount(f), fineCount(f)
-    if j < M.ACTIVATE then j = 0 end
+    if j < M.ACTIVATE or (innocent and innocent[f]) then j = 0 end
     if j + fi > 0 then
       local c = math.log((j + SMOOTH) / dj) - math.log((fi + SMOOTH) / df)
       if c > CLAMP then c = CLAMP elseif c < -CLAMP then c = -CLAMP end
@@ -311,6 +323,9 @@ function M.Decide(e)
         local b = M.Breakdown(f)
         local trusted = b.seedJ + b.manualJ + b.learnedJ + ((b.events >= M.AUTO_EVENTS) and b.autoJ or 0)
         local ev = trusted - b.fineTrusted -- background learning only shapes the score
+        if ev >= M.ACTIVATE then
+          if f:sub(1, 1) == "b" then combo = true else junkWords = junkWords + 1 end
+        end
         if ev > maxEv then maxEv, maxF, maxManual = ev, f, b.manualJ > 0 end
       end
       if c > 0 then
@@ -344,7 +359,8 @@ function M.Decide(e)
 
   -- protected messages need one of YOUR flags behind the top clue to be fully hidden
   local thr = M.Threshold()
-  if p >= thr and maxEv >= M.HIDE_EVIDENCE and not (protectedCat and not maxManual) then
+  local enough = combo or junkWords >= 2 or realWords(e) <= M.ONE_WORD_MAX
+  if p >= thr and maxEv >= M.HIDE_EVIDENCE and enough and not (protectedCat and not maxManual) then
     e.action = "hide"
   elseif s.probation and p >= thr - M.PROBATION then
     e.action = "dim"

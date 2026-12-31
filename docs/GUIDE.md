@@ -27,7 +27,9 @@ It watches General and Trade chat. When it's sure a message is junk it hides it,
 - Right-click a player's name in chat and open **Idiot Chat** to flag the last message as junk, say it's not junk, give it a topic, or whitelist the player.
 - Type `/if` to open the window. The Review tab lists the messages waiting for you; **Confirm** or **Rescue** settles that exact message for good.
 
-**Topics** hide whole subjects. Politics and guild recruitment are on; religion, real-world news and sports are off. You can add your own.
+**Words with two meanings** are read from the words around them. "Head dropping in 5" is the Onyxia buff and gets through; "she gave me good head" is a joke and is hidden. If it could be either, what the channel was just talking about decides, and if that doesn't help it is shown in dark gray. The filter knows about 20 such words, like tip, wood, rod, mount and trash. No single word can hide a longer message, even one it learned.
+
+**Topics** hide whole subjects. Politics, guild recruitment and sexual jokes are on; religion, real-world news and sports are off. You can add your own.
 
 It also limits repeated ads: the same ad from the same player shows at most once every 5 minutes. All of this can be changed in Options > AddOns > Idiot Chat - Filter.
 

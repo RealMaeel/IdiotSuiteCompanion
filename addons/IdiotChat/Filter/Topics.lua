@@ -2,7 +2,8 @@
 --
 -- A topic fires when a message has ONE strong keyword, or TWO+ distinct topic words.
 -- Context-only words ("party", "vote", "team") count only next to another topic word,
--- so "LFG party" never triggers Politics.
+-- so "LFG party" never triggers Politics. Words with two meanings ("head", "woke") are read from the words
+-- around them first (Senses.lua) and count only when they mean the topic.
 -- Each topic learns: Assign a message to it and its words count toward the topic;
 -- Rescue it or say "Not this topic" and those words count against it.
 local ns = select(2, ...).Filter
@@ -61,6 +62,16 @@ T.DEFAULTS.guild = {
     "welcome, adults, mature, roleplay, whisper, pst",
   tokens = { guild = 2, guilds = 2 },
 }
+
+-- Sexual jokes: mostly word combinations from Senses.lua, because "head", "wood" or "balls" alone say nothing.
+-- The keywords here have no other meaning in WoW chat.
+T.DEFAULTS.sexualjokes = {
+  name = "Sexual Jokes", enabled = true, action = "hide",
+  strong = "anal, blowjob, blowjobs, handjob, handjobs, boner, boners, boobs, boobies, tits, porn, pornhub, " ..
+    "onlyfans, horny, dildo, cum, orgasm, nudes, milf, milfs",
+  context = "sex, sexy, naked, kinky, daddy, bed, wet, hard",
+}
+local JOKES = "sexualjokes"
 
 -- a real guild tag: <Ironforge Hearth>, not <3, <-- or a short emote
 local TAG_PATTERN = "<%a[%a%s'%-][%a%s'%-][%a%s'%-]+>"
@@ -182,17 +193,18 @@ local function contentWords(e)
   return list
 end
 
-local function learnedWeight(id, t, w)
+local function learnedWeight(id, t, w, both)
   local tok = t.tokens[w]
   local v = 0
   if tok then v = (tok[1] or 0) - (tok[2] or 0) end
   local L = ns.learned and ns.learned.topics and ns.learned.topics[id]
   if L and L[w] then v = v + L[w] end
   if v > MAX_WORD_W then v = MAX_WORD_W end
+  if v < 0 and not both then v = 0 end
   return v
 end
 
--- score one topic: probability-like value 0-1 and the words that matched
+-- score one topic: probability-like value 0-1, the words that matched, and for jokes "sure" or "maybe"
 function T.Score(id, e)
   local t, c = ns.db.topics[id], cache[id]
   if not t or not c then return 0 end
@@ -201,7 +213,7 @@ function T.Score(id, e)
   local content = {}
   for _, w in ipairs(contentWords(e)) do content[w] = true end
   for _, w in ipairs(e.tokens or {}) do
-    if not seen[w] then
+    if not seen[w] and not (e.plainWords and e.plainWords[w]) then
       seen[w] = true
       -- keywords you listed always count, even short ones like "uk" or "eu";
       -- words learned from assignments must be real content words (3+ letters, not filler)
@@ -228,6 +240,15 @@ function T.Score(id, e)
     sum, distinct = sum + ctx, distinct + ctx
     for _, w in ipairs(ctxWords) do words[#words + 1] = w end
   end
+  if id == JOKES then
+    if strong then return 1 - math.exp(-sum), words, "sure" end
+    if e.crude then
+      -- "Not this topic" on a joke counts against its word, so the same combination needs more next time
+      local lead = e.crude[1] + math.min(0, learnedWeight(id, t, e.crude[3], true))
+      if lead >= ns.Senses.SURE then return 0.99, { e.crude[2] }, "sure" end
+      if lead >= 1 then return 0.93, { e.crude[2] }, "maybe" end
+    end
+  end
   if not strong and distinct < 2 then return 0, words end
   return 1 - math.exp(-sum), words
 end
@@ -236,19 +257,20 @@ local RANK = { pass = 0, dim = 1, hide = 2 }
 
 -- after the junk model: a topic can raise the action, never lower it
 function T.Apply(e)
-  local best, bestP, bestWords
+  local best, bestP, bestWords, bestSure
   for id, t in pairs(ns.db.topics) do
     if t.enabled then
-      local p, words = T.Score(id, e)
-      if p >= t.threshold and (not bestP or p > bestP) then best, bestP, bestWords = id, p, words end
+      local p, words, sure = T.Score(id, e)
+      if p >= t.threshold and (not bestP or p > bestP) then best, bestP, bestWords, bestSure = id, p, words, sure end
     end
   end
   if not best then return end
   local t = ns.db.topics[best]
   local action = t.action == "hide" and "hide" or "dim"
   -- protected messages (links, LFG, trade, questions) are only dimmed by topics,
-  -- except guild ads that mention roles ("LF tank for our raid team")
-  if action == "hide" and e.cat and ns.db.settings.protectCategories and not (t.hideLfg and e.cat == "lfg") then
+  -- except guild ads that mention roles ("LF tank for our raid team") and clear sexual jokes ("anal [Sword]")
+  if bestSure == "maybe" then action = "dim" end
+  if action == "hide" and e.cat and bestSure ~= "sure" and ns.db.settings.protectCategories and not (t.hideLfg and e.cat == "lfg") then
     action = "dim"
   end
   e.topic = best
