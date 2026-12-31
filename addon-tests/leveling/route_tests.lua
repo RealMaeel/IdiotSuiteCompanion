@@ -173,11 +173,26 @@ do
   G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
   check("a failed quest is said, and not worked on", not Has(first, 98, "work") and T.Box(first.stops[1], first):find("Quest 98 failed: abandon it", 1, true))
   C_QuestLog.IsFailed = nil
+  T.log, T.progress = { [95] = true }, {}
+  plan2, ns2 = Plan(10, true)
+  G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
+  check("a group quest that was taken is in the route", Has(first, 95, "work") and Has(first, 95, "finish"))
+  T.log = {}
+  plan2, ns2 = Plan(10, true)
+  check("one that wasn't isn't", not Has(plan2.stays[1], 95, "start"))
+  local giver, mob = plan2.quests[95].start[1], plan2.quests[95].work[1].spots[1]
+  local by, way = { zone = 10, c = giver.c, x = giver.x, y = giver.y }, { stops = { { work = { true }, c = mob.c, x = mob.x + 100, y = mob.y } } }
+  local also = ns2.Route.Also(plan2, by, way)
+  check("but it's named at its giver, when the route goes there anyway", #also == 1 and also[1].id == 95, #also)
+  way.stops[1].x = mob.x + 900
+  check("not when it doesn't", #ns2.Route.Also(plan2, by, way) == 0)
+  way.stops[1].x, by.x = mob.x, giver.x + 900
+  check("and not elsewhere", #ns2.Route.Also(plan2, by, way) == 0)
   C_QuestLog.GetMaxNumQuestsCanAccept = function() return 2 end
   T.log = { [97] = true, [95] = true }; T.progress = {}
   plan2, ns2 = Plan(10, true)
   G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
-  check("a full log says what to drop", G.LogTrouble(first)[1] == "Quest log full: drop Quest 95, it isn't on your route", G.LogTrouble(first)[1])
+  check("a full log says what to drop", G.LogTrouble(first)[1] == "Quest log full: drop Quest 95, it takes a group", G.LogTrouble(first)[1])
   C_QuestLog.GetMaxNumQuestsCanAccept = nil
   -- three quests from one place, done in one go
   T.quests, T.done, T.log, T.progress = {}, {}, {}, {}

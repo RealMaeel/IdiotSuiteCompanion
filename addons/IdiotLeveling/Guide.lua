@@ -433,14 +433,14 @@ function G.LogTrouble(stay)
     if n >= ns.Route.LogSize() then
         local use = {}
         for _, stop in ipairs(stay and stay.stops or {}) do
-            for _, list in ipairs({ stop.work, stop.finish }) do for _, a in ipairs(list) do use[a.q.id] = true end end
+            for _, list in ipairs({ stop.work, stop.finish }) do for _, a in ipairs(list) do use[a.q.id] = not a.q.group or stay.ready and stay.ready[a.q.id] or false end end
         end
         for _, q in ipairs(ns.Route.Later(G.plan, 0)) do use[q.id] = true end   -- done already: a waste to drop
         for id in pairs(s.log) do
             local q = G.plan.quests[id]
             if not use[id] and (not drop or q.level < drop.level or q.level == drop.level and id < drop.id) then drop = q end
         end
-        out[#out + 1] = "Quest log full" .. (drop and (": drop " .. drop.name .. ", it isn't on your route") or ": hand something in first")
+        out[#out + 1] = "Quest log full" .. (drop and (": drop " .. drop.name .. (drop.group and ", it takes a group" or ", it isn't on your route")) or ": hand something in first")
     end
     return out
 end
@@ -477,8 +477,8 @@ end
 function G.BoxLines(stop, stay)
     local T, after = IdiotSuiteStyle.text, stay.stops[1] == stop and stay.stops[2] or stay.stops[1]
     local lines, out, _, way = G.StopLines(stop, true), {}, G.Way(stop)
-    if notes.stay ~= stay or GetTime() - notes.at > 5 then
-        notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = stay.goal and {} or G.Later(stop, stay), tip = G.Tip(stay) }
+    if notes.stay ~= stay or notes.stop ~= stop or GetTime() - notes.at > 5 then
+        notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = stay.goal and {} or G.Later(stop, stay), tip = G.Tip(stay), stop = stop, also = stay.goal and {} or ns.Route.Also(G.plan, stop, stay) }
     end
     for _, text in ipairs(notes.trouble) do out[#out + 1] = { T.need .. text .. "|r" } end
     if way then out[#out + 1] = { T.accent .. way .. "|r" } end
@@ -492,6 +492,9 @@ function G.BoxLines(stop, stay)
     if after then out[#out + 1] = { T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" } end
     if stay.putoff and stay.stops[1] == stop then
         out[#out + 1] = { T.dim .. ("Wait with %s: more quests open for that area first"):format(stay.putoff[1].name) .. "|r" }
+    end
+    for i, q in ipairs(notes.also) do
+        if i <= 2 then out[#out + 1] = { T.gold .. "With a group, also take|r " .. q.name .. T.dim .. " from " .. (q.start[1].who or "?") .. ": it's on your way|r" } end
     end
     local tip = not stay.goal and notes.tip
     if tip then out[#out + 1] = { T.dim .. "Open to you: " .. tip.q.name .. " (" .. ns.Goals.WORDS[tip.kind] .. ")|r" } end

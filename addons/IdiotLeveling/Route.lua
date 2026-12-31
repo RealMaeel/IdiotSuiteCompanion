@@ -494,6 +494,7 @@ local function Read(lib, me, id, from, to)
         for i = #w.spots, 1, -1 do if foes[w.spots[i].zone] then table.remove(w.spots, i); w.home = true end end
         if w.home and #w.spots == 0 then w.spots = #q.start > 0 and q.start or q.finish end
         q.group = q.group or w.elite or w.inside
+        q.deep = q.deep or w.inside
         if #w.spots == 0 then q.odd, q.lost = true, true end               -- Learn.lua may know where
     end
     q.home = home
@@ -583,11 +584,14 @@ local function RoundTrip(s, from, to)
     return from and from.c == to.c and 2 * Travel(from, to, s.level) or nil
 end
 
+-- One for a group that was taken all the same: the player means to do it. Not in a dungeon, and not long before its level.
+local function Meant(s, q) return s.log[q.id] and not q.deep and q.level <= s.level + 1 end
+
 -- Is this quest worth doing as part of a stay in this zone?
 local function Suits(plan, s, q, zone)
     if plan.skip and plan.skip[q.id] then return false end
     if Ready(q, s.log[q.id]) then return InZone(q.finish, zone) end      -- however it was done
-    if q.odd or q.group or q.aside or q.leave and not s.log[q.id] then return false end
+    if q.odd or q.group and not Meant(s, q) or q.aside or q.leave and not s.log[q.id] then return false end
     if not s.log[q.id] and not InZone(q.start, zone) then return false end
     -- one in the log can be worked on here and handed in later
     local secs, kills, left = 0, 0, 0
@@ -613,7 +617,7 @@ local function Suits(plan, s, q, zone)
     if left == 0 then return InZone(q.finish, zone) end                 -- only talking or handing in: quick, and it often opens more
     -- slower than just killing mobs: leave it
     local xp = R.QuestXp(q, s.level) + kills * KillXp(s.level)
-    return q.keep or q.must or xp / (secs + 40) >= (plan.slack or 0.6) * R.GrindRate(plan.me, s.level)
+    return q.keep or q.must or q.group or xp / (secs + 40) >= (plan.slack or 0.6) * R.GrindRate(plan.me, s.level)
 end
 
 -- The other zone a quest is all about, when it can be taken here and is only an errand there
@@ -1124,6 +1128,23 @@ function R.LeftOut(plan, stay)
     for _, list in pairs(out) do
         table.sort(list, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.id < b.id end)
     end
+    return out
+end
+
+-- Quests for a group that lie on the way: open now, given near this stop, and done where the route goes anyway. { q, ... }
+function R.Also(plan, stop, stay)
+    local s, out = R.Start(plan, true), {}
+    for _, q in ipairs(plan.byZone[stop.zone] or {}) do
+        if q.group and not (q.deep or q.odd or q.aside or q.leave) and q.level <= s.level + 1 and not (plan.skip and plan.skip[q.id]) and Open(plan, s, q) then
+            local near, way = false, false
+            for _, p in ipairs(q.start) do near = near or Dist(p, stop) <= 150 end
+            for _, other in ipairs(near and stay.stops or {}) do
+                for _, w in ipairs(#other.work > 0 and q.work or {}) do for _, p in ipairs(w.spots) do way = way or Dist(p, other) <= AREA end end
+            end
+            if way then out[#out + 1] = q end
+        end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
     return out
 end
 

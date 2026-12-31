@@ -212,6 +212,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   follows what comes before a quest and `O.Path` puts it in order, across zones, at any level: closest first, the dungeon once nothing
   outside is left. Each quest says who gives it and where. Quests from another season that nobody was seen doing in Forever are left out.
   In the leveling route important quests are marked, weigh more, and are suggested when they start elsewhere.
+- **Group quests in the leveling guide**: left out until the player takes one; from then on it's routed like the others and marked "bring a group"
+  (not in a dungeon, and only up to a level above the character). The box names one at its giver when its place is on the route (`R.Also`).
 - **Trips and quest log in the leveling guide** (`Route.lua`: `Trip`, `Away`, `Start`): a quest that is ready to be handed in elsewhere
   becomes a trip when its XP, with what follows there, is at least as good as killing mobs for that long (less is asked when the zone is
   done, and hardly anything when the player is already there). Otherwise the next-stop box names it under "Hand in later". Trips don't count when
