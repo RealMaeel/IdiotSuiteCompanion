@@ -245,7 +245,7 @@ local function Build()
     S.Tip(win.unskip, "Skipped quests", "Puts the quests you skipped back into the route.")
     win.tab = "route"
     win:SetScript("OnShow", function()
-        if G.On() and not G.plan and not G.busy then G.Replan() end
+        if not G.plan and not G.busy then G.Replan() end
         ns.GuideRefresh()
     end)
 end
@@ -348,7 +348,7 @@ local function BuildBox()
         wait = 0.5
         local stop = G.NextStop()
         local yards = stop and G.Yards(stop)
-        self.far:SetText(yards and ("%d yd"):format(yards) or "")
+        self.far:SetText(yards and ("%.0f yd"):format(yards) or "")
     end)
 end
 
@@ -383,7 +383,7 @@ end
 
 function G.SetTracker(on)
     G.Mine().tracker = on and true or nil
-    if on and G.On() and not G.plan and not G.busy then G.Replan() end
+    if on and not G.plan and not G.busy then G.Replan() end
     G.Point()
     ns.GuideRefresh()
 end
@@ -393,9 +393,6 @@ function ns.GuideRefresh()
     if not win or not win:IsShown() then return end
     win.tabs:Select(win.tab)
     if win.specs then win.specs:Hide() end
-    if not G.On() then
-        return Message("The leveling guide is turned off.", "Turn it on", function() G.Set(true) if not G.plan then G.Replan() end end)
-    end
     win.empty:SetText("")
     win.emptyButton:Hide()
     win.leftWell:Show()
@@ -405,8 +402,8 @@ end
 
 -- /ilevel guide, /ilevel class, /ilevel next
 function ns.GuideCommand(cmd)
+    if not G.On() then return IdiotSuiteButton.SayOff("The leveling guide") end
     if cmd == "next" then
-        if not G.On() then G.Set(true) end
         return G.SetTracker(not G.Mine().tracker)
     end
     if not win then Build() end
@@ -414,4 +411,12 @@ function ns.GuideCommand(cmd)
     if win:IsShown() and win.tab == tab then win:Hide() return end
     win.tab = tab
     if win:IsShown() then ns.GuideRefresh() else win:Show() end
+end
+
+function ns.TurnOnGuide(on)
+    IdiotPrepDB.guide = on
+    if not on and win then win:Hide() end
+    if on and G.Mine().tracker and not G.plan then G.Replan() end
+    G.Point()
+    ns.GuideRefresh()
 end

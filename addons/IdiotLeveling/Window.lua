@@ -408,6 +408,12 @@ SlashCmdList.IDIOTPREP = function(msg)
     if cmd == "bars" then return ns.Plates.Command(rest) end
     if cmd == "guide" or cmd == "class" or cmd == "next" then return ns.GuideCommand(cmd) end
     if cmd == "options" or cmd == "settings" then return ns.OpenOptions() end
+    if IdiotPrepDB.shopping == false then return IdiotSuiteButton.SayOff("Shopping lists by zone") end
     if not win then Build() end
     win:SetShown(not win:IsShown())
+end
+
+function ns.TurnOnShopping(on)
+    IdiotPrepDB.shopping = on
+    if not on and win then win:Hide() end
 end

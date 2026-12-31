@@ -20,6 +20,8 @@ Free addons for **World of Warcraft: Forever**, and a Windows app that makes the
 
 Had the seven addons from before version 0.17, like Idiot Filter or Idiot Stash? The companion moves them into these five, with your settings. [What changed](docs/GUIDE.md#coming-from-the-seven-earlier-addons)
 
+Install all five or just the ones you want. In the game, **Options > AddOns > Idiot Suite** turns each main part on or off.
+
 They share one minimap button. `/isuite` shows or hides it.
 
 ## The companion app
@@ -30,7 +32,7 @@ Idiot Suite Companion installs the addons, keeps them up to date, and does the h
 - **Gear:** simulates your character with [WoWSims Forever](https://github.com/wowsims/forever) and puts your upgrades in the order to get them.
 - **Mob Stats:** learns resists and abilities from your fights.
 - **Chat Filter:** with an optional AI model that runs on your own PC, reads the conversation and settles most of the messages the filter wasn't sure about.
-- **Addons:** updates the Idiot Suite addons and points out when two of your addons do the same job.
+- **Addons:** installs, updates or removes the Idiot Suite addons you pick, and points out when two of your addons do the same job.
 
 ![A death recap: what hit you, and what looked ready to use](docs/images/death-recap.png)
 
@@ -40,7 +42,7 @@ You need Windows and World of Warcraft: Forever.
 
 1. Download `IdiotSuiteCompanion-Setup-<version>.exe` from the [latest release](https://github.com/RealMaeel/IdiotSuiteCompanion/releases/latest) and run it. It doesn't need administrator rights.
 2. Windows may show a blue SmartScreen warning, because the app isn't code-signed. Choose **More info**, then **Run anyway**.
-3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, then installs the addons.
+3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, and which addons you want.
 4. If WoW was open, close it and start it again.
 
 Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Leveling, and for vendors in Idiot Professions), **Auctionator** (prices and shopping lists), **ItemTree** (the profession leveling route) and **What's Training?** (where recipes are taught or sold).

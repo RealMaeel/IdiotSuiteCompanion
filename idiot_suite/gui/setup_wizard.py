@@ -93,44 +93,44 @@ class AccountPage(QWizardPage):
         return self.combo.currentText()
 
 
+ABOUT = {
+    "IdiotChat": "hides spam, and keeps notes on players",
+    "IdiotCombat": "range bars, buff reminders and what mobs resist",
+    "IdiotGear": "upgrades and stat weights for your own character",
+    "IdiotLeveling": "marks quest mobs, and lists quest items to buy",
+    "IdiotProfessions": "finds materials on your characters and at vendors",
+}
+
+
 class AddonsPage(QWizardPage):
     def __init__(self, eng, wow_page):
         super().__init__()
         self.eng, self.wow_page = eng, wow_page
         self.setTitle("Your Idiot Suite addons")
-        self.setSubTitle("The addons come with the companion. Modules for the addons you'll have are turned on.")
+        self.setSubTitle("Tick the ones you want. You can change this any time on the Addons tab.")
         lay = QVBoxLayout(self)
         self.found = QLabel("")
         self.found.setWordWrap(True)
         lay.addWidget(self.found)
-        self.install = QCheckBox("Install or update the Idiot Suite addons in this WoW folder (recommended)")
-        self.install.setChecked(True)
-        self.install.toggled.connect(lambda _on: self._update_boxes())
-        lay.addWidget(self.install)
         self.boxes = {}
-        for m in (m for m in eng.modules if m.listed):
-            cb = QCheckBox(f"{m.name} (for {paths.SUITE_ADDONS.get(m.addon, m.addon)})")
-            self.boxes[m.id] = cb
+        for name, title in paths.SUITE_ADDONS.items():
+            cb = QCheckBox(f"{title}: {ABOUT[name]}")
+            cb.setChecked(True)
+            self.boxes[name] = cb
             lay.addWidget(cb)
         lay.addStretch(1)
 
     def initializePage(self):
         from ..core import addons
-        self.inst = paths.installed_addons(self.wow_page.wow_dir())
-        names = [paths.SUITE_ADDONS[a] for a in self.inst]
-        bundled = [f"{st['title']} {st['bundled']}" for st in addons.status(self.wow_page.wow_dir()) if st["bundled"]]
-        self.found.setText("Already installed: " + (", ".join(names) if names else "none of them yet")
-                           + ("\nComes with the companion: " + ", ".join(bundled) if bundled else ""))
-        self.install.setEnabled(bool(bundled))
-        self.install.setChecked(bool(bundled))
-        self._update_boxes()
+        sts = addons.status(self.wow_page.wow_dir())
+        have = [st["name"] for st in sts if st["installed"]]
+        self.found.setText("You have some of them already. Unticking one removes it; its settings are kept."
+                           if have else "They're all free, and work on their own.")
+        for name, cb in self.boxes.items():
+            cb.setChecked(name in have or not have)  # someone new starts with all of them
 
-    def _update_boxes(self):
-        everything = bool(self.install.isChecked())
-        for m in (m for m in self.eng.modules if m.listed):
-            has = everything or m.addon in getattr(self, "inst", [])
-            self.boxes[m.id].setChecked(has)
-            self.boxes[m.id].setEnabled(has)
+    def wanted(self):
+        return [name for name, cb in self.boxes.items() if cb.isChecked()]
 
 
 class ImportPage(QWizardPage):
@@ -250,13 +250,10 @@ class SetupWizard(QWizard):
     def accept(self):
         s = self.eng.settings
         s.data["wow_dir"] = self.p_wow.wow_dir()
-        if self.p_addons.install.isChecked():
-            from ..core import addons
-            addons.install_all(s.data["wow_dir"], say=lambda t: self.eng.activity.add(t, "app"),
-                               data_dir=self.eng.data_dir)
+        from ..core import addons
+        addons.choose(s.data["wow_dir"], self.p_addons.wanted(), say=lambda t: self.eng.activity.add(t, "app"),
+                      data_dir=self.eng.data_dir)
         s.data["account"] = self.p_acct.account()
-        for m in (m for m in self.eng.modules if m.listed):
-            s.module(m.id)["enabled"] = bool(self.p_addons.boxes[m.id].isChecked())
         folder = self.p_import.folder()
         if folder:
             s.data["old_companion_dir"] = folder

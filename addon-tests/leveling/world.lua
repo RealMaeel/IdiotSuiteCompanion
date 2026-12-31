@@ -52,7 +52,7 @@ time = os.time
 local later, clock = {}, 0
 C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
 function T.Settle() local n = 0; while #later > 0 and n < 1e6 do n = n + 1; table.remove(later, 1)() end end
-debugprofilestop = function() clock = clock + 0.05; return clock end
+debugprofilestop = function() clock = clock + 0.5; return clock end
 
 -- the character
 T.me = { level = 14, class = "PALADIN", id = 2, xp = 0, map = 1, x = 0.5, y = 0.5 }
@@ -71,6 +71,14 @@ C_Spell = { GetSpellName = function(id) return "Spell" .. id end, GetSpellTextur
 C_Item = {
   GetItemInfo = function(id) return "Blade " .. id, "item:" .. id, 2, 20, 10, "", "", 1, "INVTYPE_2HWEAPON" end,
   GetItemStats = function() return { ITEM_MOD_STRENGTH_SHORT = 9 } end, RequestLoadItemDataByID = function() end,
+}
+
+-- talents: T.ranks = { [definition ID] = rank }, or nil while the game doesn't say
+C_ClassTalents = { GetActiveConfigID = function() return T.ranks and 1 end }
+C_Traits = {
+  GetConfigInfo = function() return { treeIDs = { 1 } } end, GetNodeInfo = function(_, id) return { currentRank = T.ranks[id] or 0, activeEntry = { entryID = id } } end,
+  GetTreeNodes = function() local out = {}; for id in pairs(T.ranks) do out[#out + 1] = id end; return out end,
+  GetEntryInfo = function(_, id) return { definitionID = id } end, GetDefinitionInfo = function(id) return { spellID = id } end,
 }
 
 -- the world: zone 10 is map 1, zone 40 is map 2, both 4000 by 3000 yards and next to each other

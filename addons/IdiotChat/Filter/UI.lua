@@ -839,6 +839,11 @@ function UI.Refresh()
 end
 
 -- tab: open on that tab (1 = Review). toggle: also close it if it's already open.
+function UI.Close()
+  if win then win:Hide() end
+  if simple then simple:Hide() end
+end
+
 function UI.Toggle(tab, toggle)
   if not win and not useSimple then
     local ok, err = pcall(CreateMainWindow)
@@ -941,6 +946,7 @@ local function Slash(input)
   local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
   local s = ns.db.settings
+  if ns.IsOff() then return IdiotSuiteButton.SayOff("The chat filter") end
   if cmd == "" then
     UI.Toggle()
   elseif cmd == "settings" or cmd == "options" then

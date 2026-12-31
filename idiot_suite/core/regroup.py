@@ -30,7 +30,8 @@ ALSO = {"IdiotLeveling": ("IdiotCheck_MobStats",)}
 
 # A part the player didn't have starts turned off: old addon -> (its saved variable, what to call it, the settings).
 OFF = {
-    "IdiotFilter": ("IdiotFilterDB", "the chat filter", {"settings": ("enabled", "autoChatLog", "showPill")}),
+    "IdiotFilter": ("IdiotFilterDB", "the chat filter", {"parts": ("filter",)}),
+    "IdiotFilter_Notes": ("IdiotFilterNotesDB", "player notes", {"parts": ("notes",)}),
     "IdiotCheck_Range": ("IdiotCheckRangeDB", "range bars and buff reminders",
                          {"range": ("enabled",), "reminders": ("enabled",)}),
     "IdiotCheck_MobStats": ("IdiotCheckMobStatsDB", "Mob Stats", {"settings": ("enabled", "autoCombatLog", "recordBags")}),
@@ -208,6 +209,7 @@ def move(wow_dir, bundle, data_dir, say):
         say(f"{paths.SUITE_ADDONS[new]} is in, made from {' and '.join(titles)}. Your settings came along.")
         off = [name for _, name, _ in _parts_off(new, have)]
         if off:
-            say(f"It also has {' and '.join(off)}, which you didn't have before, so that starts turned off.")
+            say(f"It also has {' and '.join(off)}, which you didn't have before, so that starts turned off. "
+                "In the game: Options > AddOns > Idiot Suite.")
     say(f"A backup of the old addons and their saved data is in {backup}.")
     return done

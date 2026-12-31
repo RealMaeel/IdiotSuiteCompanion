@@ -1,6 +1,6 @@
 """Addons tab: the Idiot Suite addons that come with the companion, what you have, and installing or updating them.
-Below that, the checkup: which of all your addons do the same job, and which to turn off."""
-from PySide6.QtCore import Qt
+Ticking says which ones you want. Below that, the checkup: which of all your addons do the same job, and which to turn off."""
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QScrollArea,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -32,11 +32,12 @@ class AddonsTab(QWidget):
     def __init__(self, win):
         super().__init__()
         self.win, self.eng = win, win.eng
+        self.choice, self._drawing = {}, False  # addon -> wanted, for the ticks changed but not applied yet
         self.found, self._seen, self.show_kept = None, None, False  # the overlaps, and what they were worked out from
         lay = QVBoxLayout(self)
-        note = QLabel("The Idiot Suite addons come with the companion. Updating keeps what the companion has learned "
-                      "(Chat Filter model, Mob Stats data, gear weights) and your settings. If WoW is open while you "
-                      "install, close it and start it again.")
+        note = QLabel("Tick the addons you want, then press the button. Your settings and what the companion has learned are "
+                      "kept, also for an addon you remove. To turn off just a part of an addon, use Options > AddOns > "
+                      "Idiot Suite in the game.")
         note.setWordWrap(True)
         lay.addWidget(note)
         self.table = QTableWidget(0, 4)
@@ -44,12 +45,13 @@ class AddonsTab(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.NoSelection)
+        self.table.itemChanged.connect(self._ticked)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         lay.addWidget(self.table)
         row = QHBoxLayout()
-        self.button = QPushButton("Install / update all")
-        self.button.clicked.connect(self.install_all)
+        self.button = QPushButton("All up to date")
+        self.button.clicked.connect(self.apply)
         row.addWidget(self.button)
         row.addStretch(1)
         lay.addLayout(row)
@@ -75,14 +77,28 @@ class AddonsTab(QWidget):
         self.eng.settings.data.setdefault("addons", {})["auto_update"] = bool(on)
         self.eng.settings.save()
 
-    def install_all(self):
+    def wanted(self, st):
+        """Whether an addon should be there: as ticked, else as it is now."""
+        return self.choice.get(st["name"], bool(st["installed"]))
+
+    def _ticked(self, item):
+        if self._drawing or item.column() != 0:
+            return
+        sts = addons.status(self.eng.settings.wow_dir)
+        if item.row() < len(sts):
+            self.choice[sts[item.row()]["name"]] = item.checkState() == Qt.Checked
+            # not from inside the item's own signal: the refresh replaces the item
+            QTimer.singleShot(0, lambda: self.refresh(force=True))
+
+    def apply(self):
         wow = self.eng.settings.wow_dir
         if not wow:
             self.msg.setText("Set your WoW Forever folder in Settings first.")
             return
         lines = []
-        res = addons.install_all(wow, say=lambda t: (lines.append(t), self.eng.activity.add(t, "app")),
-                                 data_dir=self.eng.data_dir)
+        res = addons.choose(wow, [st["name"] for st in addons.status(wow) if self.wanted(st)],
+                            say=lambda t: (lines.append(t), self.eng.activity.add(t, "app")), data_dir=self.eng.data_dir)
+        self.choice = {}
         if not res:
             lines.append("Everything is up to date.")
         elif wowproc.forever_running(wow):
@@ -161,12 +177,25 @@ class AddonsTab(QWidget):
             return
         self._check()
         sts = addons.status(self.eng.settings.wow_dir)
+        self._drawing = True
         self.table.setRowCount(len(sts))
+        count = {"Install": 0, "Update": 0, "Remove": 0}
         for i, st in enumerate(sts):
-            for j, text in enumerate((st["title"], st["installed"] or "-", st["bundled"] or "-",
-                                      ACTION_WORDS.get(st["action"], st["action"]))):
-                self.table.setItem(i, j, QTableWidgetItem(str(text)))
+            want, word = self.wanted(st), ACTION_WORDS.get(st["action"], st["action"])
+            if st["installed"] and not want:
+                count["Remove"] += 1
+                word = "Will be removed"
+            elif want and st["action"] in ("install", "update"):
+                count[st["action"].capitalize()] += 1
+                word = "Will be installed" if st["action"] == "install" else word
+            for j, text in enumerate((st["title"], st["installed"] or "-", st["bundled"] or "-", word)):
+                item = QTableWidgetItem(str(text))
+                if j == 0:
+                    item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+                    item.setCheckState(Qt.Checked if want else Qt.Unchecked)
+                self.table.setItem(i, j, item)
+        self._drawing = False
         self.table.setFixedHeight(self.table.horizontalHeader().height() + self.table.verticalHeader().length() + 4)
-        todo = sum(1 for st in sts if st["action"] in ("install", "update"))
-        self.button.setEnabled(bool(self.eng.settings.wow_dir) and todo > 0)
-        self.button.setText(f"Install / update ({todo})" if todo else "All up to date")
+        todo = [f"{word} {n}" for word, n in count.items() if n]
+        self.button.setEnabled(bool(self.eng.settings.wow_dir and todo))
+        self.button.setText(", ".join(todo).capitalize() or "All up to date")

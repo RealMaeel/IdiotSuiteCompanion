@@ -6,6 +6,12 @@ How to use the Idiot Suite addons and the companion app. To install them, see th
 
 **The companion:** [How it works](#how-the-companion-works) · [Tabs](#the-tabs) · [Optional AI model](#the-optional-ai-model) · [Several computers](#playing-on-several-computers) · [WoW's log files](#wows-log-files) · [Fixing problems](#fixing-problems)
 
+## Choosing what you use
+
+**Which addons:** setup asks which of the five you want. To change it later, close WoW, tick or untick them on the companion's **Addons** tab and press the button below the list. An addon you remove keeps its settings and what the companion learned for it, so nothing is lost if you want it back.
+
+**Which parts:** in the game, open Options > AddOns > **Idiot Suite** (or type `/isuite options`). Each addon has two or three switches there, for its main parts. Everything is on to begin with. A part that's off shows nothing, and keeps what it has saved.
+
 ## Idiot Chat
 
 Two parts: a chat filter and notes on players.

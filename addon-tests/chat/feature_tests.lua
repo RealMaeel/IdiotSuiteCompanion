@@ -269,6 +269,21 @@ for _, cmdline in ipairs({ "", "settings", "stats", "channels", "threshold 95", 
   check("slash '" .. cmdline .. "'", oks, errs)
 end
 
+-- the whole part turned off, and on again (pausing is something else: that keeps the pill)
+local offSaid
+IdiotSuiteButton = { SayOff = function(n) offSaid = n end }
+ns.UI.Toggle(1)
+ns.TurnOn(false)
+check("off: window and pill are gone", not IdiotFilterMain:IsShown() and not IdiotFilterPill:IsShown())
+local seenBefore = ns.session.passed + ns.session.hidden + ns.session.dimmed
+FILTER(nil, "CHAT_MSG_CHANNEL", "WTS boost cheap gold www", "Off Tester", "", "2. Trade", "", "", 0, 2, "Trade", 0, 987654, "g")
+check("off: chat isn't looked at", ns.session.passed + ns.session.hidden + ns.session.dimmed == seenBefore)
+SlashCmdList.IDIOTFILTER("")
+check("off: the command says so", offSaid == "The chat filter", offSaid)
+ns.TurnOn(true)
+FILTER(nil, "CHAT_MSG_CHANNEL", "WTS boost cheap gold www", "Off Tester", "", "2. Trade", "", "", 0, 2, "Trade", 0, 987654, "g")
+check("on again: pill back, chat looked at", IdiotFilterPill:IsShown() and ns.session.passed + ns.session.hidden + ns.session.dimmed > seenBefore)
+
 -- FALLBACK WINDOW when ScrollBox API is missing
 local saved = CreateScrollBoxListLinearView
 CreateScrollBoxListLinearView = nil

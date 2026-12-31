@@ -7,6 +7,7 @@
 ## SavedVariables: IdiotPrepDB, IdiotSuiteButtonDB
 
 IdiotSuiteStyle.lua
+IdiotSuiteButton.lua
 Core.lua
 Quests.lua
 TalentTrees.lua
@@ -20,4 +21,4 @@ GuideWindow.lua
 Window.lua
 Plates.lua
 Options.lua
-IdiotSuiteButton.lua
+Parts.lua

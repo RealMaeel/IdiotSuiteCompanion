@@ -44,7 +44,7 @@ function G.Reasons(plan, stay)
         Add("rewards", ("%d quest reward%s better than what you wear."):format(#stay.rewards, #stay.rewards == 1 and " that is" or "s that are"), true)
     end
     local bad = stay.killSecs > 0 and stay.badSecs / stay.killSecs or 0
-    if bad >= 0.15 then Add("hard", ("About %d%% of the fighting is against mobs that are bad for you."):format(bad * 100), false)
+    if bad >= 0.15 then Add("hard", ("About %.0f%% of the fighting is against mobs that are bad for you."):format(bad * 100), false)
     elseif stay.killSecs > 0 then Add("easy", "No mobs known to be bad for your class are in the way.", true) end
     return out
 end
@@ -102,7 +102,7 @@ local function Save(plan)
                       levels = math.floor(o.levels * 10 + 0.5) / 10, trip = math.floor(o.travel / 60 + 0.5), upgrades = {}, reasons = {},
                       bad = math.floor(100 * (o.killSecs > 0 and o.badSecs / o.killSecs or 0) + 0.5) }
         for _, r in ipairs(o.rewards) do
-            row.upgrades[#row.upgrades + 1] = ("%s (%s, %d%%)"):format(r.name, ns.Rewards.SLOT_NAMES[r.slot] or "?", math.max(r.gain * 100, 1))
+            row.upgrades[#row.upgrades + 1] = ("%s (%s, %.0f%%)"):format(r.name, ns.Rewards.SLOT_NAMES[r.slot] or "?", math.max(r.gain * 100, 1))
         end
         for _, r in ipairs(G.Reasons(plan, o)) do row.reasons[#row.reasons + 1] = r.key end
         mine.options[i] = row
@@ -316,16 +316,6 @@ function G.SpellName(e)
 end
 
 ---------------------------------------------------------------------------------------------- events
-
-function G.Set(on)
-    IdiotPrepDB.guide = on and true or false
-    if on then
-        if G.Mine().tracker then G.Replan() end
-    else
-        G.Point()
-    end
-    Changed()
-end
 
 ns.On("PLAYER_LOGIN", function()
     if G.On() and G.Mine().tracker then C_Timer.After(5, function() G.Replan() end) end

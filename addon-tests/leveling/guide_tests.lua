@@ -1,0 +1,130 @@
+-- Leveling guide: the plan over time, the companion's pick, the window and the next stop (texlua / Lua 5.3)
+local T = dofile("addon-tests/leveling/world.lua")
+local check, Q = T.check, T.Quest
+for id = 1, 8 do Q(id, 10, { reward = id == 3 and 501 }) end
+for id = 21, 27 do Q(id, 40, { xp = 1250 }) end
+IdiotSuiteButton = { SayOff = function(t) T.off = t end }
+local ns = T.Load()
+local G = ns.Guide
+local function First() return G.plan.stays[1] end
+local function Texts(list) local out = {}; for _, r in ipairs(list.rows) do if r.shown then out[#out + 1] = r.text.text end end; return table.concat(out, "\n") end
+local function Row(list, text) for _, r in ipairs(list.rows) do if r.shown and r.text.text:find(text, 1, true) then return r end end end
+
+ns.GuideCommand("guide")
+local win = IdiotLevelingGuide
+check("it says so while it works", win.empty.text:find("Working", 1, true))
+T.Settle()
+check("the window shows the route", win.empty.text == "" and Row(win.leftWell.list, "Darkwood") and Row(win.leftWell.list, "Westhill"))
+local right = Texts(win.rightWell.list)
+check("with reasons, the reward and the stops", right:find("You're already there", 1, true) and right:find("Blade 501", 1, true) and right:find("Take Quest", 1, true))
+local r = Row(win.rightWell.list, "Blade 501")
+r.scripts.OnEnter(r)
+check("the reward has its tooltip", T.tip == "item501")
+
+-- the player's choice
+r = Row(win.leftWell.list, "Westhill")
+r.scripts.OnClick(r)
+check("another zone can be put first", win.go.shown and win.go.text == "Go here first")
+win.go.scripts.OnClick(win.go)
+T.Settle()
+check("and is", First().zone == 40 and G.Mine().picked == 40 and Texts(win.rightWell.list):find("You chose this zone", 1, true))
+win.go.scripts.OnClick(win.go)
+T.Settle()
+check("and taken back", First().zone == 10 and not G.Mine().picked and win.go.text ~= "Go here first")
+
+-- the companion's pick
+local mine = G.Mine()
+check("the companion gets the good zones as plain facts", mine.class == "PALADIN" and mine.level == 14 and #mine.options == 2
+  and mine.options[1].name == "Darkwood" and mine.options[1].upgrades[1]:find("Blade 501 %(weapon") and #mine.options[1].reasons > 0)
+local function Pick(o) IdiotLeveling_Picks = { format = 1, chars = { ["Player-1-1"] = o } }; G.Replan(); T.Settle() end
+Pick({ level = 14, zone = 40, why = { "easy", "grind", "nonsense" } })
+right = Texts(win.rightWell.list)
+check("the AI's pick is followed", First().zone == 40 and right:find("Picked by your local AI", 1, true))
+check("with only those of its reasons that are true", right:find("No mobs known to be bad", 1, true) and not right:find("Few good quests", 1, true))
+Pick({ level = 5, zone = 10, why = {} })
+check("an old pick isn't", First().zone == 40 and not Texts(win.rightWell.list):find("local AI", 1, true))
+Pick({ level = 14, zone = 99, why = {} })
+check("nor a zone that isn't an option", First().zone == 40)
+Pick({ level = 14, zone = 10, why = "x" })
+check("bad reasons do no harm", First().zone == 10)
+mine.started = true
+Pick({ level = 14, zone = 40, why = {} })
+check("a pick doesn't pull you out of a zone you've started", First().zone == 10)
+for _, bad in ipairs({ 5, "x", { format = 1 }, { format = 2, chars = {} }, { format = 1, chars = { ["Player-1-1"] = 7 } } }) do
+  IdiotLeveling_Picks = bad; G.Replan(); T.Settle()
+end
+check("nor does a broken file break anything", First().zone == 10 and not T.said, T.said)
+IdiotLeveling_Picks = nil
+
+-- the next stop
+ns.GuideCommand("next")
+check("the next stop gets a pin on the map", T.pin and T.pin.map == 1 and G.Mine().tracker)
+local stop = G.NextStop()
+local id = (stop.start[1] or stop.work[1]).q.id
+for _, a in ipairs(stop.start) do T.log[a.q.id] = true end
+T.me.x, T.me.y = stop.mx / 100, stop.my / 100
+T.Fire("QUEST_ACCEPTED"); T.Settle()
+local now = G.NextStop()
+check("taking the quests moves on to the next thing", now ~= stop and #now.start + #now.work + #now.finish > 0 and not (now.start[1] and now.start[1].q.id == id))
+T.done[id], T.log[id] = true, nil
+T.Fire("QUEST_TURNED_IN"); T.Settle()
+local again = false
+for _, s in ipairs(First().stops) do for _, a in ipairs(s.start) do again = again or a.q.id == id end end
+check("a quest that is done doesn't come back", not again)
+local skip = G.NextStop()
+G.Skip(); T.Settle()
+check("a stop can be skipped", G.NextStop() ~= skip and win.unskip.shown and next(G.Mine().skip))
+win.unskip.scripts.OnClick(win.unskip); T.Settle()
+check("and brought back", not next(G.Mine().skip) and not win.unskip.shown)
+T.me.level = 15
+T.Fire("PLAYER_LEVEL_UP"); T.Settle()
+check("a level later it is worked out anew", First().from == 15)
+for q in pairs(T.quests) do if T.quests[q].zoneOrSort == 10 then T.done[q], T.log[q] = true, nil end end
+T.Fire("QUEST_TURNED_IN"); T.Settle()
+check("a finished zone gives way to the next one", First().zone == 40)
+ns.GuideCommand("next")
+check("hiding the next stop takes the pin away", not T.pin and not G.Mine().tracker)
+TomTom = { AddWaypoint = function(_, map, x, y, o) T.arrow = o.title; return 7 end, RemoveWaypoint = function(_, uid) if uid == 7 then T.arrow = nil end end }
+ns.GuideCommand("next")
+check("with TomTom it's TomTom's arrow", T.arrow and not T.pin)
+
+-- the class page
+ns.GuideCommand("class")
+check("without the game's word on talents, the whole order", Texts(win.leftWell.list):find("The game didn't say", 1, true))
+T.ranks = { [ns.Talents.Find("PALADIN", 3, "Benediction")[1]] = 3 }
+ns.GuideRefresh()
+local left
+left, right = Texts(win.leftWell.list), Texts(win.rightWell.list)
+check("the class page: talents and spells", left:find("^Your next talents\nBenediction 5/5\nConviction 3/3") and Row(win.leftWell.list, "Benediction").side.text == "now" and right:find("In a fight, first things first", 1, true) and right:find("Spell20271", 1, true))
+check("spells of later levels are listed as coming up", right:find("Coming up", 1, true) and Row(win.rightWell.list, "Spell7294").side.text == "level 16")
+win.specs.buttons[2].scripts.OnClick(win.specs.buttons[2])
+check("another spec can be read, and is remembered", Texts(win.rightWell.list):find("Spell1311649", 1, true) and G.Mine().page == "protection")
+for level = 1, 60 do
+  T.me.level = level
+  for i = 1, 3 do win.specs.buttons[i].scripts.OnClick(win.specs.buttons[i]) end
+end
+check("it works at every level", win.empty.text == "")
+T.me.level, T.me.class, T.me.id = 15, "ROGUE", 4
+ns.GuideRefresh()
+check("a class without a page says so", win.empty.text:find("no page for rogues", 1, true) and not win.leftWell.shown)
+T.me.class, T.me.id = "PALADIN", 2
+
+-- off, and no database
+ns.TurnOnGuide(false)
+check("off: window and arrow are gone", not win.shown and not T.arrow)
+G.plan = nil
+ns.GuideCommand("guide")
+T.Fire("PLAYER_LOGIN"); T.Fire("QUEST_ACCEPTED"); T.Settle()
+check("and nothing is worked out", T.off and not win.shown and not G.plan)
+ns.TurnOnGuide(true); T.Settle()
+check("on again: the next stop is back", T.arrow and G.plan)
+local lib = T.lib
+T.lib, G.plan, G.base = nil, nil, nil
+ns.GuideCommand("guide"); T.Settle()
+check("without QuestieDB it says what is needed", win.empty.text:find("Install and enable QuestieDB", 1, true))
+ns.GuideCommand("class")
+check("but the class page still works", win.empty.text == "" and win.leftWell.shown)
+T.lib, T.me.level = lib, 60
+ns.GuideCommand("guide"); T.Settle()
+check("level 60 has nowhere to go", win.empty.text:find("highest level", 1, true))
+T.End()

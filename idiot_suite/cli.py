@@ -9,6 +9,7 @@
   python -m idiot_suite set wow_dir "C:\\...\\_forever_"     change a setting (dotted keys work)
   python -m idiot_suite import-old "C:\\...\\companion"      import data from the old scripts
   python -m idiot_suite addons [--install]                 show (or install/update) the bundled addons
+  python -m idiot_suite addons --only IdiotGear IdiotChat  have just these: installs them, removes the others
   python -m idiot_suite gear-install [--zip wowsimcli_windows_amd64.zip]   install the sim engine
 """
 import argparse
@@ -118,6 +119,15 @@ def cmd_addons(args):
     if not wow:
         print("WoW folder not set. Use: set wow_dir \"C:\\...\\_forever_\"")
         return 2
+    if args.only:
+        wanted = [n for n in paths.SUITE_ADDONS if n.lower() in {a.lower().replace(" ", "") for a in args.only}]
+        if len(wanted) != len(set(a.lower().replace(" ", "") for a in args.only)):
+            print("Choose from: " + ", ".join(paths.SUITE_ADDONS))
+            return 2
+        res = addons.choose(wow, wanted, say=print, data_dir=eng.data_dir)
+        if not res:
+            print("Those are the ones you have, and they're up to date.")
+        return 1 if any(err for _, _, err in res) else 0
     if args.install:
         res = addons.install_all(wow, say=print, data_dir=eng.data_dir)
         if not res:
@@ -158,6 +168,7 @@ def main(argv=None):
     p.add_argument("value")
     p = sub.add_parser("addons", help="show the bundled addons, or install/update them with --install")
     p.add_argument("--install", action="store_true")
+    p.add_argument("--only", nargs="+", metavar="ADDON", help="have just these: installs them, removes the others")
     p = sub.add_parser("gear-install", help="install the WoWSims sim engine (downloads it, or from --zip)")
     p.add_argument("--zip", default="", help="a wowsimcli zip you downloaded yourself")
     p = sub.add_parser("import-old", help="import data from the old companion scripts")

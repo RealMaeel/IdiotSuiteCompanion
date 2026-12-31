@@ -540,9 +540,19 @@ local function Respond(e, author, ...)
   return false
 end
 
+-- Pausing (enabled) is for a while and shows on the pill. This is for players who don't want the filter at all.
+function ns.IsOff() return ns.db.parts ~= nil and ns.db.parts.filter == false end
+
+function ns.TurnOn(on)
+  ns.db.parts = { filter = on and true or false }
+  ns.SetChatLog(ns.db.settings.autoChatLog)
+  if ns.Options and ns.Options.UpdatePill then ns.Options.UpdatePill() end
+  if not on and ns.UI and ns.UI.Close then ns.UI.Close() end
+end
+
 local function ChannelFilter(frame, event, msg, author, ...)
   local db = ns.db
-  if not db or not db.settings.enabled then return false end
+  if not db or not db.settings.enabled or ns.IsOff() then return false end
   if isSecret(msg) or isSecret(author) then return false end
   if type(msg) ~= "string" or type(author) ~= "string" then return false end
   local channelName, _, _, _, _, baseName, _, lineID, guid = select(2, ...)
@@ -566,6 +576,7 @@ end
 -- WoW writes chat to Logs\WoWChatLog.txt while logging is on. Only turn it off again if we turned it on.
 function ns.SetChatLog(on)
   if not LoggingChat then return end
+  on = on and not ns.IsOff()
   local ok, active = pcall(LoggingChat)
   if not ok then return end
   -- remembered in saved data, so it still knows after a /reload that it was the one who turned it on
@@ -602,7 +613,7 @@ local whisperSeen = {} -- lineID -> true/false (the filter runs once per chat wi
 
 local function WhisperFilter(frame, event, msg, author, ...)
   local db = ns.db
-  if not db or not db.settings.enabled or not db.settings.blockRecruitWhispers then return false end
+  if not db or not db.settings.enabled or ns.IsOff() or not db.settings.blockRecruitWhispers then return false end
   if isSecret(msg) or isSecret(author) then return false end
   if type(msg) ~= "string" or type(author) ~= "string" then return false end
   local _, _, _, flags, _, _, _, _, lineID, guid = ...
@@ -819,7 +830,7 @@ ev:SetScript("OnEvent", function(self, event, arg1, arg2)
     if ns.db and type(arg2) == "string" and not isSecret(arg2) then
       local k = ns.Key(arg2)
       if k then ns.talkedTo[k] = time() end -- a conversation: never filter their whispers
-      if ns.db.settings.learnLive then ns.Signals.Positive(arg2, "whisper") end
+      if ns.db.settings.learnLive and not ns.IsOff() then ns.Signals.Positive(arg2, "whisper") end
     end
   end
 end)
