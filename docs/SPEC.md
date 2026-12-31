@@ -150,7 +150,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   and `/istash` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
   bank when it is opened; counts older than a day say how old they are. Only what can be mailed is shown: nothing soulbound, and only
   characters of the same realm and faction, as Forever's mail works. Vendors come from QuestieDB at run time, never
-  bundled. It doesn't send mail. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
+  bundled. A shopping plan (`Plan.lua`, `/istash plan`) keeps "make N of this" for every character on the account: crafters keep their
+  own materials first, the rest is shared out over the others once, across all plans, so amounts add up exactly. Sent mail (`Mail.lua`)
+  counts as on its way when the game confirms it, and opening the crafter's mailbox replaces that with what is really there.
+  It can fill in the mail, but the player always presses Send. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
   no account bank yet, so none is read. "For leveling" (`/istash level`) lists what the other characters hold that the
   professions' leveling route still needs. The route is ItemTree's, read at run time through its public API and never copied; ItemTree
   already picks the cheapest recipes at auction prices, but doesn't count other characters. The same view shows each profession's next

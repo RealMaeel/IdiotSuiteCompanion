@@ -6,6 +6,7 @@ local W, PAD, SHOWN = 280, 12, 3
 local TABS, GAP = 58, 4   -- the window's own side tabs on its right, and the space left on its left
 local panel, form
 local times = 1          -- how many of the recipe to count for
+local planned            -- what the plan for it had left when last shown
 
 ---------------------------------------------------------------------------------------------- what is missing
 
@@ -38,6 +39,8 @@ function ns.Needs(recipeID, times)
         m.name, m.have = ns.ItemName(m.id), usable
         m.missing = math.max(m.need - usable, 0)
         m.bank = usable > bags and 0 or bank
+        local me = IdiotStashDB.chars[UnitGUID("player")]
+        m.mail = me and me.mail and me.mail[m.id] or 0
         m.others, m.vendors = ns.Others(m.id), ns.Sellers(m.id)
     end
     return out
@@ -47,6 +50,7 @@ end
 function ns.SourceLines(m)
     local lines = {}
     if m.bank > 0 then lines[#lines + 1] = ("%sYour bank:|r %d"):format(GREEN, m.bank) end
+    if m.mail > 0 then lines[#lines + 1] = ("%sYour mailbox:|r %d"):format(GREEN, m.mail) end
     for i = 1, math.min(#m.others, SHOWN) do
         local c = m.others[i]
         lines[#lines + 1] = ("%s%s:|r %s%s%s|r"):format(TEAL, c.name, ns.Split(c), GRAY, ns.Ago(c.seen))
@@ -195,12 +199,37 @@ local function Build(parent)
     panel.count:SetPoint("LEFT", panel.less, "RIGHT", 6, 0)
     panel.more = Step("+", 1, "More")
     panel.more:SetPoint("LEFT", panel.count, "RIGHT", 6, 0)
+    panel.plan = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    panel.plan:SetSize(92, 20)
+    panel.plan:SetPoint("TOPRIGHT", -PAD, -32)
+    panel.plan:SetScript("OnClick", function()
+        local p = ns.PlanFor(ns.recipe)
+        if not p or ns.PlanLeft(p) ~= times then ns.StartPlan(ns.recipe, times, ns.recipeName) end
+        ns.TogglePlan(true)
+        ns.RefreshRecipe()
+    end)
+    panel.plan:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Shopping plan")
+        GameTooltip:AddLine("Remembers what you want to make here. Every character you log in to is told exactly what to send, "
+            .. "and what is already in the mail isn't asked for again.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    panel.plan:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 function ns.RefreshRecipe()
     if not form then return end
     local info = form:GetRecipeInfo()
-    if info and info.recipeID ~= ns.recipe then ns.recipe, times = info.recipeID, 1 end
+    if info and info.recipeID ~= ns.recipe then
+        local p = ns.PlanFor(info.recipeID)
+        ns.recipe, ns.recipeName, times = info.recipeID, info.name, p and math.max(ns.PlanLeft(p), 1) or 1
+        planned = nil
+    end
+    local p = ns.recipe and ns.PlanFor(ns.recipe)
+    local left = p and ns.PlanLeft(p)
+    if left and planned == times then times = left end    -- crafting one counts the number down
+    planned = left
     local plan = IdiotStashDB.panel and info and ns.planning
     local needs = IdiotStashDB.panel and info and (plan and {} or ns.Needs(info.recipeID, times))
     local learn = plan and ns.PathRows(info.recipeID) or needs and ns.LearnRows(info) or {}
@@ -214,6 +243,8 @@ function ns.RefreshRecipe()
     panel.title:SetText(plan and "Cheapest next" or "Where to get it")
     panel.swap:SetText(plan and "This recipe" or "Cheapest next")
     for _, w in ipairs({ panel.less, panel.count, panel.more }) do w:SetShown(not plan) end
+    panel.plan:SetShown(not plan and #needs > 0)
+    panel.plan:SetText(not p and "Start plan" or left ~= times and "Update plan" or "Show plan")
     local y = plan and 34 or 60
     for i, m in ipairs(needs) do
         m.text = ("%s  %s%d / %d|r"):format(m.name, m.missing == 0 and GREEN or AMBER, m.have, m.need)

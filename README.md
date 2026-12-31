@@ -18,7 +18,7 @@ Free addons for **World of Warcraft: Forever**, and a Windows app that makes the
 | **Idiot Check - Mob Stats** | HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icmob` |
 | **Idiot Check - Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. | `/icgear` |
 | **Idiot Prep** | Quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/iprep` |
-| **Idiot Stash** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. Also the cheapest next crafts for leveling a profession, and where to learn recipes and skill tiers. | `/istash` |
+| **Idiot Stash** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. A shopping plan tells each character exactly what to send. Also the cheapest next crafts for leveling a profession, and where to learn recipes and skill tiers. | `/istash` |
 
 They share one minimap button. `/isuite` shows or hides it.
 
