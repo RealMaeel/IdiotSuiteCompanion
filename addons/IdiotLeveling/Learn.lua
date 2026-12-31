@@ -51,7 +51,7 @@ function L.Said(rec) return rec.hard or rec.long or rec.bad or rec.did end
 -- why the guide doesn't have this quest in the zone it is in now; nil when it has it, or when the zone isn't the guide's
 local function LeftOut(plan, id)
     local stay = plan.stays and plan.stays[1]
-    if not stay or stay.grind or ns.Route.HereZone(plan) ~= stay.zone then return nil end
+    if not stay or stay.grind or stay.goal or ns.Route.HereZone(plan) ~= stay.zone then return nil end
     for why, list in pairs(ns.Route.LeftOut(plan, stay)) do
         for _, q in ipairs(list) do if q.id == id then return why end end
     end

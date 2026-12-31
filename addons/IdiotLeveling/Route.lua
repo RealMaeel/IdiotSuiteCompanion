@@ -370,7 +370,11 @@ local function Usual(entity, ids, home)
     return a and (b and b.n * 3 >= a.n and b.n > 1 and a.name .. " or " .. b.name or a.name) or nil
 end
 
-local function Read(lib, me, id)
+-- the capitals of the other side
+local FOES = { A = { [1637] = true, [1497] = true, [1638] = true }, H = { [1519] = true, [1537] = true, [1657] = true } }
+
+-- from, to: where it can be got and handed in when that isn't with someone outside (an item, a dungeon)
+local function Read(lib, me, id, from, to)
     local Q = lib.Quest
     local sort = Q.zoneOrSort(id) or 0
     if EVENT_SORTS[sort] then return nil end
@@ -399,6 +403,8 @@ local function Read(lib, me, id)
     end
     local side = (UnitFactionGroup("player") or ""):sub(1, 1)
     q.start, q.finish = People(Q.startedBy(id), side), People(Q.finishedBy(id), side)
+    if from and #q.start == 0 then q.start = from end
+    if to and #q.finish == 0 then q.finish = to end
     if #q.finish == 0 or (#q.start == 0 and not q.active) then return nil end
     home = home or q.finish[1].zone
     local o = Q.objectives(id) or {}
@@ -406,8 +412,16 @@ local function Read(lib, me, id)
     local only = #(o[1] or {}) + #(o[2] or {}) + #(o[3] or {}) + #(o[5] or {}) == 1 and select(2, text:gsub("%d+", "")) == 1
         and tonumber(text:match("%d+")) or nil
     if only and (only < 1 or only > 40) then only = nil end
+    -- someone of your own side who isn't to be fought: talk to them
+    local low = text:lower()
+    local peace = not (low:find("slay") or low:find("kill") or low:find("defeat") or low:find("beat ")) and (low:find("speak") or low:find("learn") or low:find("inspect"))
     for _, e in ipairs(o[1] or {}) do
-        q.work[#q.work + 1] = KillWork(lib, me, { e[1] }, CountIn(text, lib.Npc.name(e[1])) or only, home)
+        local friends = peace and lib.Npc.friendlyToFaction(e[1])
+        if friends and friends:find(side, 1, true) then
+            local spots, inside = Spots(lib.Npc, { e[1] }, home)
+            local name = lib.Npc.name(e[1]) or "?"
+            q.work[#q.work + 1] = { kind = "go", name = name, say = (low:find("inspect") and "Look at " or "Talk to ") .. name, spots = spots, inside = inside, each = 15, count = 1 }
+        else q.work[#q.work + 1] = KillWork(lib, me, { e[1] }, CountIn(text, lib.Npc.name(e[1])) or only, home) end
     end
     for _, e in ipairs(o[5] or {}) do
         q.work[#q.work + 1] = KillWork(lib, me, e[1], CountIn(text, e[3]) or CountIn(text, lib.Npc.name(e[2])) or only, home)
@@ -475,6 +489,10 @@ local function Read(lib, me, id)
         q.work[1] = { kind = "go", name = q.name, spots = #q.start > 0 and q.start or q.finish, each = 150, count = 1, slow = true }
     end
     for _, w in ipairs(q.work) do
+        -- what the other side meets in its own capital isn't for you: a demon to be summoned comes at your trainer's
+        local foes = FOES[side] or {}
+        for i = #w.spots, 1, -1 do if foes[w.spots[i].zone] then table.remove(w.spots, i); w.home = true end end
+        if w.home and #w.spots == 0 then w.spots = #q.start > 0 and q.start or q.finish end
         q.group = q.group or w.elite or w.inside
         if #w.spots == 0 then q.odd, q.lost = true, true end               -- Learn.lua may know where
     end
@@ -487,6 +505,8 @@ local function Read(lib, me, id)
     if parent ~= 0 then q.parent = parent end
     return q
 end
+
+R.Read, R.Travel = Read, Travel
 
 ---------------------------------------------------------------------------------------------- the simulation
 
@@ -593,7 +613,7 @@ local function Suits(plan, s, q, zone)
     if left == 0 then return InZone(q.finish, zone) end                 -- only talking or handing in: quick, and it often opens more
     -- slower than just killing mobs: leave it
     local xp = R.QuestXp(q, s.level) + kills * KillXp(s.level)
-    return q.keep or xp / (secs + 40) >= (plan.slack or 0.6) * R.GrindRate(plan.me, s.level)
+    return q.keep or q.must or xp / (secs + 40) >= (plan.slack or 0.6) * R.GrindRate(plan.me, s.level)
 end
 
 -- The other zone a quest is all about, when it can be taken here and is only an errand there
@@ -872,6 +892,7 @@ function R.Stay(plan, s, zone, breathe, way)
             a.wait = way.wait and a.kind == "work" and Coming(plan, s, zone, a, mine) or 0
             if a.wait > 0 then v = v * (1 + way.wait * a.wait) end
             if s.aim and s.aim.c == a.at.c and Dist(s.aim, a.at) <= HERE then v = v * 0.7 end    -- no going back and forth
+            if a.q.must then v = v * 0.7 end                             -- a class quest, a mount or a key: sooner than the rest
             if not best or v < score or (v == score and a.q.id < best.q.id) then best, score = a, v end
         end
         -- something to hand in that is closer goes first. A clear bit closer, so it doesn't jump back and forth halfway.

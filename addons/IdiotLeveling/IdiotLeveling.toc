@@ -15,6 +15,7 @@ Talents.lua
 Classes.lua
 Rewards.lua
 Route.lua
+Goals.lua
 GuidePicks.lua
 GuideFixes.lua
 Guide.lua

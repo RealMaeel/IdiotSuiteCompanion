@@ -102,11 +102,16 @@ local function Count(buy)
     local n = buy and #buy.items or 0
     return n > 0 and n .. (n == 1 and " item" or " items") or nil
 end
-local function StayShop(stay) return stay and not stay.grind and ns.ToBuy(stay.zone) or nil end
+local function StayShop(stay) return stay and not stay.grind and not stay.goal and ns.ToBuy(stay.zone) or nil end
 
 -- how much of a zone is done: 0 to 1, handed in, all; nil when there is nothing to count
 local function Part(plan, stay)
     if stay.grind then return nil end
+    if stay.goal then
+        local done, all = ns.Goals.Count(stay.goal.dungeon and stay.goal.quests or {})
+        if all > 0 then return done / all, done, all end
+        return nil
+    end
     local done, all = ns.Route.Progress(plan, stay.zone)
     if all > 0 then return done / all, done, all end
 end
@@ -167,6 +172,32 @@ local function ShopLines(plan, stay, Add)
         buy.quests == 1 and "quest" or "quests"), { dim = true, button = { "Open shopping list", function() ns.OpenShopping(stay.zone) end } })
 end
 
+-- the stops one after another. first: it's the route you're on, so they can be clicked
+local function Stops(stay, first, Add)
+    if first and G.Rival() then
+        Add(IdiotSuiteStyle.text.need .. "!|r  " .. G.Rival() .. " moves the arrow too. Click here to turn it off for this character. |cffffffff/qaa on|r brings it back.",
+            { click = G.StopRival })
+    end
+    Add(stay.goal and "The way there" or "Stops, in order", { head = true, side = first and "click one to point the arrow at it" or nil })
+    local zone = not stay.goal and stay.zone or nil
+    for i, stop in ipairs(stay.stops) do
+        if i > 12 and win.more ~= stay.zone then
+            Add(("and %d more after these, click to show them"):format(#stay.stops - 12), { dim = true,
+                click = function() win.more = stay.zone; ns.GuideRefresh() end })
+            break
+        end
+        local parts = {}
+        for _, l in ipairs(G.StopLines(stop)) do
+            parts[#parts + 1] = STOP[l.kind] .. (l.icon or "") .. l.text .. (l.count and " (" .. l.count .. ")" or "") .. G.Tag(l, stay)
+        end
+        local other = stop.inside and "Inside " .. stop.inside.name .. ": " or stop.zone ~= zone and G.ZoneName(stop.zone) .. ": " or ""
+        if stay.goal then zone = not stop.inside and stop.zone or nil end   -- a zone is named where the way goes on to another one
+        Add(("%s%d.|r %s"):format(IdiotSuiteStyle.text.accent, i, other .. table.concat(parts, "; ")), {
+            side = ("%.0f, %.0f"):format(stop.mx, stop.my), selected = first and G.Mine().arrow and stop == G.Target(),
+            click = first and function() G.PointTo(stop) end or nil })
+    end
+end
+
 local function StayDetail(plan, stay)
     local T, out = IdiotSuiteStyle.text, {}
     local function Add(text, more)
@@ -194,24 +225,7 @@ local function StayDetail(plan, stay)
         end
     end
     if #stay.stops > 0 then
-        if first and G.Rival() then
-            Add(T.need .. "!|r  " .. G.Rival() .. " moves the arrow too. Click here to turn it off for this character. |cffffffff/qaa on|r brings it back.",
-                { click = G.StopRival })
-        end
-        Add("Stops, in order", { head = true, side = first and "click one to point the arrow at it" or nil })
-        for i, stop in ipairs(stay.stops) do
-            if i > 12 and win.more ~= stay.zone then
-                Add(("and %d more after these, click to show them"):format(#stay.stops - 12), { dim = true,
-                    click = function() win.more = stay.zone; ns.GuideRefresh() end })
-                break
-            end
-            local parts = {}
-            for _, l in ipairs(G.StopLines(stop)) do parts[#parts + 1] = STOP[l.kind] .. (l.icon or "") .. l.text .. (l.count and " (" .. l.count .. ")" or "") end
-            local other = stop.zone ~= stay.zone and G.ZoneName(stop.zone) .. ": " or ""
-            Add(("%s%d.|r %s"):format(T.accent, i, other .. table.concat(parts, "; ")), {
-                side = ("%.0f, %.0f"):format(stop.mx, stop.my), selected = first and G.Mine().arrow and stop == G.Target(),
-                click = first and function() G.PointTo(stop) end or nil })
-        end
+        Stops(stay, first, Add)
     end
     if (first or win.chosen:find("^zone")) and not stay.grind then
         local left = G.LeftOut(plan, stay)
@@ -223,6 +237,108 @@ local function StayDetail(plan, stay)
                 { click = more and function() win.more = stay.zone .. l[1]; ns.GuideRefresh() end or nil })
         end
     end
+    return out
+end
+
+---------------------------------------------------------------------------------------------- important quests and dungeons
+
+local MODES = { { nil, "All quests, for leveling" }, { "important", "Important quests" }, { "dungeon", "Dungeon quests" } }
+local function ModeName()
+    local show = (G.Choice() or {}).show
+    for i = 1, 3 do if MODES[i][1] == show then return MODES[i][2], i end end
+end
+local function SetMode(show)
+    win.chosen, win.more = nil, nil
+    G.Choose(show, show == "important" and "all" or nil)
+end
+local function ModeMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        local _, i = ModeName()
+        return SetMode(MODES[i % 3 + 1][1])
+    end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        for i = 1, 3 do
+            root:CreateRadio(MODES[i][2], function() return (G.Choice() or {}).show == MODES[i][1] end, function()
+                SetMode(MODES[i][1])
+                return MenuResponse and MenuResponse.CloseAll
+            end)
+        end
+    end)
+end
+
+-- rows for the leveling route's list: class quests, mounts and keys that are open now
+local function FirstLines(plan)
+    local lines, T = {}, IdiotSuiteStyle.text
+    for i, t in ipairs(ns.Goals and plan.goals and ns.Goals.First(plan) or {}) do
+        if i == 1 then lines[1] = { text = "Do these first", head = true } end
+        lines[#lines + 1] = { text = t.q.name .. "\n" .. T.dim .. ns.Goals.WORDS[t.kind] .. ", " .. ns.Goals.State(plan, nil, t.q) .. "|r",
+                              side = t.q.level > 0 and tostring(t.q.level) or nil, click = function() G.Choose("important", t.q.id) end }
+    end
+    return lines
+end
+
+local function GoalList(plan, choice)
+    local lines, T, O = {}, IdiotSuiteStyle.text, ns.Goals
+    local function Pick(key) return function() win.more = nil; G.Choose(choice.show, key) end end
+    if choice.show == "dungeon" then
+        lines[1] = { text = "Pick a dungeon", head = true }
+        for _, d in ipairs(plan.goals.dungeons) do
+            local done, all = O.Count(d.quests)
+            lines[#lines + 1] = { text = d.name .. "\n" .. (done == all and T.good .. "all " .. all .. " done" or T.dim .. ("%d of %d %s done"):format(done, all, all == 1 and "quest" or "quests")) .. "|r",
+                                  side = d.from and (d.from == d.to and tostring(d.from) or d.from .. "\226\128\147" .. d.to) or nil,
+                                  selected = choice.key == d.id, click = Pick(d.id) }
+        end
+        return lines
+    end
+    lines[1] = { text = "Everything you can do now", selected = choice.key == "all", click = Pick("all") }
+    for _, kind in ipairs(O.KINDS) do
+        local list, done = plan.goals[kind[1]], 0
+        for _, t in ipairs(list) do if O.State(plan, nil, t.q) == "done" then done = done + 1 end end
+        if #list > 0 then lines[#lines + 1] = { text = kind[2], head = true, side = ("%d of %d done"):format(done, #list) } end
+        for _, t in ipairs(list) do
+            local state, how = O.State(plan, nil, t.q)
+            if how ~= "done" then
+                lines[#lines + 1] = { text = t.q.name .. "\n" .. T.dim .. (t.opens and "opens " .. t.opens .. "\n" or "") .. state .. "|r",
+                                      side = t.q.level > 0 and tostring(t.q.level) or nil, selected = choice.key == t.q.id, click = Pick(t.q.id) }
+            end
+        end
+    end
+    return lines
+end
+
+local function GoalDetail(plan, stay)
+    local T, out, O, goal = IdiotSuiteStyle.text, {}, ns.Goals, stay.goal
+    local function Add(text, more)
+        more = more or {}
+        more.text = text
+        out[#out + 1] = more
+    end
+    Add(goal.name, { head = true })
+    local part, done, all = Part(plan, stay)
+    if part then Add(("%s%s|r of its quests done"):format(T.accent, Percent(part)), { part = part, side = ("%d of %d quests"):format(done, all) }) end
+    local t = goal.target
+    if t and t.opens then Add(("Opens %s."):format(t.opens) .. (t.q.id < 90000 and " That's how it is in Classic; Forever may differ." or "")) end
+    if t and t.new then Add("New in Forever, and little is known about it yet. Go by the quest text where it differs.", { dim = true }) end
+    if goal.dungeon and #stay.stops > 0 then Add("Get these quests first, then go in. \"The way there\" below has every step in order, and the arrow follows it.", { dim = true }) end
+    if #goal.quests == 0 then Add("Nothing to do here at your level. The list on the left says what comes later.") end
+    if #goal.quests > 0 then Add(#goal.quests == 1 and "The quest" or "The quests, and where to get them", { head = true }) end
+    for _, q in ipairs(goal.quests) do
+        local state, how = O.State(plan, stay, q)
+        local sign = how == "done" and T.good .. "+|r  " or how == "wait" and "" or T.accent .. ">|r  "
+        local text, names, to = state, {}, nil
+        if how == "ready" or how == "wait" then                         -- who gives it and where, and what has to be done before
+            text = O.Where(q) or state
+            for i, p in ipairs(O.Before(plan, q) or {}) do names[i] = p.name end
+            if #names > 0 then text = text .. "|r\n" .. T.need .. "Do first:|r " .. T.dim .. table.concat(names, ", ") end
+            if stay.blocked[q.id] or state:find("^from level") then text = text .. "|r\n" .. T.need .. (stay.blocked[q.id] or "From level " .. state:match("%d+")) end
+        end
+        for _, stop in ipairs(how == "ready" and stay.stops or {}) do
+            for _, a in ipairs(stop.start) do if a.q == q then to = stop end end
+        end
+        Add(("%s%s\n%s%s|r"):format(sign, q.name, T.dim, text), { side = q.level > 0 and "level " .. q.level or nil, dim = how == "done",
+            selected = to and G.Mine().arrow and to == G.Target(), click = to and function() G.PointTo(to) end or nil })
+    end
+    if #stay.stops > 0 then Stops(stay, true, Add) end
     return out
 end
 
@@ -276,7 +392,7 @@ local function Message(text, button, fn)
     win.empty:SetText(text)
     win.emptyButton:SetShown(button and true or false)
     if button then win.emptyButton:SetText(button); win.emptyButton:SetScript("OnClick", fn) end
-    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs, win.arrow, win.shop, win.bars, win.plates }) do if f then f:Hide() end end
+    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs, win.arrow, win.shop, win.back, win.bars, win.plates }) do if f then f:Hide() end end
 end
 
 local function Build()
@@ -289,16 +405,24 @@ local function Build()
     end, "tabs")
     win.tabs:SetPoint("TOPLEFT", S.PAD, -4)
     win.leftWell, win.rightWell = S.Well(win.body), S.Well(win.body)
-    win.leftWell:SetPoint("TOPLEFT", S.PAD, -38)
     win.leftWell:SetPoint("BOTTOMLEFT", S.PAD, S.PAD)
     win.leftWell:SetWidth(LEFT)
-    win.rightWell:SetPoint("TOPLEFT", win.leftWell, "TOPRIGHT", S.PAD, 0)
+    win.rightWell:SetPoint("TOPLEFT", LEFT + 2 * S.PAD, -38)
     win.rightWell:SetPoint("BOTTOMRIGHT", -S.PAD, S.PAD)
     for _, well in ipairs({ win.leftWell, win.rightWell }) do
         well.list = S.Scroll(well)
         well.list:SetPoint("TOPLEFT", 1, -1)
         well.list:SetPoint("BOTTOMRIGHT", -10, 1)
     end
+    -- what the route is for
+    win.mode = S.Button(win.body, "", LEFT, 24)
+    win.mode:SetPoint("TOPLEFT", S.PAD, -38)
+    win.mode.arrow = win.mode:CreateTexture(nil, "OVERLAY")
+    win.mode.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    win.mode.arrow:SetSize(12, 12)
+    win.mode.arrow:SetPoint("RIGHT", -6, -3)
+    win.mode:SetScript("OnClick", ModeMenu)
+    S.Tip(win.mode, "What the route is for", "All quests for leveling, only the important ones (class quests, mounts, keys), or the quests of one dungeon with all that comes before them.")
     win.shop = S.Button(win.body, "", 150, 22)
     win.shop:SetPoint("TOPRIGHT", -S.PAD, -8)
     win.shop:SetScript("OnClick", function() ns.OpenShopping(win.shopZone) end)
@@ -325,6 +449,9 @@ local function Build()
     S.Tip(win.next, "Next stop", "A small box with what to do next.")
     win.go = S.Button(win.footer, "", 170, 24)
     win.go:SetPoint("RIGHT", win.next, "LEFT", -8, 0)
+    win.back = S.Button(win.footer, "Back to leveling", 170, 24)
+    win.back:SetPoint("RIGHT", win.next, "LEFT", -8, 0)
+    win.back:SetScript("OnClick", function() SetMode(nil) end)
     win.unskip = S.Button(win.footer, "", 150, 24)
     win.unskip:SetPoint("RIGHT", win.go, "LEFT", -8, 0)
     win.unskip:SetScript("OnClick", G.Unskip)
@@ -352,19 +479,54 @@ local function ShowPlates(on)
     if on then win.bars:SetChecked(marks.hideBars == "combat") end
 end
 
+-- the switches below the lists
+local function Footer()
+    local mine, n = G.Mine(), 0
+    for _ in pairs(mine.skip or {}) do n = n + 1 end
+    n = n + (ns.Learn and ns.Learn.HowMany() or 0)
+    win.unskip:SetShown(n > 0)
+    win.unskip:SetText(("Bring back %d skipped"):format(n))
+    ShowPlates(true)
+    win.arrow:Show()
+    win.arrow:SetLabel(G.HasTomTom() and "TomTom arrow" or "Map pin")
+    win.arrow:SetChecked(mine.arrow and true or false)
+    win.next:Show()
+    win.next:SetText(mine.tracker and "Hide next stop" or "Show next stop")
+end
+
 local function ShowRoute()
     local lib, why = ns.Library()
     if not lib then
         return Message(why == "old" and "Update QuestieDB, then restart the game. The route needs a newer version of it."
             or "The route is worked out from the free QuestieDB addon. Install and enable QuestieDB, then restart the game.")
     end
-    if UnitLevel("player") >= ns.Route.MAX then return Message("You're at the highest level. Well done!") end
-    local plan = G.plan
+    local choice, plan = G.Choice(), G.plan
+    win.mode:SetShown(ns.Goals ~= nil)
+    win.mode:SetText(ModeName())
+    if not choice and UnitLevel("player") >= ns.Route.MAX then
+        return Message("You're at the highest level. Well done!" .. (ns.Goals and " The list at the top left also has important quests and dungeon quests." or ""))
+    end
     if not plan then
         if G.busy or not G.err then return Message("Working out your route...") end
         return Message("The route couldn't be worked out.", "Try again", function() G.Replan() end)
     end
+    if choice then
+        if not plan.goals then return Message("Looking for these quests...") end
+        local path = plan.stays[1]
+        path = choice.key and path and path.choice == choice and path or nil
+        Fill(win.leftWell.list, GoalList(plan, choice), LEFT - 12)
+        Fill(win.rightWell.list, path and GoalDetail(plan, path) or { { dim = true, text = choice.key and "Working out the way..."
+            or "Pick a dungeon on the left. You get its quests, and every quest that has to be done before them, in order, whatever your level. Until then your leveling route goes on." } },
+            W - LEFT - 3 * IdiotSuiteStyle.PAD - 12)
+        win.shop:Hide()
+        win.go:Hide()
+        win.back:Show()
+        return Footer()
+    end
+    win.back:Hide()
     local lines, stay = RouteList(plan)
+    local top = FirstLines(plan)
+    for i, l in ipairs(top) do table.insert(lines, i, l) end
     Fill(win.leftWell.list, lines, LEFT - 12)
     Fill(win.rightWell.list, stay and StayDetail(plan, stay) or {}, W - LEFT - 3 * IdiotSuiteStyle.PAD - 12)
     local count = Count(StayShop(stay))
@@ -387,21 +549,12 @@ local function ShowRoute()
             G.Replan()
         end)
     end
-    local n = 0
-    for _ in pairs(mine.skip or {}) do n = n + 1 end
-    n = n + (ns.Learn and ns.Learn.HowMany() or 0)
-    win.unskip:SetShown(n > 0)
-    win.unskip:SetText(("Bring back %d skipped"):format(n))
-    ShowPlates(true)
-    win.arrow:Show()
-    win.arrow:SetLabel(G.HasTomTom() and "TomTom arrow" or "Map pin")
-    win.arrow:SetChecked(mine.arrow and true or false)
-    win.next:Show()
-    win.next:SetText(mine.tracker and "Hide next stop" or "Show next stop")
+    Footer()
 end
 
 local function ShowClass()
     win.go:Hide()
+    win.back:Hide()
     win.unskip:Hide()
     win.shop:Hide()
     win.next:Hide()
@@ -557,16 +710,16 @@ local function ShowBox()
     end
     if not box then BuildBox() end
     local stop, stay = G.Target()
-    box:SetTitle(stay and ("%s, %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stop and stop.zone or stay.zone), Levels(stay)) or "Leveling guide")
-    local part = stay and not (stop and stop.zone ~= stay.zone) and Part(G.plan, stay)
+    box:SetTitle(stay and stay.goal and stay.goal.name or stay and ("%s, %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stop and stop.zone or stay.zone), Levels(stay)) or "Leveling guide")
+    local part = stay and not (not stay.goal and stop and stop.zone ~= stay.zone) and Part(G.plan, stay)
     box.part:SetText(part and Percent(part) or "")
     box.titleText:SetPoint("RIGHT", part and -70 or -30, 0)
     if stop then
         box.head:SetText(G.BoxHead(stop))
         BoxRows(G.BoxLines(stop, stay))
     else
-        box.head:SetText(stay and "Between quests" or G.busy and "Working..." or "No route")
-        BoxRows({ { stay and "Kill mobs near your level until new quests open." or not ns.Library() and "Needs the QuestieDB addon." or "" } })
+        box.head:SetText(stay and stay.goal and "Nothing to do now" or stay and "Between quests" or G.busy and "Working..." or "No route")
+        BoxRows({ { stay and stay.goal and "The whole route says what is still in the way. Pick \"All quests\" there to go on leveling." or stay and "Kill mobs near your level until new quests open." or not ns.Library() and "Needs the QuestieDB addon." or "" } })
     end
     box.skip:SetShown(stop and true or false)
     local buy = StayShop(stay)
@@ -600,6 +753,10 @@ function ns.GuideRefresh()
     win.emptyButton:Hide()
     win.leftWell:Show()
     win.rightWell:Show()
+    win.leftWell:ClearAllPoints()
+    win.leftWell:SetPoint("TOPLEFT", IdiotSuiteStyle.PAD, win.tab == "route" and ns.Goals and -68 or -38)
+    win.leftWell:SetPoint("BOTTOMLEFT", IdiotSuiteStyle.PAD, IdiotSuiteStyle.PAD)
+    win.mode:Hide()
     if win.tab == "class" then ShowClass() else ShowRoute() end
 end
 

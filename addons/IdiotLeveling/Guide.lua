@@ -112,7 +112,35 @@ end
 
 ---------------------------------------------------------------------------------------------- the plan
 
+local notes = {}          -- what the box says besides the steps, kept for a few seconds
 local function Changed() if ns.GuideRefresh then ns.GuideRefresh() end end
+
+-- What the route is for: nil for leveling, or { show = "important" or "dungeon", key = a quest, "all" or a dungeon }. Without a key
+-- nothing is picked yet and the leveling route goes on.
+function G.Choice()
+    local goal = ns.Goals and G.On() and G.Mine().goal
+    return type(goal) == "table" and goal or nil
+end
+function G.Choose(show, key)
+    G.Mine().goal = show and { show = show, key = key } or nil
+    G.Replan()
+end
+
+-- goes through the important and the dungeon quests, once the route is there: it takes a few seconds
+local function Collect(plan)
+    if not ns.Goals or plan.goals then return end
+    ns.Route.Run("goals", function(breathe) ns.Goals.Collect(plan, breathe) end, function(err)
+        if err then
+            if not G.said then G.said = true; ns.Print("important quests: " .. tostring(err)) end
+            return
+        end
+        if plan ~= G.plan then return end
+        notes = {}
+        local first = plan.stays[1]
+        if first and not first.goal and next(plan.goals.marks) then G.Update() end
+        Changed()
+    end)
+end
 
 -- zone: also go there first, because the player says so
 function G.Replan(zone)
@@ -131,10 +159,25 @@ function G.Replan(zone)
             G.base = { plan = plan, level = level }
         end
         local mine = G.Mine()
+        if zone then mine.goal = nil end
         if zone then mine.picked, mine.zone, mine.started = zone, zone, nil end
         mine.skip = mine.skip or {}
         plan.skip = mine.skip
         if ns.Learn then ns.Learn.Apply(plan) end                       -- what play has shown to be wrong. A new file: not there before WoW restarts
+        local choice = G.Choice()
+        if choice and choice.key then
+            local s = ns.Route.Start(plan)                              -- also reads what is in the quest log
+            ns.Goals.Collect(plan, breathe)
+            local goal = ns.Goals.Goal(plan, choice)
+            if goal then
+                local path = ns.Goals.Path(plan, goal, breathe)
+                path.choice = choice
+                plan.stays, plan.options, plan.picked = { path }, {}, nil
+                G.from, G.inside, G.plan = s.pos, ns.Route.HereZone(plan), plan
+                return
+            end
+            choice.key = nil                                            -- not there any more
+        end
         ns.Route.Plan(plan, breathe, mine.zone, mine.picked == mine.zone)
         G.from, G.inside = ns.Route.Here(), ns.Route.HereZone(plan)
         if not plan.picked then mine.picked, mine.zone, mine.started = nil, nil, nil end      -- that zone is done
@@ -155,6 +198,7 @@ function G.Replan(zone)
         G.Point()
         Changed()
         if not err and ns.Learn then ns.Learn.ReadNotes() end
+        if not err then Collect(plan) end
         -- rewards the game was still fetching: once more when they are in
         if plan and (plan.waiting or 0) > 0 and (G.again or 0) < 3 then
             G.again = (G.again or 0) + 1
@@ -172,6 +216,19 @@ function G.Update()
     if not G.On() or not first or G.busy then return end
     if first.grind then G.Replan() return end
     local stay
+    if first.goal then
+        ns.Route.Run("stay", function(breathe)
+            G.from, G.inside = ns.Route.Start(plan).pos, ns.Route.HereZone(plan)
+            stay = ns.Goals.Path(plan, ns.Goals.Goal(plan, first.choice), breathe)
+            stay.choice = first.choice
+        end, function(err)
+            if err or G.plan ~= plan or G.busy or plan.stays[1] ~= first then return end
+            plan.stays[1] = stay
+            G.Point()
+            Changed()
+        end)
+        return
+    end
     ns.Route.Run("stay", function(breathe)
         local s = ns.Route.Start(plan)
         G.from, G.inside = s.pos, ns.Route.HereZone(plan)
@@ -223,7 +280,7 @@ function G.Follow()
     if UnitOnTaxi and UnitOnTaxi("player") or InCombatLockdown and InCombatLockdown() then return end
     local here, zone = ns.Route.Here(), ns.Route.HereZone(plan)
     if not here then return end
-    if zone ~= G.inside and zone ~= plan.stays[1].zone and not G.OnTrip(zone) then G.Replan() return end
+    if zone ~= G.inside and zone ~= plan.stays[1].zone and not plan.stays[1].goal and not G.OnTrip(zone) then G.Replan() return end
     if pin and (pin.lost or pin.key ~= G.PinKey(G.Target())) then G.Point() end
     if zone ~= G.inside or not G.from or G.from.c ~= here.c or ns.Route.Dist(G.from, here) >= MOVED
         or ns.Route.Dist(G.from, here) >= 15 and Passing(plan.stays[1], here) then G.Update() end
@@ -239,7 +296,7 @@ end
 -- Questing in another zone than the guide said: it goes on there, while that zone is good enough
 local function Working()
     local plan, mine = G.plan, G.Mine()
-    if not plan or not G.On() then return end
+    if not plan or not G.On() or plan.stays[1] and plan.stays[1].goal then return end
     local zone = ns.Route.HereZone(plan)
     if not zone or zone == mine.zone or mine.picked or G.OnTrip(zone) then return end
     for _, o in ipairs(plan.options or {}) do
@@ -290,13 +347,14 @@ function G.StopLines(stop, counting)
     local new = {}
     for _, a in ipairs(stop.start) do new[a.q.id] = true end
     for _, a in ipairs(stop.finish) do
-        if not new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
+        if not new[a.q.id] then out[#out + 1] = { kind = "finish", tag = a.q.must, text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
     end
     for _, a in ipairs(stop.start) do
-        out[#out + 1] = { kind = "start", text = a.q.name .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or ""), who = a.at.who, q = a.q, at = a.at }
+        local item = a.at.item                                          -- it starts with an item, which someone gives you or a mob drops
+        out[#out + 1] = { kind = "start", tag = a.q.must, text = a.q.name .. (item and (" (starts with the %s, %s %s)"):format(item, a.at.drops and "dropped by" or "from", a.at.who) or "") .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or ""), who = a.at.who, q = a.q, at = a.at }
     end
     for _, a in ipairs(stop.finish) do                                  -- taken a few steps away
-        if new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
+        if new[a.q.id] then out[#out + 1] = { kind = "finish", tag = a.q.must, text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
     end
     for _, a in ipairs(stop.work) do
         local w, text = a.q.work[a.i], nil
@@ -306,10 +364,11 @@ function G.StopLines(stop, counting)
             text = w.itemName and ("Loot %s%s from %s"):format(n, w.itemName, w.from or w.name) or "Kill " .. n .. w.name
         elseif w.kind == "gather" then
             text = "Pick up " .. n .. (w.itemName or "?") .. " from " .. (w.from and w.from ~= w.itemName and w.from or "the ground")
+        elseif w.say then text = w.say
         elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
         if a.at.learned then text = text .. " (where you found it before)" end
-        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count, q = a.q, i = a.i, at = a.at, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind == "go" and w.slow and "escort" or w.kind] }
+        out[#out + 1] = { kind = "work", tag = a.q.must, group = w.elite and not stop.inside, text = text, quest = a.q.name, count = count, q = a.q, i = a.i, at = a.at, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind == "go" and w.slow and "escort" or w.kind] }
     end
     return out
 end
@@ -336,7 +395,7 @@ end
 function G.Way(stop)
     if not G.plan or UnitOnTaxi and UnitOnTaxi("player") then return nil end
     local here = ns.Route.Here()
-    if not here then return nil end
+    if not here or stop.inside and IsInInstance and IsInInstance() then return nil end
     local zone, inside = G.ZoneName(stop.zone), ns.Route.HereZone(G.plan)
     if here.c ~= stop.c then
         if type(here.c) == "string" or type(stop.c) == "string" then return nil, "Go to " .. zone end
@@ -389,26 +448,48 @@ function G.StopTitle(stop)
     return first.text
 end
 
+-- what is special about a line's quest: only said in the leveling route, where it stands among others
+function G.Tag(line, stay)
+    local T = IdiotSuiteStyle.text
+    return (line.group and T.need .. " (bring a group)|r" or "") .. (line.tag and not stay.goal and ns.Goals and T.accent .. " (" .. ns.Goals.WORDS[line.tag] .. ")|r" or "")
+end
+
+-- an important quest to go for that the route here doesn't have
+function G.Tip(stay)
+    if stay.goal or not (ns.Goals and G.plan.goals) then return nil end
+    local has = {}
+    for _, stop in ipairs(stay.stops) do
+        for _, list in ipairs({ stop.start, stop.work, stop.finish }) do for _, a in ipairs(list) do has[a.q.id] = true end end
+    end
+    for _, t in ipairs(ns.Goals.First(G.plan)) do
+        local inside = has[t.q.id]
+        for _, p in ipairs(ns.Goals.Before(G.plan, t.q) or {}) do inside = inside or has[p.id] end
+        if not inside then return t end
+    end
+end
+
 -- What the box says about a stop, line by line: { { text, step = a line of G.StopLines, or nil } }. Asked again twice a second, so the counts move as you loot and kill.
-local notes = {}
 function G.BoxLines(stop, stay)
     local T, after = IdiotSuiteStyle.text, stay.stops[1] == stop and stay.stops[2] or stay.stops[1]
     local lines, out, _, way = G.StopLines(stop, true), {}, G.Way(stop)
     if notes.stay ~= stay or GetTime() - notes.at > 5 then
-        notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = G.Later(stop, stay) }
+        notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = stay.goal and {} or G.Later(stop, stay), tip = G.Tip(stay) }
     end
     for _, text in ipairs(notes.trouble) do out[#out + 1] = { T.need .. text .. "|r" } end
     if way then out[#out + 1] = { T.accent .. way .. "|r" } end
+    if stop.inside then out[#out + 1] = { T.accent .. "Inside " .. stop.inside.name .. ", with a group|r" } end
     for i, l in ipairs(lines) do
         if i > 6 then out[#out + 1] = { T.dim .. ("and %d more|r"):format(#lines - 6) } break end
-        out[#out + 1] = { step = l, (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "")
+        out[#out + 1] = { step = G.plan.quests[l.q.id] and l or nil, (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "")
             .. (l.icon or "") .. (l.count and T.accent .. l.count .. "|r  " or "") .. l.text
-            .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "") }
+            .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "") .. G.Tag(l, stay) }
     end
     if after then out[#out + 1] = { T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" } end
     if stay.putoff and stay.stops[1] == stop then
         out[#out + 1] = { T.dim .. ("Wait with %s: more quests open for that area first"):format(stay.putoff[1].name) .. "|r" }
     end
+    local tip = not stay.goal and notes.tip
+    if tip then out[#out + 1] = { T.dim .. "Open to you: " .. tip.q.name .. " (" .. ns.Goals.WORDS[tip.kind] .. ")|r" } end
     local later = notes.later
     if later[1] and not (after and after.trip) then
         out[#out + 1] = { T.dim .. "Hand in later: " .. later[1] .. (#later > 1 and (" and %d more"):format(#later - 1) or "") .. "|r" }
@@ -575,7 +656,7 @@ end
 function G.Point()
     local stop = G.On() and G.Mine().arrow and G.Target() or nil
     local key, master = G.PinKey(stop)
-    local areas = stop and not master and ns.Route.Areas(stop) or {}
+    local areas = stop and not master and not stop.inside and ns.Route.Areas(stop) or {}
     G.Shade(areas)
     -- people to talk to in the same stop keep their dot; what is spread out is an area, and the arrow says when you're in it
     local area = stop and #stop.start + #stop.finish == 0 and areas[1] or nil
