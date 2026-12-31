@@ -241,10 +241,11 @@ check("...once", IdiotPrepDB.marks.questIconSize == 20)
 IdiotPrepDB, IdiotCheckMobStatsDB = nil, { settings = { enabled = false, questIcons = true, hideBars = "always" } }
 Load()
 check("Mob Stats was off: no icons, bars shown", IdiotPrepDB.marks.questIcons == false and IdiotPrepDB.marks.hideBars == "show")
-IdiotPrepDB, IdiotCheckMobStatsDB = { marks = { questIcons = true, hideBars = "show" } }, nil
+IdiotPrepDB, IdiotCheckMobStatsDB = { marks = { questIcons = true, hideBars = "show", questIconSize = 14 } }, nil
 Load()
-check("never tried hiding bars: gets the new start", IdiotPrepDB.marks.hideBars == "crowd")
-ns.Plates.SetBars("show"); Load()
+check("never tried hiding bars: gets the new start", IdiotPrepDB.marks.hideBars == "crowd" and IdiotPrepDB.marks.questIconSize == 20)
+ns.Plates.SetBars("show"); IdiotPrepDB.marks.questIconSize = 14; Load()
+check("a size of 14 chosen later sticks", IdiotPrepDB.marks.questIconSize == 14)
 check("...but a choice for showing them sticks", IdiotPrepDB.marks.hideBars == "show")
 IdiotPrepDB = { marks = { hideBars = "show", lastHide = "always" } }
 Load()
