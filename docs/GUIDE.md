@@ -122,7 +122,9 @@ The route starts from where you stand and follows you: quests you come past on t
 
 **What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
 
-**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. It counts along while you play, such as **1/3** Wild Hearts. When the next step is far away it says how to get there, for example which flight master to talk to, and the arrow goes to the flight master first. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. It counts along while you play, such as **1/3**, and each line says what to do: **Kill** a mob, **Loot** something from a mob it names, **Pick up** something from the ground or an object, or **Use** something. When the next step is far away it says how to get there, for example which flight master to talk to, and the arrow goes to the flight master first. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+
+**Work is grouped.** The guide tries several orders and takes the one that earns the most for your time. So it does what lies in one area for all your quests, then hands them in together, unless an earlier hand-in opens something worth the walk.
 
 **Quests that lead to another zone** become a trip in the route when that's worth your time, together with what follows there and the way back. Those that aren't worth a trip now are named under **Hand in later**, so nothing is forgotten.
 

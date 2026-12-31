@@ -195,6 +195,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the
   pick again, shows only reasons that are true, and never lets it move the player out of a zone they've started or override their own pick.
   `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box.
+- **Order of the stops** (`Route.lua`: `Stay`, `BestStay`): each step weighs distance, how much is to do there and whether handing in now means
+  coming back once more. The zone being quested in is gone through with several weightings (`R.WAYS`) and the best XP for the time wins. Zones are
+  compared with the first weighting only. Replays of eight characters: 12% less walking, 4% less time than without it.
 - **Trips and quest log in the leveling guide** (`Route.lua`: `Trip`, `Away`, `Start`): a quest that is ready to be handed in elsewhere
   becomes a trip when its XP, with what follows there, is at least as good as killing mobs for that long (less is asked when the zone is
   done, and hardly anything when the player is already there). Otherwise the next-stop box names it under "Hand in later". Trips don't count when

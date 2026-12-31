@@ -179,6 +179,27 @@ do
   G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
   check("a full log says what to drop", G.LogTrouble(first)[1] == "Quest log full: drop Quest 95, it isn't on your route", G.LogTrouble(first)[1])
   C_QuestLog.GetMaxNumQuestsCanAccept = nil
+  -- three quests from one place, done in one go
+  T.quests, T.done, T.log, T.progress = {}, {}, {}, {}
+  for id = 1, 3 do
+    Q(id, 10, { set = { startedBy = { { 301 } }, finishedBy = { { 301 } } } })
+    T.npcs[id + 1000].at = { 60 + 9 * id, 52 + 6 * id }
+  end
+  T.log = { [1] = true, [2] = true, [3] = true }
+  plan2, ns2 = Plan(10, true)
+  first = plan2.stays[1]
+  check("work in one area is all done before going back", #first.stops == 4 and #first.stops[4].finish == 3, #first.stops)
+  T.progress = { 0.5 }
+  local s0 = ns2.Route.Start(plan2)
+  ns2.Route.BestStay(plan2, s0, 10, Now)
+  check("trying several routes leaves the log as it is", not next(s0.log[1].done) and not next(s0.log[2].done) and s0.log[3] ~= nil)
+  -- what kind of work it is
+  local function Line(w) local q = { id = 1, name = "Q", work = { w } }; return ns2.Guide.StopLines({ finish = {}, start = {}, work = { { q = q, i = 1, at = {} } } })[1] end
+  check("kill, loot, pick up and use read apart",
+    Line({ kind = "kill", name = "Wolf", count = 8 }).text == "Kill 8 Wolf" and Line({ kind = "kill", name = "Wolf", itemName = "Heart", count = 3, from = "Wolf or Worg" }).text == "Loot 3 Heart from Wolf or Worg"
+    and Line({ kind = "gather", itemName = "Herb", from = "Herb" }).text == "Pick up Herb from the ground" and Line({ kind = "gather", itemName = "Map", from = "Old Crate" }).text == "Pick up Map from Old Crate"
+    and Line({ kind = "use", name = "Valve" }).text == "Use Valve")
+  check("with an icon each", Line({ kind = "kill", name = "Wolf" }).icon ~= Line({ kind = "kill", name = "Wolf", itemName = "Heart" }).icon)
   lib.Npc.npcFlags, lib.Npc.GetAllIds, lib.Enum.npcFlags = nil, nil, nil
   T.quests, T.done, T.log, T.progress, T.me.map, T.me.x, T.me.y, T.me.level = table.unpack(keep)
 end

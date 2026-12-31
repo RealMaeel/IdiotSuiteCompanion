@@ -300,6 +300,19 @@ local function KillWork(lib, me, ids, count, prefer, perKill)
              spots = spots, inside = inside, elite = elite }
 end
 
+-- The one or two of these you'll see the most of, by name: "Giant Grizzled Bear or Ferocious Grizzled Bear"
+local function Usual(entity, ids, home)
+    local list, seen = {}, {}
+    for _, id in ipairs(ids) do
+        local n, name = 0, entity.name(id)
+        for area, at in pairs(entity.spawns(id) or {}) do if ns.ParentZone(area) == home then n = n + #at end end
+        if name and not seen[name] then seen[name] = true; list[#list + 1] = { name = name, n = n, id = id } end
+    end
+    table.sort(list, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.id < b.id end)
+    local a, b = list[1], list[2]
+    return a and (b and b.n * 3 >= a.n and b.n > 1 and a.name .. " or " .. b.name or a.name) or nil
+end
+
 local function Read(lib, me, id)
     local Q = lib.Quest
     local sort = Q.zoneOrSort(id) or 0
@@ -354,7 +367,7 @@ local function Read(lib, me, id)
         local mobs, things = lib.Item.npcDrops(item), lib.Item.objectDrops(item)
         if things then
             local spots, inside = Spots(lib.Object, things, home)
-            if #spots > 0 or not mobs then w = { kind = "gather", spots = spots, inside = inside, each = 18 } end
+            if #spots > 0 or not mobs then w = { kind = "gather", spots = spots, inside = inside, each = 18, from = Usual(lib.Object, things, home) } end
         end
         if not w and mobs then
             -- the best of the mobs in the quest's own zone
@@ -380,6 +393,7 @@ local function Read(lib, me, id)
             end
             table.insert(same, 1, use)
             w = KillWork(lib, me, same, count, home, rate)
+            w.from = Usual(lib.Npc, same, home) or w.name
         end
         if w then
             w.item, w.itemName, w.count = item, name, count
@@ -424,7 +438,11 @@ local function Copy(s)
     local out = { level = s.level, xp = s.xp, pos = s.pos, time = s.time, done = {}, log = {}, logged = s.logged, worn = {},
                   here = s.here, inside = s.inside, failed = s.failed, other = s.other }
     for k in pairs(s.done) do out.done[k] = true end
-    for k, v in pairs(s.log) do out.log[k] = v end
+    for k, st in pairs(s.log) do
+        local done = {}
+        for i, v in pairs(st.done or {}) do done[i] = v end
+        out.log[k] = { done = done }
+    end
     for k, v in pairs(s.worn) do out.worn[k] = v end
     return out
 end
@@ -606,8 +624,13 @@ end
 -- Goes through a zone: always to the stop with the most to do for the way there. Changes s.
 -- s.arriving: still on the way to the zone. s.aim: the place the player is going to now, kept unless another is much better.
 -- Returns the stay, or nil when there's nothing to do.
-R.DETOUR = 0.15
-function R.Stay(plan, s, zone, breathe)
+-- way: how it chooses. { batch = how much coming back once more counts, pull = how much it goes for places with much to do,
+-- detour = how far off the way something may lie to be done first }
+R.WAYS = { { batch = 1, pull = 0.6, detour = 0.15 }, { batch = 0, pull = 0.6, detour = 0.15 }, { batch = 0.5, pull = 0.6, detour = 0.15 },
+           { batch = 2, pull = 0.6, detour = 0.15 }, { batch = 1, pull = 0.3, detour = 0.3 }, { batch = 1, pull = 1, detour = 0.15 },
+           { batch = 2, pull = 0.3, detour = 0.15 }, { batch = 0.5, pull = 1, detour = 0.3 } }
+function R.Stay(plan, s, zone, breathe, way)
+    way = way or R.WAYS[1]
     local stay = { zone = zone, from = s.level, fromXp = s.xp, stops = {}, quests = 0, xp = 0, secs = 0, walk = 0, rewards = {},
                    gain = 0, killSecs = 0, badSecs = 0, warnings = {}, tripXp = 0, tripSecs = 0 }
     local list = {}
@@ -722,17 +745,29 @@ function R.Stay(plan, s, zone, breathe)
         for _, a in ipairs(acts) do
             local d = s.pos and Dist(s.pos, a.at) or 0
             if d >= 1e6 then d = 0 end
-            local v = (d + 70) / (cells[a.cell] ^ 0.6) * (a.kind == "work" and 0.8 or 1)
+            -- handing in now while other work for the same people is still open means coming back once more: count that detour
+            if a.kind ~= "work" and s.pos then
+                local near, back
+                for _, w in ipairs(acts) do
+                    if w.kind == "work" then
+                        local home = Nearest(w.q.finish, zone, a.at)
+                        local far = Dist(s.pos, w.at)
+                        if home and Dist(home, a.at) <= AREA and (not near or far < near) then near, back = far, w.at end
+                    end
+                end
+                if back and near < 1e6 then d = d + way.batch * math.max(d + Dist(a.at, back) - near, 0) end
+            end
+            local v = (d + 70) / (cells[a.cell] ^ way.pull) * (a.kind == "work" and 0.8 or 1)
             if s.aim and s.aim.c == a.at.c and Dist(s.aim, a.at) <= HERE then v = v * 0.7 end    -- no going back and forth
             if not best or v < score or (v == score and a.q.id < best.q.id) then best, score = a, v end
         end
         -- what lies on the way there comes first
         if s.pos and s.pos.c == best.at.c then
-            local there, way = best.at, Dist(s.pos, best.at)
-            local first = way
+            local there, far = best.at, Dist(s.pos, best.at)
+            local first = far
             for _, a in ipairs(acts) do
                 local d = Dist(s.pos, a.at)
-                if d < first and d > HERE and d + Dist(a.at, there) - way <= R.DETOUR * way + 30 then best, first = a, d end
+                if d < first and d > HERE and d + Dist(a.at, there) - far <= way.detour * far + 30 then best, first = a, d end
             end
         end
         local at = best.at
@@ -827,6 +862,23 @@ local function Rate(plan, stay)
     -- trips to other zones say nothing about this one
     local xp, secs = stay.xp - stay.tripXp, stay.secs - stay.tripSecs
     return xp / math.max(secs + stay.travel - stay.gain * GEAR_SECONDS * 0.5, secs * 0.5, 60)
+end
+
+-- The same stay gone through in several ways, and the one that earns the most for the time. Changes nothing in s; stay.after is
+-- the state at its end.
+function R.BestStay(plan, s, zone, breathe, travel)
+    local best, value
+    for _, way in ipairs(R.WAYS) do
+        local try = Copy(s)
+        try.arriving, try.aim = s.arriving, s.aim
+        local stay = R.Stay(plan, try, zone, breathe, way)
+        if stay then
+            stay.travel, stay.after = travel or 0, try
+            local v = stay.xp / math.max(stay.secs, 60)
+            if not best or v > value * 1.001 then best, value = stay, v end
+        end
+    end
+    return best
 end
 
 -- The zones worth going to now, best first. Each: a stay with rate (XP an hour), travel (seconds)
@@ -1122,6 +1174,12 @@ function R.Plan(plan, breathe, first, force)
                 if o.zone == first and (force or o.score >= best.score * R.GOOD or o.rate >= best.rate * R.GOOD) then plan.picked = o end
             end
             best = plan.picked or best
+            if best then                                                -- the one you'll go to: worked out with more care
+                local try = Copy(s)
+                if best.zone ~= here then R.Arrive(try, best.zone) end
+                local stay = R.BestStay(plan, try, best.zone, breathe, best.travel)
+                if stay then stay.rate, stay.levels, stay.score = best.rate, best.levels, best.score; best = stay end
+            end
         end
         if not best or (not (n == 1 and plan.picked) and best.rate < 0.8 * R.GrindRate(plan.me, s.level) * 3600) then
             -- nothing good: kill mobs until the next level opens more quests

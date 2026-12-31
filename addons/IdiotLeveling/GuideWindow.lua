@@ -186,7 +186,7 @@ local function StayDetail(plan, stay)
                 break
             end
             local parts = {}
-            for _, l in ipairs(G.StopLines(stop)) do parts[#parts + 1] = STOP[l.kind] .. l.text .. (l.count and " (" .. l.count .. ")" or "") end
+            for _, l in ipairs(G.StopLines(stop)) do parts[#parts + 1] = STOP[l.kind] .. (l.icon or "") .. l.text .. (l.count and " (" .. l.count .. ")" or "") end
             local other = stop.zone ~= stay.zone and G.ZoneName(stop.zone) .. ": " or ""
             Add(("%s%d.|r %s"):format(T.accent, i, other .. table.concat(parts, "; ")), {
                 side = ("%.0f, %.0f"):format(stop.mx, stop.my), selected = first and G.Mine().arrow and stop == G.Target(),

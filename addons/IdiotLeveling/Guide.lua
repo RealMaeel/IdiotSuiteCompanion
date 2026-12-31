@@ -176,7 +176,7 @@ function G.Update()
         G.from, G.inside = s.pos, ns.Route.HereZone(plan)
         if G.inside ~= first.zone then ns.Route.Arrive(s, first.zone) end
         s.aim = first.stops[1]                                          -- what you're on your way to
-        stay = ns.Route.Stay(plan, s, first.zone, breathe)
+        stay = ns.Route.BestStay(plan, s, first.zone, breathe)
     end, function(err)
         if err or G.plan ~= plan or G.busy then return end              -- the whole route is being worked out anew
         if not stay then G.Replan() return end                          -- this zone is done
@@ -262,7 +262,13 @@ local function Progress(q, i)
     return ("%d/%d"):format(math.min(o.finished and want or o.numFulfilled or 0, want), want)
 end
 
--- What to do at a stop: { { kind = "finish" | "start" | "work", text, count = "1/3" } }
+-- what kind of work it is, at a glance. The words say it as well.
+local ICONS = {}
+for kind, file in pairs({ kill = "INV_Sword_04", loot = "INV_Misc_Bag_08", gather = "INV_Crate_01", use = "INV_Misc_Gear_01", go = "Ability_Tracking" }) do
+    ICONS[kind] = "|TInterface\\Icons\\" .. file .. ":14:14:0:0:64:64:5:59:5:59|t "
+end
+
+-- What to do at a stop: { { kind = "finish" | "start" | "work", text, count = "1/3", icon } }
 -- counting: with a count, the text leaves out how many ("1/3" already says it)
 function G.StopLines(stop, counting)
     local out = {}
@@ -282,12 +288,13 @@ function G.StopLines(stop, counting)
         local count = Progress(a.q, a.i)
         local n = not (counting and count) and w.count and w.count > 1 and w.count .. " " or ""
         if w.kind == "kill" then
-            text = w.itemName and ("%s%s from %s"):format(n, w.itemName, w.name) or "Kill " .. n .. w.name
-        elseif w.kind == "gather" then text = "Collect " .. n .. (w.itemName or "?")
+            text = w.itemName and ("Loot %s%s from %s"):format(n, w.itemName, w.from or w.name) or "Kill " .. n .. w.name
+        elseif w.kind == "gather" then
+            text = "Pick up " .. n .. (w.itemName or "?") .. " from " .. (w.from and w.from ~= w.itemName and w.from or "the ground")
         elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
         if a.at.learned then text = text .. " (where you found it before)" end
-        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count }
+        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind] }
     end
     return out
 end
@@ -379,7 +386,7 @@ function G.BoxText(stop, stay)
     for i, l in ipairs(lines) do
         if i > 6 then out[#out + 1] = T.dim .. ("and %d more|r"):format(#lines - 6) break end
         out[#out + 1] = (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "")
-            .. (l.count and T.accent .. l.count .. "|r  " or "") .. l.text
+            .. (l.icon or "") .. (l.count and T.accent .. l.count .. "|r  " or "") .. l.text
             .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "")
     end
     if after then out[#out + 1] = T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" end
