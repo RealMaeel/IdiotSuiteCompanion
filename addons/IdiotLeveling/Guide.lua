@@ -246,8 +246,17 @@ function G.NextStop()
     return first and first.stops[1], first
 end
 
--- What to do at a stop: { { kind = "finish" | "start" | "work", text } }
-function G.StopLines(stop)
+-- How far a piece of work is by the quest log, such as "1/3"; nil when the quest isn't taken yet or has nothing to count
+local function Progress(q, i)
+    local o = q.work[i].kind ~= "go" and C_QuestLog.IsOnQuest(q.id) and ns.Route.Objective(q, i)
+    local want = o and o.numRequired or 0
+    if want < 1 then return nil end
+    return ("%d/%d"):format(math.min(o.finished and want or o.numFulfilled or 0, want), want)
+end
+
+-- What to do at a stop: { { kind = "finish" | "start" | "work", text, count = "1/3" } }
+-- counting: with a count, the text leaves out how many ("1/3" already says it)
+function G.StopLines(stop, counting)
     local out = {}
     for _, a in ipairs(stop.finish) do out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
     for _, a in ipairs(stop.start) do
@@ -255,13 +264,14 @@ function G.StopLines(stop)
     end
     for _, a in ipairs(stop.work) do
         local w, text = a.q.work[a.i], nil
-        local n = w.count and w.count > 1 and w.count .. " " or ""
+        local count = Progress(a.q, a.i)
+        local n = not (counting and count) and w.count and w.count > 1 and w.count .. " " or ""
         if w.kind == "kill" then
             text = w.itemName and ("%s%s from %s"):format(n, w.itemName, w.name) or "Kill " .. n .. w.name
         elseif w.kind == "gather" then text = "Collect " .. n .. (w.itemName or "?")
         elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
-        out[#out + 1] = { kind = "work", text = text, quest = a.q.name }
+        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count }
     end
     return out
 end

@@ -740,6 +740,15 @@ function R.Me(lib)
     return me
 end
 
+-- the game's own objective, with its counts, for one piece of work of a quest in the log; nil when it can't be told which
+function R.Objective(q, i)
+    local w, list = q.work[i], C_QuestLog.GetQuestObjectives(q.id) or {}
+    for _, o in ipairs(list) do
+        if type(o.text) == "string" and o.text:find(w.itemName or w.name or "?", 1, true) then return o end
+    end
+    return #q.work == 1 and #list == 1 and list[1] or nil
+end
+
 -- how much of each objective of a quest in the log is still left
 local function LogState(lib, q)
     local st = { done = {} }
@@ -747,16 +756,11 @@ local function LogState(lib, q)
         for i in ipairs(q.work) do st.done[i] = true end
         return st
     end
-    local list = C_QuestLog.GetQuestObjectives(q.id) or {}
     for i, w in ipairs(q.work) do
+        local o = R.Objective(q, i)
         w.left = 1
-        for _, o in ipairs(list) do
-            local text = type(o.text) == "string" and o.text or ""
-            if text:find(w.itemName or w.name or "?", 1, true) or #q.work == #list and o == list[i] and #list == 1 then
-                if o.finished then st.done[i] = true
-                elseif (o.numRequired or 0) > 0 then w.left = math.max(1 - (o.numFulfilled or 0) / o.numRequired, 0.05) end
-            end
-        end
+        if o and o.finished then st.done[i] = true
+        elseif o and (o.numRequired or 0) > 0 then w.left = math.max(1 - (o.numFulfilled or 0) / o.numRequired, 0.05) end
     end
     return st
 end

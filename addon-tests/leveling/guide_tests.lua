@@ -82,7 +82,13 @@ check("nor does a broken file break anything", First().zone == 10 and not T.said
 IdiotLeveling_Picks = nil
 
 -- the next stop
-ns.GuideCommand("next")
+local box
+do
+  local make = IdiotSuiteStyle.Window
+  IdiotSuiteStyle.Window = function(o) box = make(o); return box end
+  ns.GuideCommand("next")
+  IdiotSuiteStyle.Window = make
+end
 check("the next stop gets a pin on the map", T.pin and T.pin.map == 1 and G.Mine().tracker)
 local stop = G.NextStop()
 local id = (stop.start[1] or stop.work[1]).q.id
@@ -101,6 +107,30 @@ G.Skip(); T.Settle()
 check("a stop can be skipped", G.NextStop() ~= skip and win.unskip.shown and next(G.Mine().skip))
 win.unskip.scripts.OnClick(win.unskip); T.Settle()
 check("and brought back", not next(G.Mine().skip) and not win.unskip.shown)
+-- the box counts along with the quest log
+do
+  local s = First().stops
+  local work
+  for _, x in ipairs(s) do if not work and x.work[1] then work = x end end
+  local q = work.work[1].q
+  local was = T.log[q.id]
+  T.log[q.id] = true; T.progress[q.id] = 0.25
+  local plain, l = G.StopLines(work)[#work.finish + #work.start + 1], G.StopLines(work, true)[#work.finish + #work.start + 1]
+  check("work shows how far it is", l.count == "2/8" and l.text == "Kill Beast " .. q.id and plain.text == "Kill 8 Beast " .. q.id, l.text)
+  T.progress[q.id] = 1
+  check("up to all of it", G.StopLines(work)[#work.finish + #work.start + 1].count == "8/8")
+  T.progress[q.id], T.log[q.id] = nil, nil
+  check("and nothing before the quest is taken", not G.StopLines(work)[#work.finish + #work.start + 1].count)
+  T.log[q.id] = was
+  -- the box itself, twice a second
+  local stops = First().stops
+  First().stops = { work }
+  T.log[q.id], T.progress[q.id] = true, 0.5
+  box.scripts.OnUpdate(box, 1)
+  check("the box counts by itself", box.text.text:find("4/8|r  Kill Beast " .. q.id, 1, true), box.text.text)
+  First().stops = stops
+  T.log[q.id], T.progress[q.id] = was, nil
+end
 -- it follows the character
 T.Fire("PLAYER_LOGIN"); T.Settle()
 do
