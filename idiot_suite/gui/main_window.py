@@ -306,8 +306,8 @@ class SettingsTab(QWidget):
         g = QGroupBox("When to run")
         v = QVBoxLayout(g)
         self.modes = QButtonGroup(self)
-        for mode, text in (("after_logout", "After I log out (recommended, no load while playing)"),
-                           ("while_playing", "While I play (results show after /reload)"),
+        for mode, text in (("after_logout", "Only where it helps (recommended): quests and gear after each /reload, chat and logs after I log out"),
+                           ("while_playing", "Everything, as I play: new chat and logs too (results show after /reload)"),
                            ("manual", "Only when I click Run now")):
             rb = QRadioButton(text)
             rb.setProperty("mode", mode)
@@ -315,6 +315,8 @@ class SettingsTab(QWidget):
             self.modes.addButton(rb)
             v.addWidget(rb)
         self.modes.buttonClicked.connect(self._mode_changed)
+        v.addWidget(_wrap("With the local LLM on, \"Everything, as I play\" needs about 3 GB of graphics memory beside the game each time "
+                          "it works. If the game stutters then, choose the first one."))
         row = QHBoxLayout()
         self.settle = QSpinBox()
         self.settle.setRange(0, 60)
