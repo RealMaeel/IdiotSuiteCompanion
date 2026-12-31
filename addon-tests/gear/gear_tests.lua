@@ -109,6 +109,8 @@ local function load(file)
     chunk("IdiotGear", ns)
 end
 dofile("addon-shared/IdiotSuiteStyle.lua")
+time, GetTime = time or os.time, GetTime or os.clock
+load("IdiotSuiteSynced.lua")
 load("GearWeights.lua")
 load("Talents.lua")
 -- read the generated Enhancement tree's first two talent IDs from the vendored table

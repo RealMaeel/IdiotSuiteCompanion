@@ -169,7 +169,8 @@ C_Spell = { GetSpellInfo = function(id) return SPELLS[id] and { name = SPELLS[id
 SPELLS = {}
 
 local ns = {}
-for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide", "Upgrades", "Strip",
+time, GetTime = time or os.time, GetTime or os.clock
+for _, file in ipairs({ "IdiotSuiteStyle", "IdiotSuiteSynced", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide", "Upgrades", "Strip",
                         "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
 end
@@ -676,6 +677,10 @@ do
   check("skill-ups: the guide shows your results", text:find("Your results: 100 points from 400 crafts while green", 1, true) ~= nil
     and g.summary:find("Learned from 401 of your crafts", 1, true) ~= nil, text .. " " .. g.summary)
   IdiotStashDB.skillups = nil
+  IdiotProfessions_OtherCrafts = { [901] = { [270] = { 40, 40 } } }
+  Saw(901, 270, 2, 0); Fresh()                             -- 2 here, the hat, and 40 there
+  check("skill-ups: crafts made on another computer count along", ns.CraftsSeen() == 43 and not IdiotStashDB.skillups[901][270][3], ns.CraftsSeen())
+  IdiotProfessions_OtherCrafts, IdiotStashDB.skillups = nil, nil
   Fresh()
   IdiotStashDB.skillups = nil
 end

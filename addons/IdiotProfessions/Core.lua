@@ -180,10 +180,14 @@ f:SetScript("OnEvent", function(_, event, a)
         if a == "Blizzard_Professions" and IdiotStashDB then ns.HookRecipes() end
         if a ~= ADDON then return end
         IdiotStashDB = IdiotStashDB or {}
+        ns.TakeSynced(IdiotStashDB, IdiotProfessions_Synced)
         for k, v in pairs(DEFAULTS) do
             if IdiotStashDB[k] == nil then IdiotStashDB[k] = v end
         end
         IdiotStashDB.chars = IdiotStashDB.chars or {}
+        for guid, c in pairs(IdiotStashDB.chars) do        -- one forgotten on another computer can be half gone
+            if not (c.name or c.realm) then IdiotStashDB.chars[guid] = nil else c.bags = c.bags or {} end
+        end
         IdiotStashDB.plans = IdiotStashDB.plans or {}
         IdiotStashDB.names = IdiotStashDB.names or {}     -- [itemID] = name, so the search needn't ask the game
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",

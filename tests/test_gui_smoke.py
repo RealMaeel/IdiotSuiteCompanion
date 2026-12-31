@@ -536,6 +536,7 @@ def test_all_addons(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     from test_library import PC, Hub, addon, make_zip, toc
     from idiot_suite.engine import Engine
     from idiot_suite.gui import common, library_view, main_window
+    from idiot_suite.core import library as L
     from idiot_suite.gui.library_view import QInputDialog
 
     hub = Hub(monkeypatch)
@@ -622,6 +623,32 @@ def test_all_addons(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     assert len(view.clash_cards) == 1 and row("Bags")[-1] == "Pick which to keep"
     assert view.settle("Bags", next(iter(eng.module("othercomputers").state(eng.ctx).get("clashes")["Bags"]["with"])))
     assert sv.read_text() == "BagsDB = 2\n" and view.clash_cards == [] and row("Bags")[-1] == "Same on all PCs"
+    # everything the same: one question, one pick for all, and a removed addon is asked about
+    from idiot_suite.core import samefiles
+    monkeypatch.setattr(samefiles, "QUIET", 0)
+    for n in ("Questie", "New"):
+        (sv.parent / f"{n}.lua").write_text("x = 1\n")
+        other.save(f"{n}.lua", "x = 2\n")
+    assert view.toggle_all() and "other PC too" in view.msg.text() and "stay on this PC" not in view.info.text()
+    other.mod.turn(other.ctx, True, same=True)
+
+    def both():
+        for _ in range(4):
+            mine()
+            other.look()
+        view.refresh(force=True)
+    both()
+    assert row("Maps")[1:3] == ["5", "Same"] and row("Bags")[1:3] == ["1.1", "Same"] and row("Questie")[2] == "Same"
+    assert len(view.clash_cards) == 3 and view.settle_all(None)
+    both()
+    assert other.file("New.lua").read_text() == "x = 1\n" and view.clash_cards == []
+    assert "kept the same" in view.info.text()
+    L.remove(str(other.wow), str(other.data), "Maps")
+    both()
+    assert len(view.clash_cards) == 1 and view.keep("Maps")
+    both()
+    assert view.clash_cards == [] and "Maps" in L.installed(str(other.wow))
+    assert view.toggle_all() and not view.mod.same_on(eng.ctx)
     # updating by itself needs a yes
     view._ask = lambda title, text: False
     view.auto.setChecked(True)

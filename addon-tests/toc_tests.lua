@@ -25,5 +25,9 @@ for _, addon in ipairs({ "IdiotChat", "IdiotCombat", "IdiotGear", "IdiotLeveling
     first[f] = first[f] or s
     check(addon .. ": same " .. f, s and s == first[f] and listed[f])
   end
+  if addon ~= "IdiotChat" then                             -- Idiot Chat reads its Synced files itself
+    local s = read(dir .. "IdiotSuiteSynced.lua")
+    check(addon .. ": same IdiotSuiteSynced.lua", s and s == read("addon-shared/IdiotSuiteSynced.lua") and listed["IdiotSuiteSynced.lua"])
+  end
 end
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

@@ -177,7 +177,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   "nothing leaves the PC", so the companion first says what goes in the folder: player notes and whitelisted players
   (names), the text of messages the player confirmed or rescued, rules, topics, settings, Play tab comments, and learned
   counts. Never the chat log, or who said something. Settings of the PC itself (paths, account, LLM and model, run mode)
-  and gear sims stay local. What clicks in game taught (Confirm, Rescue, right-click, reset clues) travels as word
+  and simmed stat weights stay local. What clicks in game taught (Confirm, Rescue, right-click, reset clues) travels as word
   counts, so older answers count too.
   Each computer writes only its own files (`core/sharing.py`), so there are no conflict copies. Choices are merged item
   by item, newest change first, and removals are remembered (`core/choices.py`); counts are kept apart per computer and
@@ -186,6 +186,11 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Changes count from the logout or `/reload` that saved them. A wiped WTF folder removes nothing elsewhere. A computer
   without the LLM uses what the others' LLM learned. With several WoW accounts on one PC, only the account picked in
   Settings is shared.
+  Idiot Combat, Gear, Leveling and Professions are shared item by item as well (`core/savedata.py`): settings and switches, each character's gear,
+  bags, bank and mail, bag marks, shopping plans, and what the leveling guide learned or was told. So bag tips know every character on every PC. Values
+  travel as Lua text that must read back as plain data before it's written into a file the game runs. When two PCs first meet, the
+  newest look at a character wins. Crafts for the skill-up estimate are counts: each PC sends its own, and the addon adds the others' (`SyncedCrafts.lua`)
+  without saving them. Window places, typed notes that wait for the local AI, and Mob Stats' bag records stay on their PC.
 - **Addon updates don't wait for other work.** Once WoW closes, the waiting addon update installs even
   while chat is being labeled. Swapping an addon folder and writing a learned file into it never happen at once
   (`addons.LOCK`), also when the player presses the button in the Addons tab.
@@ -329,7 +334,15 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   If two PCs changed it, nothing is overwritten and the player picks one. Written only while WoW is closed, with a backup (5
   per addon). It and **Fix for me** never write at the same time: settings that wait to come in go first, then the fix, which
   then reaches the other PCs like any other change. Settings that hold chat lines are never shared, whichever addon saved them. The Idiot Suite's own addons keep their own,
-  finer sharing. Addon files themselves aren't copied between PCs.
+  finer sharing.
+- **Same addons on all PCs** (`core/samefiles.py`, a button under All addons): one switch instead of a choice per addon, turned on on each PC.
+  Every addon's settings are shared (a choice made for one addon still counts), and so is each character's list of addons that are
+  turned on. A PC that has an addon another one lacks, or a newer version, packs it into the shared folder; the other puts it in
+  while WoW is closed, with a backup, and the packed copy is deleted once every PC has it. These are copies between one player's own PCs through
+  their own private folder; the companion never offers them to anyone else. An addon with a program in it, or one that is a link to another folder, isn't
+  copied, and the list says so. Settings wait while the other PC has a newer version of the addon. Removing is never copied
+  by itself: the other PCs ask. When more than three addons vanish at once the game was reinstalled, and they come back.
+  If settings differ on several addons, one pick covers them all. Versions that can't be put in order are left as they are.
 - **"What next" card**, at the top of the Home tab, so the player doesn't have to read every tip. It covers
   the last play session (`modules/sessions.py`, counted by Play Tips; an hour without a fight ends one) of the character
   played last: deaths, the best fight, and the one thing to work on. That is the spell or potion that looked ready in most

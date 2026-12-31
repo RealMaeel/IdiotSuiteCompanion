@@ -26,7 +26,8 @@ DEFAULTS = {
     # checkup_kept: overlaps between your addons that you want to keep (see core/checkup.py)
     # github: {addon: what the companion installed from GitHub}; github_auto: update those once a day (downloads)
     # compare: show this PC's addons to your other computers, and share the settings you pick (needs sharing)
-    "addons": {"auto_update": True, "checkup_kept": [], "github": {}, "github_auto": False, "compare": False},
+    # same: also get the addons and versions the others have, and share the settings of all of them (needs compare)
+    "addons": {"auto_update": True, "checkup_kept": [], "github": {}, "github_auto": False, "compare": False, "same": False},
     "sharing": {"folder": ""},        # a synced folder to share with your other computers ("" = off)
     "old_companion_dir": "",          # where the old scripts lived (for the one-time import)
     "llm": {

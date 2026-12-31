@@ -13,12 +13,12 @@ import json
 import os
 import time
 
-from . import atomic
+from . import atomic, savedata
 from .sharing import add_counts
 
 KNOWN_MAX = 1000          # same as in Idiot Filter's Core.lua
 FORGET_REMOVED = 400 * 86400
-DOCS = ("filter", "notes", "play")
+DOCS = ("filter", "notes", "play", *savedata.DOCS)
 TOPIC_FIELDS = {"name": str, "enabled": bool, "threshold": float, "action": str, "strong": list, "context": list,
                 "seeded": bool, "hideLfg": bool, "tagAnchor": bool}
 THIS_PC_ONLY = {"showPill"}  # what a window looks like is this computer's business
@@ -45,6 +45,8 @@ def _fits(v, kind):
 
 def valid(doc, path, v):
     """True if this can safely be handed to an addon. Shared files are read as strictly as anything from outside."""
+    if doc in savedata.DOCS:
+        return savedata.valid(doc, path, v)
     kind, _, key = path.partition("|")
     if not key or kind not in KINDS[doc]:
         return False
@@ -156,8 +158,8 @@ class Choices:
                     if not (isinstance(row, list) and len(row) == 3 and _num(row[1]) and isinstance(row[2], str)):
                         continue
                     v, t, by = row
-                    if t > now + 86400 or (v is not None and not valid(doc, path, v)) \
-                            or path.partition("|")[0] not in KINDS[doc]:
+                    if t > now + 86400 or ((v is not None or doc in savedata.DOCS) and not valid(doc, path, v)) \
+                            or (doc in KINDS and path.partition("|")[0] not in KINDS[doc]):
                         continue  # a clock that is days ahead would win forever
                     have = mine.get(path)
                     if have is None or (t, by) > (have[1], have[2]):
@@ -173,8 +175,9 @@ class Choices:
                 else:
                     seen[path] = now
 
-    def scan(self, doc, items, at, born=None):
-        """Note what the player changed here since the last look. items: the current ones; at: when they were saved."""
+    def scan(self, doc, items, at, born=None, times=None):
+        """Note what the player changed here since the last look. items: the current ones; at: when they were saved.
+        times: when some of them were made, for items that don't say so themselves."""
         table, seen = self.table[doc], self.seen.get(doc)
         old = self.born.get(doc)
         if seen is None or (old and born != old):
@@ -182,7 +185,7 @@ class Choices:
             # and an addon that starts over with its defaults must not win from what was chosen before
             claim = 0 if table or seen is not None else self.claim
             for path, v in items.items():
-                t = max(own_time(path, v), claim)
+                t = max(own_time(path, v), min((times or {}).get(path, 0), at), claim)
                 have = table.get(path)
                 if have is None or (have[0] != v and t > have[1]):
                     table[path] = [v, t, self.me]
@@ -328,11 +331,14 @@ def lua(v):
     return "{ " + ", ".join(lua(x) for x in v) + " }"
 
 
-def changes_lua(name, changes, stamp, born):
+def changes_lua(name, changes, stamp, born, doc=None):
     lines = ["-- Written by the Idiot Suite Companion: what you changed on your other computers.",
              "-- The addon takes each change over once, at login or /reload.",
              f"{name} = {{ stamp = {lua(stamp)}, born = {lua(born)}, changes = {{"]
     for path, was, now in changes:
+        if doc in savedata.DOCS:
+            lines.append(savedata.change_lua(doc, path, was, now))
+            continue
         kind, _, key = path.partition("|")
         sub = ""
         if kind == "word":
@@ -340,6 +346,25 @@ def changes_lua(name, changes, stamp, born):
             sub = f", word = {lua(word)}"
         lines.append(f"  {{ kind = {lua(kind)}, key = {lua(key)}{sub}, was = {lua(was)}, now = {lua(now)} }},")
     return "\n".join(lines + ["} }", ""])
+
+
+class Crafts:
+    """This computer's own craft counts (IdiotStashDB.skillups). Like Flags: a wiped saved table loses nothing."""
+
+    def __init__(self, sharing):
+        self.path = os.path.join(sharing.dir, "crafts.json")
+        data = atomic.read_json(self.path)
+        self.born, self.now, self.kept = data.get("born"), _dict(data.get("now")), _dict(data.get("kept"))
+
+    def update(self, db):
+        now, born = savedata.crafts(db), db.get("born")
+        if self.born and born != self.born:
+            self.kept = savedata.add_crafts(self.kept, self.now)
+        self.now, self.born = now, born or self.born
+        atomic.write_json(self.path, {"born": self.born, "now": self.now, "kept": self.kept})
+
+    def all(self):
+        return savedata.add_crafts(self.kept, self.now) or None
 
 
 def same(a, b):

@@ -111,6 +111,7 @@ f:SetScript("OnEvent", function(self, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= addonName then return end
         IdiotCheckGearDB = IdiotCheckGearDB or {}
+        ns.TakeSynced(IdiotCheckGearDB, IdiotGear_Synced)
         IdiotCheckGearDB.chars = IdiotCheckGearDB.chars or {}
         IdiotCheckGearDB.pawnShown = IdiotCheckGearDB.pawnShown or {}
         for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP",

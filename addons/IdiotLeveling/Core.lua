@@ -133,6 +133,7 @@ f:SetScript("OnEvent", function(_, event, a, b)
     if event == "ADDON_LOADED" then
         if a ~= ADDON then return end
         IdiotPrepDB = IdiotPrepDB or {}
+        ns.TakeSynced(IdiotPrepDB, IdiotLeveling_Synced)
         for k, v in pairs(DEFAULTS) do
             if IdiotPrepDB[k] == nil then IdiotPrepDB[k] = v end
         end

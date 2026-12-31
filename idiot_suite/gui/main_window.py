@@ -17,10 +17,10 @@ from .common import STATE_WORDS, ago, open_path, state_icon
 
 
 SHARE_NOTE = (
-    "Makes your chat filter, your player notes and what the companion learned the same on all your computers, through a "
+    "Makes the Idiot Suite the same on all your computers, through a "
     "folder that Google Drive, OneDrive or similar keeps in sync. Pick the same folder in the companion on each PC. "
     "What you change in game leaves this PC when you log out or /reload, and shows on the other one at its next "
-    "login or /reload.")
+    "login or /reload. For your other addons, press Same addons on all PCs on the Addons tab, under All addons.")
 SHARE_ASK = (
     "The companion will save copies of this data in a folder named \"Idiot Suite Sharing\" inside the "
     "one you pick, and your sync app will upload them:\n\n"
@@ -28,11 +28,13 @@ SHARE_ASK = (
     "topics and settings\n"
     "- What the local LLM and your clicks taught it about chat: words, phrases and settled messages, but not the chat log or who said it\n"
     "- Player notes, categories and imported lists, with the players' names\n"
+    "- Leveling and profession guides, bag tips and addon switches: your characters with their names, gear, bags and bank, quests "
+    "and what the guides learned\n"
     "- Mob Stats counts\n"
     "- Play tips: counts per character, your comments and hidden tips\n\n"
     "Everyone who can open that folder can read this, so don't pick one you share with others.\n\n"
-    "Staying on this PC: your WoW folder and account, the LLM and its model, when the companion runs, and gear "
-    "sims.\n\nThe newest change wins, and learned counts are added up. The first PC you turn this on for sets the "
+    "Staying on this PC: your WoW folder and account, the LLM and its model, when the companion runs, and simmed "
+    "stat weights.\n\nThe newest change wins, and learned counts are added up. The first PC you turn this on for sets the "
     "starting point, so begin with the one whose filter you like best. Go ahead?")
 
 

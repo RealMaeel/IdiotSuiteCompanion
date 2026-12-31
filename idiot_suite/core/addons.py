@@ -19,9 +19,10 @@ LOCK = threading.RLock()
 GENERATED = {
     "IdiotChat": tuple(os.path.join(*p) for p in (("Filter", "LearnedModel.lua"), ("Filter", "IdiotFilter_Report.md"),
                                                   ("Filter", "Synced.lua"), ("Notes", "Synced.lua"))),
-    "IdiotCombat": (os.path.join("MobStats", "MobStatsLearned.lua"),),
-    "IdiotGear": ("GearWeights.lua",),
-    "IdiotLeveling": ("GuidePicks.lua", "GuideFixes.lua"),
+    "IdiotCombat": (os.path.join("MobStats", "MobStatsLearned.lua"), "SyncedRange.lua", "SyncedMobStats.lua"),
+    "IdiotGear": ("GearWeights.lua", "Synced.lua"),
+    "IdiotLeveling": ("GuidePicks.lua", "GuideFixes.lua", "Synced.lua"),
+    "IdiotProfessions": ("Synced.lua", "SyncedCrafts.lua"),
 }
 
 

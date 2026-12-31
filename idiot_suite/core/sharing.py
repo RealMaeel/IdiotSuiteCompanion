@@ -12,8 +12,10 @@ There is one file per computer and part:
   chat      word counts learned from chat labels, and settled messages (no chat log, no senders)
   mobs      this computer's own Mob Stats counts
   play      this computer's own Play Tips counts
+  crafts    this computer's own craft counts, for the profession leveling guide
   addons    names and versions of the addons here, only if the player compares computers (modules/othercomputers.py)
   settings  the saved settings of the addons the player picked for that (same place)
+With "Same addons on all PCs" there is also a folder Addons\\<computer> with packed addons another one lacks (samefiles.py).
 Counts are added up by whoever reads them, so each computer only ever writes what it counted itself.
 """
 import functools
@@ -33,7 +35,7 @@ from . import atomic
 
 FOLDER = "Idiot Suite Sharing"
 FORMAT = 1
-PARTS = ("choices", "flags", "chat", "mobs", "play", "addons", "settings")
+PARTS = ("choices", "flags", "chat", "mobs", "play", "crafts", "addons", "settings")
 MAX_BYTES = 200 * 1024 * 1024   # unpacked; anything bigger isn't ours
 
 
