@@ -134,7 +134,7 @@ function G.Replan(zone)
         if zone then mine.picked, mine.zone, mine.started = zone, zone, nil end
         mine.skip = mine.skip or {}
         plan.skip = mine.skip
-        ns.Learn.Apply(plan)                                            -- what play has shown to be wrong
+        if ns.Learn then ns.Learn.Apply(plan) end                       -- what play has shown to be wrong. A new file: not there before WoW restarts
         ns.Route.Plan(plan, breathe, mine.zone, mine.picked == mine.zone)
         G.from, G.inside = ns.Route.Here(), ns.Route.HereZone(plan)
         if not plan.picked then mine.picked, mine.zone, mine.started = nil, nil, nil end      -- that zone is done
