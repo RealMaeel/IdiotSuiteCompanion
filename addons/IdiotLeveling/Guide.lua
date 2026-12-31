@@ -385,7 +385,7 @@ function G.ClassPage(page)
     local _, class = UnitClass("player")
     local c = ns.CLASSES[class]
     if not c then return nil, class end
-    local key = page or G.Mine().page or c.pages[ns.TalentTree()] or c.order[1]
+    local key = page or G.Mine()[ns.Talents.PageKey()] or c.pages[ns.TalentTree()] or c.order[1]
     local spec, level = c[key], UnitLevel("player")
     if not spec then key, spec = c.order[1], c[c.order[1]] end
     local out = { key = key, spec = spec, class = c, level = level, now = {}, later = {}, before = {}, always = {}, notes = {} }

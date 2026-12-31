@@ -191,6 +191,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the
   pick again, shows only reasons that are true, and never lets it move the player out of a zone they've started or override their own pick.
   `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box.
+- **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
+  with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
+  game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game
+  doesn't allow yet waits its turn. Hidden on someone else's talents and with the guide switched off.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
   and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the

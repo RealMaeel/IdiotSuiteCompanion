@@ -130,6 +130,8 @@ Good to know: times are estimates. Quests for a group or a dungeon aren't part o
 
 **Talents and spells.** The second tab (`/ilevel class`) says which talent points to take next, counting the ones you have, and what to cast before and during a fight at your level. Pick another spec at the top right. Every class and spec has a page; druids have one for Cat and one for Bear.
 
+**On the talent window itself.** Open the game's own talents (N): the talent to take next has a blue border. With points to spend it says "Take" and how many; without, it says at which level. The marks move on as you place points. The button at the bottom left shows which spec is followed; click it for another. You always spend the points yourself. With dual spec, each set of talents remembers its own choice.
+
 **Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. When many mobs are around, their bars are hidden and just the quest icons stay. `/ilevel bars always` hides the bars all the time, and `/ilevel bars show` never. Your target and mobs fighting you always keep their bars. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. A character you escort gets a bigger icon until the quest is done or failed; for that, the addon turns on WoW's friendly NPC nameplates during the escort and off again afterwards. None of this works inside instances.
 
 **Shopping lists.** Press **Shopping list** in the leveling guide, or type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.

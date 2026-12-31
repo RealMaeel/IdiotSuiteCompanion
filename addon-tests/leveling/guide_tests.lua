@@ -195,6 +195,66 @@ check("the class page: talents and spells", left:find("^Your next talents\nBened
 check("spells of later levels are listed as coming up", right:find("Coming up", 1, true) and Row(win.rightWell.list, "Spell7294").side.text == "level 16")
 win.specs.buttons[2].scripts.OnClick(win.specs.buttons[2])
 check("another spec can be read, and is remembered", Texts(win.rightWell.list):find("Spell1311649", 1, true) and G.Mine().page == "protection")
+
+-- the game's own talent window: the next talents are marked there
+do
+  local ranks, level = T.ranks, T.me.level
+  local function Def(tree, name) return ns.Talents.Find("PALADIN", tree, name)[1] end
+  local fired, clicked = {}, 0
+  EventRegistry = { RegisterCallback = function(_, e, fn, owner) fired[e] = function(...) fn(owner, ...) end end }
+  T.nodes = {}
+  local f = CreateFrame("Frame")
+  f.ButtonsParent, f.buttons = CreateFrame("Frame"), {}
+  for _, tree in ipairs(ns.TREES.PALADIN) do for _, t in ipairs(tree) do
+    T.nodes[t[1]] = true
+    local b = CreateFrame("Button")
+    b.GetNodeID = function() return t[1] end
+    f.buttons[b] = true
+  end end
+  f.EnumerateAllTalentButtons = function(s) return pairs(s.buttons) end
+  f.GetConfigID, f.IsInspecting = function() return 1 end, function() return T.inspect end
+  PlayerSpellsFrame = { TalentsFrame = f }
+  local frames, make = {}, CreateFrame
+  CreateFrame = function(kind, name, parent) local x = make(kind, name); x.kind, x.parent = kind, parent; frames[#frames + 1] = x; return x end
+  T.Fire("PLAYER_LOGIN"); T.Settle()
+  local function Marks()
+    local out, bar = {}, nil
+    for _, x in ipairs(frames) do
+      if x.tag and x.shown then out[#out + 1] = x.text.text end
+      if x.pick and x.shown then bar = x end
+    end
+    table.sort(out)
+    return table.concat(out, "|"), bar
+  end
+  local function Open(have, free) T.ranks, T.free = have, free; fired["TalentFrameBase.ButtonsUpdated"](); T.Settle(); return Marks() end
+  G.Mine().page = "retribution"
+  local got, bar = Open({ [Def(3, "Benediction")] = 3 }, 3)
+  check("talents to take now are marked on the game's window", got == "Take|Take 2", got)
+  check("with a line that says it in words", bar.text.text == "Take now: Benediction x2, Conviction" and bar.pick.text == "Guide: Retribution", bar.text.text)
+  local b
+  for x in pairs(f.buttons) do if x:GetNodeID() == Def(3, "Benediction") then b = x end end
+  local said
+  fired["TalentDisplay.TooltipCreated"](b, { AddLine = function(_, t) said = t end, Show = function() end })
+  check("and in the talent's tooltip", said and said:find("take 2 points here now", 1, true), said)
+  got, bar = Open({ [Def(3, "Benediction")] = 5 }, 0)
+  check("without a point it shows the next one and its level", got == "Level 15" and bar.text.text == "Next, at level 15: Conviction", got .. bar.text.text)
+  got = Open({ [Def(3, "Benediction")] = 2, [Def(1, "Divine Strength")] = 5 }, 5)
+  check("nothing is marked that the game doesn't allow yet", got == "Take 2|Take 3", got)
+  bar.pick.scripts.OnClick(bar.pick)
+  got, bar = Marks()
+  check("a click changes the build, here and in the guide", bar.pick.text == "Guide: Protection" and G.Mine().page == "protection")
+  T.inspect = true
+  check("nothing is drawn on someone else's talents", Open(T.ranks, 1) == "")
+  T.inspect = nil
+  ns.TurnOnGuide(false)
+  check("nor with the guide off", Open(T.ranks, 1) == "")
+  ns.TurnOnGuide(true)
+  f:Hide(); fired["PlayerSpellsFrame.TalentTab.Hide"](); T.Settle()
+  G.Mine().page = nil
+  T.ranks, T.free, T.nodes, T.me.level, CreateFrame, PlayerSpellsFrame, EventRegistry = ranks, nil, nil, level, make, nil, nil
+  win:Show()
+  T.Settle()
+end
 for level = 1, 60 do
   T.me.level = level
   for i = 1, 3 do win.specs.buttons[i].scripts.OnClick(win.specs.buttons[i]) end

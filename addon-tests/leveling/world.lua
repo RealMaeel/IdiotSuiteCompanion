@@ -36,6 +36,8 @@ function M.Show(s) local was = s.shown; s.shown = true; if not was and s.scripts
 function M.Hide(s) s.shown = false end
 function M.SetShown(s, v) if v then s:Show() else s:Hide() end end
 function M.IsShown(s) return s.shown end
+function M.IsVisible(s) return s.shown end
+function M.SetParent(s, p) s.parent = p end
 function M.CreateTexture() return Obj() end
 function M.CreateFontString() return Obj() end
 function M.SetThumbTexture(s) s.thumb = Obj() end
@@ -81,8 +83,9 @@ C_Item = {
 -- talents: T.ranks = { [definition ID] = rank }, or nil while the game doesn't say
 C_ClassTalents = { GetActiveConfigID = function() return T.ranks and 1 end }
 C_Traits = {
-  GetConfigInfo = function() return { treeIDs = { 1 } } end, GetNodeInfo = function(_, id) return { currentRank = T.ranks[id] or 0, activeEntry = { entryID = id } } end,
-  GetTreeNodes = function() local out = {}; for id in pairs(T.ranks) do out[#out + 1] = id end; return out end,
+  GetConfigInfo = function() return { treeIDs = { 1 } } end, GetNodeInfo = function(_, id) return { currentRank = T.ranks[id] or 0, entryIDs = { id }, activeEntry = (T.ranks[id] or 0) > 0 and { entryID = id } or nil } end,
+  GetTreeNodes = function() local out = {}; for id in pairs(T.nodes or T.ranks) do out[#out + 1] = id end; table.sort(out); return out end,
+  GetTreeCurrencyInfo = function() return { { quantity = T.free or 0 } } end,
   GetEntryInfo = function(_, id) return { definitionID = id } end, GetDefinitionInfo = function(id) return { spellID = id } end,
 }
 

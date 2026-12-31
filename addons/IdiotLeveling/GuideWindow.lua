@@ -374,7 +374,8 @@ local function ShowClass()
         local list = {}
         for i, key in ipairs(page.class.order) do list[i] = { key, page.class[key].name } end
         win.specs = IdiotSuiteStyle.Picker(win.body, list, function(key)
-            G.Mine().page = key
+            G.Mine()[ns.Talents.PageKey()] = key
+            ns.Talents.Mark()
             ns.GuideRefresh()
         end, "switch")
         win.specs:SetPoint("TOPRIGHT", -IdiotSuiteStyle.PAD, -8)
@@ -510,5 +511,6 @@ function ns.TurnOnGuide(on)
     if not on and win then win:Hide() end
     if on and (G.Mine().tracker or G.Mine().arrow) and not G.plan then G.Replan() end
     G.Point()
+    ns.Talents.Mark()
     ns.GuideRefresh()
 end
