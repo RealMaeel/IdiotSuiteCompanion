@@ -110,6 +110,21 @@ Do this once per character on each computer. Healer and tank specs aren't simula
 | `/igear sets` | Turn set bonus scores in tooltips on or off |
 | `/igear options` | Open the settings |
 
+**Selling tips in your bags.** A small icon in the corner of an item says what to do with it, and the item's tooltip says why. The icons follow along as you loot. They work in the game's own bags and in Baganator.
+
+| Icon | What it means |
+|---|---|
+| Coin | Sell it to a vendor: a gray item, or soulbound gear that's no upgrade for you and that nothing needs, or something that hardly earns more at the auction house |
+| Gold letters **AH** | Auction it: that pays more than a vendor by at least your limit, after the auction house's cut |
+| Letter | An upgrade for another of your characters on this realm: mail it to them |
+| Key | Looks sellable, but keep it: a quest still needs it, it's part of a set, it has a "Use:" effect, or a known Forever secret needs it |
+
+No icon means it can't tell, so decide yourself. That goes for trinkets, for one-handers while you use a two-hander (and the other way round), and for materials and food. Don't agree? Hold **Alt and right-click** the item: once to always keep it, twice to always sell it, three times to let the addon decide again.
+
+When your bags are full, a window offers to delete the least valuable thing that has a coin. Nothing is deleted until you press **Delete it**, and rare items are never offered. If Scrap already does this for you, the window stays away.
+
+The auction limit (10 silver at first) and that window are in Options > AddOns > Idiot Gear. Log in once with each character so the others know what it wears. The tips use Pawn for upgrades, Auctionator for prices (scan the auction house now and then) and QuestieDB for quests. New secrets are found all the time, so a missing key icon is no promise that nothing needs an item.
+
 More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 ## Idiot Leveling

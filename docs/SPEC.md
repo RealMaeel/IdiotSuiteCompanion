@@ -241,6 +241,13 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
   game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game
   doesn't allow yet waits its turn. Hidden on someone else's talents and with the guide switched off.
+- **Selling tips in the bags** (`IdiotGear/Bags.lua`): an icon per item for sell, auction, send to another character or keep, with the
+  reason in the tooltip. Fixed rules decide in the game, so tips follow each looted item at once; no AI, because every answer can be looked
+  up. Pawn scores the item for this character and, with the scales and gear saved at each character's last login, for the others on the
+  same realm and faction. The auction limit is compared with what auctioning pays on top of the vendor price, after the 5% cut. Before
+  something is called sellable it is checked against QuestieDB's quests (read at run time), item and equipment sets, "Use:" effects and
+  a short list of known secrets; rare soulbound gear new in Forever is kept. In doubt it shows nothing. It never sells or mails.
+  Full bags offer to delete the cheapest item marked for the vendor, below rare quality and only on a click.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
   and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
