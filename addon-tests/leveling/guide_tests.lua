@@ -101,6 +101,32 @@ G.Skip(); T.Settle()
 check("a stop can be skipped", G.NextStop() ~= skip and win.unskip.shown and next(G.Mine().skip))
 win.unskip.scripts.OnClick(win.unskip); T.Settle()
 check("and brought back", not next(G.Mine().skip) and not win.unskip.shown)
+-- it follows the character
+T.Fire("PLAYER_LOGIN"); T.Settle()
+do
+  local plan, runs, run = G.plan, {}, ns.Route.Run
+  ns.Route.Run = function(key, ...) runs[#runs + 1] = key; return run(key, ...) end
+  local function Tick() runs = {}; T.tick(); T.Settle(); return table.concat(runs, " ") end
+  local x, y = T.me.x, T.me.y
+  check("standing still changes nothing", Tick() == "", table.concat(runs, " "))
+  T.me.x = x > 0.5 and x - 0.3 or x + 0.3
+  UnitOnTaxi = function() return true end
+  check("nor does a flight", Tick() == "")
+  UnitOnTaxi = nil
+  check("having moved, the stops are worked out from there", Tick() == "stay" and G.plan == plan)
+  T.me.map = 2
+  check("in another zone all of it", Tick():find("guide"))
+  check("but passing through doesn't change where to go", First().zone == 10, First().zone)
+  G.Mine().started = nil
+  T.log[21] = true; T.Fire("QUEST_ACCEPTED"); T.Settle()
+  check("questing there does", First().zone == 40 and not G.Mine().picked, First().zone)
+  T.log[21] = nil; T.me.map, T.me.x, T.me.y = 1, x, y
+  G.Mine().zone = 10; G.Replan(); T.Settle()
+  ns.Route.Run = run
+end
+T.quests[8].requiredLevel = 16; G.base.stale = true; G.Replan(); T.Settle()
+check("a quest that isn't in the route is listed with the reason", Texts(win.rightWell.list):find("Too high for you now:.-Quest 8 %(from level 16%)"), Texts(win.rightWell.list))
+T.quests[8].requiredLevel = 10; G.base.stale = true; G.Replan(); T.Settle()
 T.me.level = 15
 T.Fire("PLAYER_LEVEL_UP"); T.Settle()
 check("a level later it is worked out anew", First().from == 15)

@@ -176,7 +176,11 @@ local function StayDetail(plan, stay)
     if #stay.stops > 0 then
         Add("Stops, in order", { head = true, side = first and "click one to point the arrow at it" or nil })
         for i, stop in ipairs(stay.stops) do
-            if i > 12 then Add(("and %d more after these"):format(#stay.stops - 12), { dim = true }) break end
+            if i > 12 and win.more ~= stay.zone then
+                Add(("and %d more after these, click to show them"):format(#stay.stops - 12), { dim = true,
+                    click = function() win.more = stay.zone; ns.GuideRefresh() end })
+                break
+            end
             local parts = {}
             for _, l in ipairs(G.StopLines(stop)) do parts[#parts + 1] = STOP[l.kind] .. l.text end
             Add(("%s%d.|r %s"):format(T.accent, i, table.concat(parts, "; ")), {
@@ -184,14 +188,14 @@ local function StayDetail(plan, stay)
                 click = first and function() G.PointTo(stop) end or nil })
         end
     end
-    if first and not stay.grind then
-        local group = ns.Route.GroupQuests(plan, ns.Route.Start(plan), stay.zone)
-        if #group > 0 then
-            local names = {}
-            for i, q in ipairs(group) do if i <= 5 then names[i] = q.name end end
-            Add("Only with a group", { head = true })
-            Add(table.concat(names, ", ") .. (#group > 5 and (" and %d more"):format(#group - 5) or "")
-                .. ". Not part of the route, but good XP if you find people.", { dim = true })
+    if (first or win.chosen:find("^zone")) and not stay.grind then
+        local left = G.LeftOut(plan, stay)
+        if #left > 0 then Add("Not in this route, and why", { head = true }) end
+        for _, l in ipairs(left) do
+            local names, all = l[2], win.more == stay.zone .. l[1]
+            local more = not all and #names > 6 and #names - 5
+            Add(("%s:%s %s%s|r"):format(l[1], T.dim, table.concat(names, ", ", 1, more and 5 or #names), more and (" and %d more"):format(more) or ""),
+                { click = more and function() win.more = stay.zone .. l[1]; ns.GuideRefresh() end or nil })
         end
     end
     return out

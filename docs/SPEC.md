@@ -175,7 +175,11 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   the mob's name for casters. A quest reward that beats what is worn counts as time saved later; stat values come from the companion's
   sims when there are any (`Rewards.lua`). The guide itself says what to buy before going to a zone: a count on the zone in the route, the
   items at the top of the zone's page with a button to its shopping list, and a button in the next-stop box. These come from the shopping
-  list (`ns.ToBuy`), vendor items included, and disappear with its switch. Group, elite and dungeon quests are listed but not routed. All times are estimates, only
+  list (`ns.ToBuy`), vendor items included, and disappear with its switch. The route is live: it starts
+  where the player stands, takes what lies on the way first, and is worked out again after 150 yards, on entering a zone (never during a flight or
+  a fight). The place the player is heading for is kept unless another is much better, so it doesn't swing back and forth. Coming from more than
+  5000 yards away, a zone starts where most is to do. Questing in another good zone makes that the current one. Group, elite and dungeon quests
+  are not routed; every quest of a zone that is left out is listed with its reason (`R.LeftOut`). All times are estimates, only
   meant to compare zones. Quests come from the player's QuestieDB at run time, never bundled. `Classes.lua` holds talent order and
   spell advice per class in the project's own words; trees and level 60 builds are WoWSims Forever's (MIT), and a test
   checks that every point can be taken when it's its turn. The local LLM will only pick, and is switched off (`READY` in

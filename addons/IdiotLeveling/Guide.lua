@@ -135,6 +135,7 @@ function G.Replan(zone)
         mine.skip = mine.skip or {}
         plan.skip = mine.skip
         ns.Route.Plan(plan, breathe, mine.zone, mine.picked == mine.zone)
+        G.from, G.inside = ns.Route.Here(), ns.Route.HereZone(plan)
         if not plan.picked then mine.picked, mine.zone, mine.started = nil, nil, nil end      -- that zone is done
         -- the AI's pick, unless the player chose or is in the middle of a zone
         local ai = not mine.picked and not mine.started and G.AiPick(plan.options)
@@ -162,7 +163,7 @@ function G.Replan(zone)
     Changed()
 end
 
--- After a quest was taken, moved on or handed in: only the zone you're in is gone through again, from where you stand
+-- After a quest was taken, moved on or handed in, or you've moved: only the zone is gone through again, from where you stand
 function G.Update()
     local plan = G.plan
     local first = plan and plan.stays and plan.stays[1]
@@ -171,12 +172,15 @@ function G.Update()
     local stay
     ns.Route.Run("stay", function(breathe)
         local s = ns.Route.Start(plan)
+        G.from, G.inside = s.pos, ns.Route.HereZone(plan)
+        if G.inside ~= first.zone then ns.Route.Arrive(s, first.zone) end
+        s.aim = first.stops[1]                                          -- what you're on your way to
         stay = ns.Route.Stay(plan, s, first.zone, nil, breathe)
     end, function(err)
-        if err or G.plan ~= plan then return end
+        if err or G.plan ~= plan or G.busy then return end              -- the whole route is being worked out anew
         if not stay then G.Replan() return end                          -- this zone is done
         -- travel and XP an hour stay as they were when the zone was chosen
-        stay.travel = ns.Route.HereZone(plan) == first.zone and 0 or first.travel
+        stay.travel = G.inside == first.zone and 0 or first.travel
         stay.rate, stay.levels, stay.score = first.rate, stay.xp / ns.Route.XpForLevel(stay.from), first.score
         plan.stays[1] = stay
         G.Point()
@@ -191,6 +195,29 @@ function G.UpdateSoon()
         G.queued = false
         G.Update()
     end)
+end
+
+-- Keeps the route with you: worked out anew once you've gone some way, and in another zone also which zone comes next
+local MOVED = 150
+function G.Follow()
+    local plan = G.plan
+    if not plan or not plan.stays[1] or G.busy or not G.On() then return end
+    if UnitOnTaxi and UnitOnTaxi("player") or InCombatLockdown and InCombatLockdown() then return end
+    local here, zone = ns.Route.Here(), ns.Route.HereZone(plan)
+    if not here then return end
+    if zone ~= G.inside and zone ~= plan.stays[1].zone then G.Replan() return end
+    if zone ~= G.inside or not G.from or G.from.c ~= here.c or ns.Route.Dist(G.from, here) >= MOVED then G.Update() end
+end
+
+-- Questing in another zone than the guide said: it goes on there, while that zone is good enough
+local function Working()
+    local plan, mine = G.plan, G.Mine()
+    if not plan or not G.On() then return end
+    local zone = ns.Route.HereZone(plan)
+    if not zone or zone == mine.zone or mine.picked then return end
+    for _, o in ipairs(plan.options or {}) do
+        if o.zone == zone then mine.zone, mine.started = zone, nil; C_Timer.After(1, function() G.Replan() end) return end
+    end
 end
 
 -- Leaves out every quest of the next stop from now on, for one that can't be done or isn't wanted
@@ -230,6 +257,23 @@ function G.StopLines(stop)
         elseif w.kind == "go" then text = "Go here for " .. a.q.name
         else text = "Use " .. n .. w.name end
         out[#out + 1] = { kind = "work", text = text, quest = a.q.name }
+    end
+    return out
+end
+
+-- Why quests of a zone aren't in the route: { { text, { quest, ... } }, ... }
+local OUT = { { "skipped", "You skipped" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
+              { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
+              { "odd", "Need something the guide can't plan" }, { "group", "Only with a group" } }
+function G.LeftOut(plan, stay)
+    local by, out = ns.Route.LeftOut(plan, stay), {}
+    for _, o in ipairs(OUT) do
+        local list = by[o[1]]
+        if list then
+            local names = {}
+            for i, q in ipairs(list) do names[i] = q.name .. (o[1] == "later" and (" (from level %d)"):format(q.fromLevel) or "") end
+            out[#out + 1] = { o[2], names }
+        end
     end
     return out
 end
@@ -348,6 +392,7 @@ end
 
 ns.On("PLAYER_LOGIN", function()
     if G.On() and (G.Mine().tracker or G.Mine().arrow) then C_Timer.After(5, function() G.Replan() end) end
+    if C_Timer.NewTicker then C_Timer.NewTicker(3, G.Follow) end
 end)
 for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
     ns.On(e, function(unit)
@@ -355,7 +400,9 @@ for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUES
         G.UpdateSoon()
     end)
 end
+ns.On("QUEST_ACCEPTED", Working)
 ns.On("QUEST_TURNED_IN", function()
+    Working()
     if G.plan and G.On() and ns.Route.HereZone(G.plan) == G.Mine().zone then G.Mine().started = true end
 end)
 ns.On("PLAYER_LEVEL_UP", function() if G.plan and G.On() then C_Timer.After(2, function() G.Replan() end) end end)

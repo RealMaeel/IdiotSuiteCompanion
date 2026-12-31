@@ -55,7 +55,7 @@ UISpecialFrames, SlashCmdList, tinsert = {}, {}, table.insert
 time = os.time
 
 local later, clock = {}, 0
-C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+C_Timer = { After = function(_, fn) later[#later + 1] = fn end, NewTicker = function(_, fn) T.tick = fn end }
 function T.Settle() local n = 0; while #later > 0 and n < 1e6 do n = n + 1; table.remove(later, 1)() end end
 debugprofilestop = function() clock = clock + 0.5; return clock end
 

@@ -27,9 +27,10 @@ check("the other zone comes after it", plan.stays[2].zone == 40)
 check("a quest is taken, done and handed in, in that order", Has(stay, 2, "start") <= Has(stay, 2, "work") and Has(stay, 2, "work") <= Has(stay, 2, "finish"))
 check("a follow-up comes after the quest before it", Has(stay, 9, "start") >= Has(stay, 1, "finish"))
 check("no elite, dungeon, far too high or gray quests", not (Has(stay, 10, "start") or Has(stay, 11, "start") or Has(stay, 12, "start") or Has(stay, 13, "start")))
-local names = {}
-for _, q in ipairs(ns.Route.GroupQuests(plan, ns.Route.Start(plan), 10)) do names[#names + 1] = q.id end
-check("those for a group are listed apart", table.concat(names, " ") == "10 11", table.concat(names, " "))
+local function Ids(list) local out = {}; for i, q in ipairs(list or {}) do out[i] = q.id end; return table.concat(out, " ") end
+local left = ns.Route.LeftOut(plan, stay)
+check("those for a group are listed apart", Ids(left.group) == "10 11", Ids(left.group))
+check("those that are too low too, and nothing that is in the route", Ids(left.low) == "13" and not left.after and not left.slow and not left.away, Ids(left.low))
 check("levels and time add up", stay.from == 14 and stay.to > 14 and stay.secs > 600 and stay.quests == 10, stay.quests)
 check("an upgrade is noticed", #stay.rewards == 1 and stay.rewards[1].item == 501 and stay.gain > 0)
 check("a zone within reach can be put first", Plan(40).stays[1].zone == 40)
@@ -40,6 +41,32 @@ T.quests[21].xp = 100
 Q(22, 40, { xp = 100 })
 check("a zone far below the best isn't gone on with", Plan(40).stays[1].zone == 10)
 check("except when the player wants it", Plan(40, true).stays[1].zone == 40)
+
+-- by where the character stands: Westhill is entered from Darkwood's side, its town is at the far end
+do
+  local keep = T.quests
+  T.quests = {}
+  for id = 61, 64 do Q(id, 40); T.npcs[id].at, T.npcs[id + 1000].at = { 85, 50 }, { 88, 55 } end
+  Q(65, 40); T.npcs[65].at, T.npcs[1065].at = { 12, 50 }, { 14, 52 }
+  Q(66, 40, { need = 16 }); Q(67, 40); Q(68, 40); T.npcs[68].zone = 10
+  T.me.x = 0.95
+  local p, n = Plan()
+  local s = p.stays[1]
+  check("coming on foot, the quest at the border comes before the town", s.zone == 40 and Has(s, 65, "start") == 1 and Has(s, 61, "start") > 1)
+  check("the trip there isn't counted twice", s.stops[1].walk == 0 and s.travel > 0)
+  local out = n.Route.LeftOut(p, s)
+  check("what is left out has its reason", Ids(out.later) == "66" and out.later[1].fromLevel == 16 and not out.slow, Ids(out.later))
+  n.Route.GrindRate = function() return 1e6 end
+  check("also those that take longer than they're worth", Ids(n.Route.LeftOut(p, { zone = 40, stops = {}, to = 14 }).slow):find("67"))
+  T.me.map, T.me.x = 2, 0.85
+  s = Plan().stays[1]
+  check("in the town already, the town comes first", Has(s, 61, "start") == 1)
+  local at = n.Route.Start(p)
+  at.pos.x = at.pos.x + 9000
+  n.Route.Arrive(at, 40)
+  check("from far away it starts where most is to do", at.pos == nil and at.arriving)
+  T.me.map, T.me.x, T.quests = 1, 0.5, keep
+end
 
 -- what is already done or in the log
 T.done[2], T.log[3], T.progress[3], T.log[4], T.progress[4] = true, true, 1, true, 0.5

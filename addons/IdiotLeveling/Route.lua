@@ -439,7 +439,9 @@ local function Nearest(spots, zone, pos)
 end
 
 -- Goes through a zone: always to the stop with the most to do for the way there. Changes s.
+-- s.arriving: still on the way to the zone. s.aim: the place the player is going to now, kept unless another is much better.
 -- limit: stop after this many stops. Returns the stay, or nil when there's nothing to do.
+R.DETOUR = 0.15
 function R.Stay(plan, s, zone, limit, breathe)
     local stay = { zone = zone, from = s.level, fromXp = s.xp, stops = {}, quests = 0, xp = 0, secs = 0, walk = 0, rewards = {},
                    gain = 0, killSecs = 0, badSecs = 0, warnings = {} }
@@ -490,14 +492,25 @@ function R.Stay(plan, s, zone, limit, breathe)
         for _, a in ipairs(acts) do
             local d = s.pos and Dist(s.pos, a.at) or 0
             if d >= 1e6 then d = 0 end
-            local v = (d + 70) / (cells[a.cell] ^ 0.6) * (a.kind == "work" and 1.25 or 1)
+            local v = (d + 70) / (cells[a.cell] ^ 0.6) * (a.kind == "work" and 0.8 or 1)
+            if s.aim and s.aim.c == a.at.c and Dist(s.aim, a.at) <= HERE then v = v * 0.7 end    -- no going back and forth
             if not best or v < score or (v == score and a.q.id < best.q.id) then best, score = a, v end
+        end
+        -- what lies on the way there comes first
+        if s.pos and s.pos.c == best.at.c then
+            local there, way = best.at, Dist(s.pos, best.at)
+            local first = way
+            for _, a in ipairs(acts) do
+                local d = Dist(s.pos, a.at)
+                if d < first and d > HERE and d + Dist(a.at, there) - way <= R.DETOUR * way + 30 then best, first = a, d end
+            end
         end
         local at = best.at
         local d = s.pos and s.pos.c == at.c and Dist(s.pos, at) or 0
+        if s.arriving then d, s.arriving = 0, nil end                   -- the trip to the zone is counted apart
         local stop = { zone = zone, area = at.area, mx = at.mx, my = at.my, c = at.c, x = at.x, y = at.y, start = {}, work = {},
                        finish = {}, who = at.who, secs = d * 1.3 / Speed(s.level), walk = d }
-        s.pos = at
+        s.pos, s.aim = at, nil
         local killed
         for _, a in ipairs(acts) do
             local near = a.kind == "work" and AREA or HERE
@@ -586,7 +599,7 @@ function R.Options(plan, s, breathe, last)
             local try = Copy(s)
             if zone ~= last then
                 local at = R.Center(zone)
-                try.pos = nil
+                R.Arrive(try, zone)
                 local stay = R.Stay(plan, try, zone, nil, breathe)
                 if stay then stay.travel = Travel(s.pos, at, s.level); stay.after = try; out[#out + 1] = stay end
             else
@@ -609,16 +622,59 @@ function R.Options(plan, s, breathe, last)
     return out
 end
 
--- quests in this zone that need a group or a dungeon: { q, ... }
-function R.GroupQuests(plan, s, zone)
-    local out = {}
+-- Quests of this zone that aren't part of the stay, by reason: { skipped = { q, ... }, group, odd, later, away, slow, after, low }
+function R.LeftOut(plan, stay)
+    local s, zone, out, inside = R.Start(plan), stay.zone, {}, {}
+    local function Add(why, q) out[why] = out[why] or {}; table.insert(out[why], q) end
+    for _, stop in ipairs(stay.stops) do
+        for _, list in ipairs({ stop.start, stop.finish, stop.work }) do for _, a in ipairs(list) do inside[a.q.id] = true end end
+    end
     for _, q in ipairs(plan.byZone[zone] or {}) do
-        if q.group and InZone(q.start, zone) and (s.log[q.id] or Open(plan, s, q)) then out[#out + 1] = q end
+        local gone = s.done[q.id] or inside[q.id] or not s.log[q.id] and not InZone(q.start, zone)
+        for _, other in ipairs(q.exclusive or {}) do gone = gone or s.done[other] or s.log[other] or inside[other] end
+        if not gone then
+            q.fromLevel = math.max(q.need, q.level - plan.me.above)
+            local here = InZone(q.finish, zone)
+            for _, w in ipairs(q.work) do here = here and (#w.spots == 0 or InZone(w.spots, zone)) end
+            if plan.skip and plan.skip[q.id] then Add("skipped", q)
+            elseif q.group then Add("group", q)
+            elseif q.odd then Add("odd", q)
+            elseif q.fromLevel > s.level and not s.log[q.id] then Add("later", q)
+            elseif q.level > 0 and s.level - q.level > 7 then Add("low", q)
+            elseif not here then Add("away", q)
+            elseif not Suits(plan, s, q, zone) then Add("slow", q)
+            elseif q.level > 0 and stay.to - q.level > 7 then Add("low", q)
+            else Add("after", q) end
+        end
+    end
+    -- those too low for the character aren't in the plan at all: read them when they are asked for
+    plan.lowRead = plan.lowRead or {}
+    if not plan.lowRead[zone] then
+        local list = {}
+        for _, id in ipairs(plan.low or {}) do
+            local sort = ns.lib.Quest.zoneOrSort(id) or 0
+            local q = sort > 0 and ns.ParentZone(sort) == zone and Read(ns.lib, plan.me, id)
+            if q and InZone(q.start, zone) then list[#list + 1] = q end
+        end
+        plan.lowRead[zone] = list
+    end
+    for _, q in ipairs(plan.lowRead[zone]) do if not s.done[q.id] and not s.log[q.id] then Add("low", q) end end
+    for _, list in pairs(out) do
+        table.sort(list, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.id < b.id end)
     end
     return out
 end
 
 function R.Center(zone) return Place(zone, { 50, 50 }) end
+
+-- The way into a zone: from nearby on foot, past the first quests. From far away it starts where most is to do, until you're
+-- there and it goes by where you stand.
+local ON_FOOT = 5000
+function R.Arrive(s, zone)
+    local at = R.Center(zone)
+    if not (s.pos and at and s.pos.c == at.c and Dist(s.pos, at) <= ON_FOOT) then s.pos = nil end
+    s.arriving = true
+end
 
 ---------------------------------------------------------------------------------------------- the plan
 
@@ -693,7 +749,8 @@ function R.Gather(lib, breathe)
     local need, base = UnitXPMax("player"), XP_TO_LEVEL[me.level]
     R.xpScale = need and need > 0 and base and need / base or 1
     ns.Rewards.Index(lib, breathe)
-    local plan = { me = me, quests = {}, byZone = {}, waiting = 0 }
+    local plan = { me = me, quests = {}, byZone = {}, waiting = 0, low = {} }
+    local low = setmetatable({ trivial = 99 }, { __index = me })
     local xp = lib.Support.Get("QuestXP")
     xp = xp and xp.db or {}
     local gone, sum, count = ns.NotInGame(), {}, {}
@@ -705,6 +762,10 @@ function R.Gather(lib, breathe)
         breathe()
         local fits, note = false, nil
         if not gone(id) then fits, note = ns.Fits(lib, id, me, R.AHEAD) end
+        if not fits and not gone(id) then
+            local level = lib.Quest.questLevel(id) or 0
+            if level > 0 and level < me.level - me.trivial and ns.Fits(lib, id, low, R.AHEAD) then plan.low[#plan.low + 1] = id end
+        end
         local q = fits and not note and Read(lib, me, id)
         if q then
             local row = xp[id]
