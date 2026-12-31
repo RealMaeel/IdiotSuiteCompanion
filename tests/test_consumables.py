@@ -130,7 +130,7 @@ def test_the_addons_file(data_dir, fake_wow):
     eng = Engine(str(data_dir))
     eng.settings.data.update(wow_dir=str(fake_wow), account="TESTACCT")
     play, ctx, log = eng.module("play"), eng.ctx, fake_wow / "Logs" / "WoWCombatLog-121926_202228.txt"
-    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotCheck_MobStats.lua"
+    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotCombat.lua"
     sv.write_text("broken = {", encoding="utf-8")
     write_lines(log, FIGHT)
     assert play.run(ctx).ok and play.deaths(ctx, ME)[0]["bags"] is None

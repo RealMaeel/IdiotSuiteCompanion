@@ -61,7 +61,10 @@ class Module:
         if not ctx.wow_dir:
             return "WoW folder not set."
         if not self.addon_installed(ctx):
-            return f"{self.addon} addon not installed."
+            from . import paths, regroup
+            if self.addon in regroup.pending(ctx.wow_dir):
+                return "Waiting for your addons to be updated (Addons tab)."
+            return f"{paths.SUITE_ADDONS.get(self.addon, self.addon)} isn't installed."
         if self.needs_llm and not ctx.llm_on:
             return "Needs the local LLM, which is turned off."
         return ""

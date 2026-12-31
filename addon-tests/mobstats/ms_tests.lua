@@ -1,5 +1,5 @@
 -- Idiot Check - Mob Stats: run outside the game against a mocked WoW API (Lua 5.3 via texlua)
-local DIR = "addons/IdiotCheck_MobStats"
+local DIR = "addons/IdiotCombat/MobStats"
 local fails = 0
 local function check(name, cond, extra)
   io.write((cond and "PASS " or "FAIL ") .. name .. (extra and ("  [" .. tostring(extra) .. "]") or "") .. "\n")
@@ -76,11 +76,11 @@ local function Load(withLearned)
   IdiotCheckMobStats_Learned = nil
   local n0 = #frames
   if withLearned then dofile(withLearned) end
-  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Bags.lua", "Overlap.lua", "Display.lua", "Plates.lua", "Options.lua" }) do
-    assert(loadfile(DIR .. "/" .. f))("IdiotCheck_MobStats", ns)
+  for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Bags.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
+    assert(loadfile(DIR .. "/" .. f))("IdiotCombat", { MobStats = ns })
   end
   local ev = ns.EventFrame
-  ev._OnEvent(ev, "ADDON_LOADED", "IdiotCheck_MobStats")
+  ev._OnEvent(ev, "ADDON_LOADED", "IdiotCombat")
   ev._OnEvent(ev, "PLAYER_LOGIN")
   for i = n0 + 1, #frames do if frames[i]._events and frames[i]._events.COMBAT_LOG_EVENT_UNFILTERED then LIVE = frames[i] end end
   return ns
@@ -440,123 +440,11 @@ check("setting off: forgotten, and nothing new", IdiotCheckMobStatsDB.bags == ni
 PROXIES["ICMOBSTATS_RECORDBAGS"].set(true)
 check("on again: a full line", #Lines() == 1 and Lines()[1]:find("=", 1, true) ~= nil)
 
--- NAMEPLATES: quest icons, and bars out of the way
-PLATES, QUEST, THREAT = {}, {}, {}
-local function Kids(p) return function() return table.unpack(p._kids) end end
-local function Plate(unit, guid)
-  local p, uf = Magic(), Magic()
-  uf.HealthBarsContainer, uf.RaidTargetFrame = Magic(), Magic()
-  uf.RaidTargetFrame.SetIgnoreParentAlpha = function(f, v) f._ignore = v end
-  p.UnitFrame, p._guid, p._kids = uf, guid, {}
-  p.GetChildren = Kids(p)
-  PLATES[unit] = p
-  return p
-end
-local MOB = "Creature-0-6923-43-1234-%d-0000ABCDEF"
-local realGUID, realName, realPlayer, realCreate = UnitGUID, UnitName, UnitIsPlayer, CreateFrame
-UnitGUID = function(u) if PLATES[u] then return PLATES[u]._guid end return realGUID(u) end
-UnitName = function(u) if u == "player" then return "Some", "Body" end return realName(u) end
-UnitIsPlayer = function(u) if PLATES[u] then return PLATES[u]._player or false end return realPlayer(u) end
-UnitCanAttack = function(_, u) return not PLATES[u]._friend end
-UnitIsUnit = function(u) return u == TARGET end
-UnitThreatSituation = function(_, u) return THREAT[u] end
-UnitAffectingCombat = function() return true end
-INSTANCE = false
-IsInInstance = function() return INSTANCE end
-CLOCK = 100
-GetTime = function() return CLOCK end
-Enum = Enum or {}
-Enum.TooltipDataLineType = { QuestObjective = 8, QuestTitle = 17, QuestPlayer = 18 }
-C_TooltipInfo = { GetUnit = function(u) return QUEST[u] and { lines = QUEST[u] } or nil end }
-C_NamePlate = { GetNamePlateForUnit = function(u) return PLATES[u == "target" and TARGET or u] end }
-CreateFrame = function(kind, name, parent)
-  local f = realCreate(kind, name, parent)
-  if parent and parent._kids then f._plate = parent; table.insert(parent._kids, f) end
-  return f
-end
-local function IconOn(u)
-  for _, c in ipairs(PLATES[u]._kids) do if c._plate and c.tex then return c._shown end end
-  return false
-end
-local function Obj(text) return { type = 8, leftText = text } end
-local function Tick(n) CLOCK = CLOCK + (n or 0.5); ns.Plates.ticker._OnUpdate(ns.Plates.ticker, 0.5) end
-Load()
-local st = ns.db.settings
-check("bars are left alone unless asked", st.hideBars == "show" and st.questIcons)
-
-Plate("nameplate1", MOB:format(11)); QUEST.nameplate1 = { { type = 17, leftText = "Boars" }, Obj("Boar slain: 3/8") }
-Plate("nameplate2", MOB:format(12))
-Fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
-check("icon on a needed mob, not on another", IconOn("nameplate1") and not IconOn("nameplate2"))
-check("bars still visible", PLATES.nameplate1.UnitFrame._alpha == 1)
-QUEST.nameplate1[2] = Obj("Boar slain: 8/8")
-Fire("QUEST_LOG_UPDATE"); Tick()
-check("icon gone when that part is done", not IconOn("nameplate1"))
-QUEST.nameplate1[3] = Obj("Tusk: 1/4")
-Fire("QUEST_LOG_UPDATE"); Tick()
-check("...but not while another part still needs it", IconOn("nameplate1"))
-QUEST.nameplate1[3] = nil
-Fire("QUEST_LOG_UPDATE"); QUEST.nameplate1[3] = Obj("Tusk: 1/4"); Tick(); QUEST.nameplate1[3] = nil; Tick(2.5)
-check("a tooltip that lags behind the quest log is read again", not IconOn("nameplate1"))
-QUEST.nameplate1 = { { type = 17, leftText = "Boars" }, { type = 18, leftText = "Some Body" }, Obj("Boar slain: 8/8"),
-  { type = 18, leftText = "Friend" }, Obj("Boar slain: 2/8") }
-Fire("QUEST_LOG_UPDATE"); Tick()
-check("a group member's progress doesn't count as mine", not IconOn("nameplate1"))
-QUEST.nameplate1 = { Obj("Boar slain: 3/8") }
-Fire("QUEST_LOG_UPDATE"); Tick()
-PLATES.nameplate1._guid = SECRET; QUEST.nameplate1 = nil
-Fire("QUEST_LOG_UPDATE"); Tick()
-check("mob hidden from addons: keeps what it knew", IconOn("nameplate1"))
-PLATES.nameplate1._guid = MOB:format(11)
-
--- Questie: its knowledge as a fallback, its icon out of the way
-Questie = { API = { isReady = true, GetQuestObjectiveIconForUnit = function(g) return g == MOB:format(12) and "icon" or nil end } }
-local dot = Magic(); dot._shown, dot.Icon, dot.lastIcon = true, Magic(), "icon"
-table.insert(PLATES.nameplate2._kids, dot)
-Fire("QUEST_LOG_UPDATE"); Tick()
-check("Questie is asked when the tooltip says nothing", IconOn("nameplate2") and not IconOn("nameplate1"))
-check("Questie's own icon is invisible under ours", dot._alpha == 0)
-PROXIES["ICMOBSTATS_QUESTICONS"].set(false); Tick()
-check("setting off: ours gone, Questie's back", not IconOn("nameplate2") and dot._alpha == 1)
-PROXIES["ICMOBSTATS_QUESTICONS"].set(true); Tick()
-
--- hiding bars
-local function Alpha(i) return PLATES["nameplate" .. i].UnitFrame._alpha end
-for i = 3, 7 do Plate("nameplate" .. i, MOB:format(10 + i)) end
-PLATES.nameplate5._player, PLATES.nameplate6._friend = true, true
-for i = 3, 7 do Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
-TARGET, THREAT.nameplate4 = "nameplate3", 1
-SlashCmdList.ICMOBSTATS("bars always")
-check("bars hidden, quest icon stays", Alpha(1) == 0 and Alpha(2) == 0 and IconOn("nameplate2"))
-check("target, attacker, player and friend keep theirs", Alpha(3) == 1 and Alpha(4) == 1 and Alpha(5) == 1 and Alpha(6) == 1)
-check("raid marks stay visible", PLATES.nameplate1.UnitFrame.RaidTargetFrame._ignore == true)
-THREAT.nameplate1 = SECRET; Tick()
-check("threat hidden in combat: a fighting mob keeps its bar", Alpha(1) == 1)
-THREAT.nameplate1 = nil; Tick()
-PLATES.nameplate1.UnitFrame._alpha = 1; Tick()
-check("hidden again when the game shows it", Alpha(1) == 0)
-INSTANCE = true; Tick()
-check("nothing hidden inside instances", Alpha(1) == 1 and Alpha(7) == 1)
-INSTANCE = false; Tick()
-local old1 = PLATES.nameplate1.UnitFrame
-PLATES.nameplate1.UnitFrame = nil -- the game may take the bars back before we hear of it
-Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
-check("bars are visible again when handed to another mob", old1._alpha == 1 and old1.RaidTargetFrame._ignore == false)
-PLATES.nameplate1.UnitFrame = old1; Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
-SlashCmdList.ICMOBSTATS("bars")
-check("/icmob bars shows them again", st.hideBars == "show" and Alpha(1) == 1 and Alpha(2) == 1)
-SlashCmdList.ICMOBSTATS("bars")
-check("...and back to the last way of hiding", st.hideBars == "always" and Alpha(1) == 0)
-SlashCmdList.ICMOBSTATS("bars crowd") -- 5 mobs in view: 1, 2, 3, 4, 7
-check("5 mobs aren't a crowd", Alpha(1) == 1)
-Plate("nameplate8", MOB:format(18)); Fire("NAME_PLATE_UNIT_ADDED", "nameplate8")
-check("6 are", Alpha(1) == 0 and Alpha(8) == 0)
-Fire("NAME_PLATE_UNIT_REMOVED", "nameplate8")
-check("5 still are, so bars don't flicker", Alpha(1) == 0)
-Fire("NAME_PLATE_UNIT_REMOVED", "nameplate7"); Fire("NAME_PLATE_UNIT_REMOVED", "nameplate4"); Tick()
-check("3 aren't", Alpha(1) == 1)
-SlashCmdList.ICMOBSTATS("bars always"); SlashCmdList.ICMOBSTATS("off"); Tick()
-check("addon off: everything back", Alpha(1) == 1 and not IconOn("nameplate2") and dot._alpha == 1)
-SlashCmdList.ICMOBSTATS("on")
+-- nameplates moved to Idiot Leveling; old macros still reach it
+SlashCmdList.IDIOTPREP = function(m) SENT = m end
+SlashCmdList.ICMOBSTATS("bars crowd")
+check("/icmob bars goes to Idiot Leveling", SENT == "bars crowd", SENT)
+SlashCmdList.IDIOTPREP, SENT = nil, nil
+check("...and says so without it", pcall(SlashCmdList.ICMOBSTATS, "bars") and printed[#printed]:find("Idiot Leveling"), printed[#printed])
 check("no errors along the way", not ns.errShown)
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

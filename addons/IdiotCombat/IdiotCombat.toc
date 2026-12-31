@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Idiot Combat
+## Notes: Range bars for your spells and missing-buff reminders. Mob HP and mana on your target frame, with icons for what each mob resists and the dangerous things it does, learned from your fights. Built for World of Warcraft: Forever.
+## Author: RealMaeel
+## Version: 2.0.0
+## SavedVariables: IdiotCheckRangeDB, IdiotCheckMobStatsDB, IdiotSuiteButtonDB
+
+Range\Core.lua
+Range\Range.lua
+Range\Reminders.lua
+Range\Options.lua
+Range\Commands.lua
+MobStats\MobStatsLearned.lua
+MobStats\Core.lua
+MobStats\Learn.lua
+MobStats\Abilities.lua
+MobStats\Bags.lua
+MobStats\Overlap.lua
+MobStats\Display.lua
+MobStats\Options.lua
+IdiotSuiteButton.lua

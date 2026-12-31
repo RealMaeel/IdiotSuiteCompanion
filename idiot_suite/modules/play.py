@@ -451,7 +451,7 @@ def tips(t, bodies=(), notes=None, dry=(), level=0, gone=()):
     far = every("Out of range")
     if far >= 5:
         out.append(_tip("range", "Out of range", f"{far} casts failed because the target was too far away.",
-                        "Idiot Check - Range shows when you're close enough.", weight=far))
+                        "Idiot Combat shows when you're close enough.", weight=far))
 
     out += proc_tips(t)
     ticking = spells.dot_tip(t["dots"], max(level, spells.least_level(t["ranks"])))
@@ -577,7 +577,7 @@ def mage_tips(t, bodies, failed, every):
 class Play(Module):
     id = "play"
     name = "Play Tips"
-    addon = "IdiotCheck_MobStats"  # it turns the combat log on; the tips also work with /combatlog alone
+    addon = "IdiotCombat"  # it turns the combat log on; the tips also work with /combatlog alone
 
     def addon_installed(self, ctx):
         return bool(ctx.wow_dir)  # needs only the game's combat log, not one of our addons
@@ -732,7 +732,7 @@ class Play(Module):
 
     @staticmethod
     def level(ctx, name):
-        """Your level as Idiot Check - Gear last saved it, 0 without it. It may save only the first name."""
+        """Your level as Idiot Gear last saved it, 0 without it. It may save only the first name."""
         full = show_name(name)
         snaps = gear.read_snapshots(ctx.wow_dir, ctx.settings.get("account")) if ctx.wow_dir else {}
         for want in (full, full.replace(" ", "-"), full.split(" ")[0]):

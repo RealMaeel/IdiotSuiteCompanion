@@ -1,7 +1,7 @@
 """Sharing module: keeps the player's choices the same on all of their computers (see core/sharing.py).
 
-It reads the saved data of Idiot Filter and Idiot Filter Notes (and the Play tab's comments and hidden tips),
-passes changes on through the shared folder, and writes what other computers changed to the addons' Synced.lua.
+It reads the saved data of Idiot Chat's filter and player notes (and the Play tab's comments and hidden tips),
+passes changes on through the shared folder, and writes what other computers changed to that addon's Synced.lua files.
 The learned counts of Chat Filter, Mob Stats and Play Tips are shared by those modules themselves.
 """
 import os
@@ -13,8 +13,11 @@ from ..core import addons, atomic, choices, paths
 from ..core.module import Module, RunResult
 from ..core.sharing import shared_dir
 
-ADDONS = {"filter": ("IdiotFilter", "IdiotFilterDB", "IdiotFilter_Synced", choices.filter_items),
-          "notes": ("IdiotFilter_Notes", "IdiotFilterNotesDB", "IdiotFilterNotes_Synced", choices.notes_items)}
+ADDON = "IdiotChat"
+# what it shares: (the part's folder in the addon, its saved data, the variable in its Synced.lua, how to read it)
+DOCS = {"filter": ("Filter", "IdiotFilterDB", "IdiotFilter_Synced", choices.filter_items),
+        "notes": ("Notes", "IdiotFilterNotesDB", "IdiotFilterNotes_Synced", choices.notes_items)}
+WAS = {"IdiotFilter": "filter", "IdiotFilter_Notes": "notes"}  # "handed" was kept by addon before
 
 
 def folder_problem(picked, wow_dir, data_dir):
@@ -45,6 +48,17 @@ def read_saved(path, var):
     return db if isinstance(db, dict) else None
 
 
+def never_saved(path, var):
+    """True if the game never saved this: no file, or one from before the addon had this part."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return not re.search(rf"^{var}\s*=", f.read(), re.M)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
 class Shared(Module):
     id = "sharing"
     name = "Sharing"
@@ -59,17 +73,16 @@ class Shared(Module):
             return "WoW folder not set."
         return ""
 
-    def saved_path(self, ctx, addon):
-        found = paths.saved_variables(ctx.wow_dir, ctx.settings.get("account"), addon + ".lua")
+    def saved_path(self, ctx):
+        found = paths.saved_variables(ctx.wow_dir, ctx.settings.get("account"), ADDON + ".lua")
         found = [p for p in found if os.path.isfile(p)]
         return max(found, key=os.path.getmtime) if found else ""
 
     def _signature(self, ctx):
         """Changes when the game saved, an addon was installed, or a comment or hidden tip changed."""
         sig = [shared_dir(ctx.sharing.picked), ctx.sharing.version("choices")]
-        for addon, *_ in ADDONS.values():
-            p = self.saved_path(ctx, addon)
-            sig += [p, os.stat(p).st_mtime_ns if p else 0, os.path.isdir(paths.addon_dir(ctx.wow_dir, addon))]
+        p = self.saved_path(ctx)
+        sig += [p, os.stat(p).st_mtime_ns if p else 0, os.path.isdir(paths.addon_dir(ctx.wow_dir, ADDON))]
         play = ctx.states["play"]
         return sig + [play.get("hidden") or {}, play.get("notes") or {}]
 
@@ -79,13 +92,15 @@ class Shared(Module):
         return new or not choices.same(self.state(ctx).get("signature"), self._signature(ctx))
 
     def _backup(self, ctx):
-        """Copies of the addons' saved data from before anything was merged into it."""
-        folder = os.path.join(ctx.sharing.dir, "backup " + time.strftime("%Y-%m-%d %H%M%S"))
-        for addon, *_ in ADDONS.values():
-            p = self.saved_path(ctx, addon)
-            if p:
-                os.makedirs(folder, exist_ok=True)
-                shutil.copy2(p, folder)
+        """A copy of the addon's saved data from before anything was merged into it."""
+        p = self.saved_path(ctx)
+        if p:
+            folder = os.path.join(ctx.sharing.dir, "backup " + time.strftime("%Y-%m-%d %H%M%S"))
+            os.makedirs(folder, exist_ok=True)
+            shutil.copy2(p, folder)
+
+    def _handed(self, ctx):
+        return {WAS.get(k, k): h for k, h in (self.state(ctx).get("handed") or {}).items()}
 
     def run(self, ctx):
         say, sharing, st = ctx.say(self.id), ctx.sharing, self.state(ctx)
@@ -97,17 +112,18 @@ class Shared(Module):
         c = choices.load(sharing)
         c.merge(sharing.others("choices"))
         waiting, first = 0, []
-        for doc, (addon, var, out, items) in ADDONS.items():
-            p = self.saved_path(ctx, addon)
-            at = os.path.getmtime(p) if p else 0
+        p = self.saved_path(ctx)
+        at = os.path.getmtime(p) if p else 0
+        for doc, (part, var, out, items) in DOCS.items():
             db = read_saved(p, var) if p else None
             if db is None:  # not played here yet, or being written right now
-                if not p and os.path.isdir(paths.addon_dir(ctx.wow_dir, addon)) and c.live(doc):
-                    first.append(paths.SUITE_ADDONS[addon])
-                if not p:
-                    st.set("handed", {a: h for a, h in (st.get("handed") or {}).items() if a != addon})
+                never = never_saved(p, var)
+                if never and os.path.isdir(paths.addon_dir(ctx.wow_dir, ADDON)) and c.live(doc):
+                    first = [paths.SUITE_ADDONS[ADDON]]
+                if never:
+                    st.set("handed", {d: h for d, h in self._handed(ctx).items() if d != doc})
                 continue
-            for h in (st.get("handed") or {}).get(addon) or []:
+            for h in self._handed(ctx).get(doc) or []:
                 if db.get("synced") == h["stamp"]:
                     c.applied(doc, h["changes"])
             if doc == "filter":
@@ -116,7 +132,7 @@ class Shared(Module):
                 sharing.put("flags", flags.all())
             c.scan(doc, items(db), at, db.get("born"))
             with addons.LOCK:
-                waiting += self._hand_over(ctx, addon, out, c.pending(doc), db.get("born"))
+                waiting += self._hand_over(ctx, doc, part, out, c.pending(doc), db.get("born"))
         st.set("first", first)
         self._play(ctx, c)
         c.forget()
@@ -166,21 +182,21 @@ class Shared(Module):
         return (f"{' and '.join(names)}: play once on this PC and log out, then log in again. The addon has to save "
                 "its data here before it can take over what you have elsewhere.")
 
-    def _hand_over(self, ctx, addon, name, changes, born):
-        folder = paths.addon_dir(ctx.wow_dir, addon)
+    def _hand_over(self, ctx, doc, part, name, changes, born):
+        folder = os.path.join(paths.addon_dir(ctx.wow_dir, ADDON), part)
         if not os.path.isdir(folder):
             changes = []
         st = self.state(ctx)
-        sent = dict(st.get("handed") or {})
+        sent = self._handed(ctx)
         body = [list(x) for x in changes]
         path = os.path.join(folder, "Synced.lua")
-        before = sent.get(addon) or []
+        before = sent.get(doc) or []
         if not choices.same(before[-1]["changes"] if before else [], body) or (body and not os.path.isfile(path)):
             stamp = f"{time.time():.3f}"
             if os.path.isdir(folder):
                 atomic.write_text(path, choices.changes_lua(name, changes, stamp, born))
             # a few back: the game may be running with an earlier one
-            sent[addon] = before[-9:] + [{"stamp": stamp, "changes": body}]
+            sent[doc] = before[-9:] + [{"stamp": stamp, "changes": body}]
             st.set("handed", sent)
         return len(changes)
 

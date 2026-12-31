@@ -25,7 +25,7 @@ needs_lua = pytest.mark.skipif(not LUA, reason="needs Lua")
 class PC:
     def __init__(self, base, name, drive):
         self.wow = base / name / "_forever_"
-        for a in ("IdiotFilter", "IdiotFilter_Notes", "IdiotCheck_MobStats"):
+        for a in ("IdiotChat/Filter", "IdiotChat/Notes", "IdiotCombat/MobStats"):
             (self.wow / "Interface" / "AddOns" / a).mkdir(parents=True)
         (self.wow / "Logs").mkdir()
         self.saved = self.wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables"
@@ -51,23 +51,23 @@ class PC:
 
     def play(self, at, code=""):
         """Log in, do something, log out."""
-        r = subprocess.run([LUA, "addon-tests/idiotfilter/play_session.lua", str(self.wow), str(int(at)), code],
+        r = subprocess.run([LUA, "addon-tests/chat/play_session.lua", str(self.wow), str(int(at)), code],
                            cwd=REPO, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
         for f in self.saved.iterdir():
             os.utime(f, (at, at))
 
     def filter(self):
-        return read_saved(str(self.saved / "IdiotFilter.lua"), "IdiotFilterDB")
+        return read_saved(str(self.saved / "IdiotChat.lua"), "IdiotFilterDB")
 
     def notes(self):
-        return read_saved(str(self.saved / "IdiotFilter_Notes.lua"), "IdiotFilterNotesDB")
+        return read_saved(str(self.saved / "IdiotChat.lua"), "IdiotFilterNotesDB")
 
     def items(self):
         return {**choices.filter_items(self.filter()), **{"n:" + k: v for k, v in choices.notes_items(self.notes()).items()}}
 
-    def synced(self, addon="IdiotFilter"):
-        p = self.wow / "Interface" / "AddOns" / addon / "Synced.lua"
+    def synced(self, part="Filter"):
+        p = self.wow / "Interface" / "AddOns" / "IdiotChat" / part / "Synced.lua"
         return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
@@ -167,7 +167,7 @@ def test_a_fresh_or_wiped_game_folder_removes_nothing_elsewhere(joined):
     b.sync(), a.sync()                  # no saved data at all
     b.play(START + 5000)                # the addon starts over with its defaults
     b.sync(), a.sync()
-    assert "kind" not in a.synced() + a.synced("IdiotFilter_Notes")
+    assert "kind" not in a.synced() + a.synced("Notes")
     b.play(START + 6000)
     a.play(START + 6000)
     assert a.items() == b.items() and "bob stone" in b.notes()["players"] and b.filter()["known"]
@@ -199,10 +199,12 @@ def test_undoing_a_loaded_change_counts_even_when_more_arrived_meanwhile(joined)
 
 
 @needs_lua
-def test_an_addon_added_later_on_the_first_pc_does_not_bring_its_defaults(pcs):
+def test_a_part_added_later_on_the_first_pc_does_not_bring_its_defaults(pcs):
     a, b = pcs
     a.play(START), b.play(START, 'notes.db.settings.plateBig = false')
-    (a.saved / "IdiotFilter_Notes.lua").unlink()
+    saved = a.saved / "IdiotChat.lua"
+    text = saved.read_text(encoding="utf-8")
+    saved.write_text(text[:text.index("\nIdiotFilterNotesDB = ")], encoding="utf-8")
     a.share(START + 1), b.share(START + 2)
     a.sync(), b.sync(), a.sync()
     assert "play once on this PC" in a.eng.module("sharing").note(a.eng.ctx)
@@ -295,7 +297,7 @@ def test_the_addon_making_room_is_not_a_removal(joined):
 
 
 def model(pc):
-    text = (pc.wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua").read_text(encoding="utf-8")
+    text = (pc.wow / "Interface" / "AddOns" / "IdiotChat" / "Filter" / "LearnedModel.lua").read_text(encoding="utf-8")
     r = T.LuaReader(text)
     r.i = text.index("{", text.index("IdiotFilter_LearnedModel"))
     return r.value()
@@ -338,7 +340,7 @@ def test_a_computer_without_the_llm_uses_what_the_other_learned(pcs):
 
 
 def mobs(pc):
-    return (pc.wow / "Interface" / "AddOns" / "IdiotCheck_MobStats" / "MobStatsLearned.lua").read_text(encoding="utf-8")
+    return (pc.wow / "Interface" / "AddOns" / "IdiotCombat" / "MobStats" / "MobStatsLearned.lua").read_text(encoding="utf-8")
 
 
 def test_counts_are_added_once(pcs):

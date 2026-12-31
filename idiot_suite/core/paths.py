@@ -8,13 +8,11 @@ FOREVER_DIR = "_forever_"
 
 # Addons the app knows about, by folder name -> display name.
 SUITE_ADDONS = {
-    "IdiotFilter": "Idiot Filter",
-    "IdiotFilter_Notes": "Idiot Filter Notes",
-    "IdiotCheck_MobStats": "Idiot Check - Mob Stats",
-    "IdiotCheck_Range": "Idiot Check - Range",
-    "IdiotCheck_Gear": "Idiot Check - Gear",
-    "IdiotPrep": "Idiot Prep",
-    "IdiotStash": "Idiot Stash",
+    "IdiotChat": "Idiot Chat",
+    "IdiotCombat": "Idiot Combat",
+    "IdiotGear": "Idiot Gear",
+    "IdiotLeveling": "Idiot Leveling",
+    "IdiotProfessions": "Idiot Professions",
 }
 
 

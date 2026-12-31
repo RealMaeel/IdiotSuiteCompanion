@@ -81,7 +81,8 @@ class AddonsTab(QWidget):
             self.msg.setText("Set your WoW Forever folder in Settings first.")
             return
         lines = []
-        res = addons.install_all(wow, say=lambda t: (lines.append(t), self.eng.activity.add(t, "app")))
+        res = addons.install_all(wow, say=lambda t: (lines.append(t), self.eng.activity.add(t, "app")),
+                                 data_dir=self.eng.data_dir)
         if not res:
             lines.append("Everything is up to date.")
         elif wowproc.forever_running(wow):

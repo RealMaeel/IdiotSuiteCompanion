@@ -1,7 +1,7 @@
-"""Mob Stats module: the Idiot Check - Mob Stats learner, moved into the app.
+"""Mob Stats module: Idiot Combat's Mob Stats learner, moved into the app.
 
 Reads new lines of the combat log, counts hits, resists, immunities and avoidance per mob and school,
-and writes IdiotCheck_MobStats\\MobStatsLearned.lua. No LLM involved. The danger list (danger.py) is counted from
+and writes IdiotCombat\\MobStats\\MobStatsLearned.lua. No LLM involved. The danger list (danger.py) is counted from
 the same lines.
 
 WoW Forever writes a new combat log file each session (WoWCombatLog-121926_202228.txt), so every
@@ -47,7 +47,7 @@ def shared_mobs(data):
 class MobStats(Module):
     id = "mobstats"
     name = "Mob Stats"
-    addon = "IdiotCheck_MobStats"
+    addon = "IdiotCombat"
 
     def log_files(self, ctx):
         """Combat log files, oldest first."""
@@ -120,7 +120,7 @@ class MobStats(Module):
         for other in ctx.sharing.others("mobs"):
             mobs = add_counts(mobs, shared_mobs(other))
         with addons.LOCK:
-            M.write_lua(os.path.join(paths.addon_dir(wow, self.addon), "MobStatsLearned.lua"), mobs,
+            M.write_lua(os.path.join(paths.addon_dir(wow, self.addon), "MobStats", "MobStatsLearned.lua"), mobs,
                         danger.to_lua(self.dangers(ctx, data), M.lua_str))
         self.state(ctx).set("mobs", len(mobs))
         say(f"Wrote MobStatsLearned.lua with {len(mobs)} mobs. /reload in game to use it.")

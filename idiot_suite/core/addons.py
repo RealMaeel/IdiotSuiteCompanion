@@ -9,7 +9,7 @@ import shutil
 import sys
 import threading
 
-from . import paths
+from . import paths, regroup
 
 # Held while an addon folder is swapped, and by the modules while they write their file into one, so an update
 # in the middle of a run never drops what was just learned.
@@ -17,10 +17,10 @@ LOCK = threading.RLock()
 
 # files the companion writes into an addon folder: kept as they are on every update
 GENERATED = {
-    "IdiotFilter": ("LearnedModel.lua", "IdiotFilter_Report.md", "Synced.lua"),
-    "IdiotFilter_Notes": ("Synced.lua",),
-    "IdiotCheck_MobStats": ("MobStatsLearned.lua",),
-    "IdiotCheck_Gear": ("GearWeights.lua",),
+    "IdiotChat": tuple(os.path.join(*p) for p in (("Filter", "LearnedModel.lua"), ("Filter", "IdiotFilter_Report.md"),
+                                                  ("Filter", "Synced.lua"), ("Notes", "Synced.lua"))),
+    "IdiotCombat": (os.path.join("MobStats", "MobStatsLearned.lua"),),
+    "IdiotGear": ("GearWeights.lua",),
 }
 
 
@@ -51,12 +51,15 @@ def status(wow_dir, bundle=None):
     """One entry per suite addon: name, title, bundled version, installed version, and what to do."""
     bundle = bundle or bundle_dir()
     out = []
+    before = regroup.pending(wow_dir)
     for name, title in paths.SUITE_ADDONS.items():
         have = toc_version(os.path.join(bundle, name), name)
         inst_dir = paths.addon_dir(wow_dir, name) if wow_dir else ""
         installed = toc_version(inst_dir, name) if inst_dir and os.path.isdir(inst_dir) else None
         if not have:
             action = "not bundled"
+        elif name in before:  # still there as the older addons it was made from
+            action, installed = "update", "as " + ", ".join(before[name])
         elif not installed:
             action = "install"
         elif _ver(installed) < _ver(have):
@@ -70,7 +73,7 @@ def status(wow_dir, bundle=None):
 
 
 def updates_waiting(wow_dir, bundle=None):
-    """The installed addons a newer version is bundled for: ["Idiot Check - Gear 1.2.0", ...]"""
+    """The installed addons a newer version is bundled for: ["Idiot Gear 2.1.0", ...]"""
     return [f"{st['title']} {st['bundled']}" for st in status(wow_dir, bundle) if st["action"] == "update"]
 
 
@@ -117,10 +120,19 @@ def _install(wow_dir, name, bundle):
     return toc_version(dest, name)
 
 
-def install_all(wow_dir, only_installed=False, bundle=None, say=None):
+def install_all(wow_dir, only_installed=False, bundle=None, say=None, data_dir=None):
     """Install every addon that needs it. only_installed: just update ones already there.
+    Addons from before they were regrouped are moved into the new ones first; data_dir is where their backup goes.
     Returns a list of (name, version or None, error or None)."""
     results = []
+    if regroup.pending(wow_dir):
+        try:
+            with LOCK:
+                results = regroup.move(wow_dir, bundle or bundle_dir(), data_dir or paths.data_dir(), say or (lambda t: None))
+        except OSError as e:
+            if say:
+                say(f"Couldn't move your addons into the new ones: {e} Nothing was lost; it's tried again next time.")
+            return [("addons", None, str(e))]
     for st in status(wow_dir, bundle):
         if st["action"] not in ("install", "update"):
             continue

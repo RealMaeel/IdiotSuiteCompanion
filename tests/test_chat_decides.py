@@ -32,12 +32,12 @@ def item(n, msg, action="dim", sender="Cow Bell", ch="general", dt=0, **kw):
 
 def save_addon(wow, history, known=None):
     known = {T.text_key(m): {"cls": c, "t": 5, "msg": m} for m, c in (known or {}).items()}
-    p = wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotFilter.lua"
+    p = wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotChat.lua"
     p.write_text("IdiotFilterDB = " + lua({"history": history, "known": known}), encoding="utf-8")
 
 
 def read_model(wow):
-    text = (wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua").read_text(encoding="utf-8")
+    text = (wow / "Interface" / "AddOns" / "IdiotChat" / "Filter" / "LearnedModel.lua").read_text(encoding="utf-8")
     r = T.LuaReader(text)
     r.i = text.index("{", text.index("IdiotFilter_LearnedModel"))
     return r.value()
@@ -75,7 +75,7 @@ def run(data_dir, wow):
     return eng, eng.runner.run_modules(force=True)["chatfilter"]
 
 
-def test_text_key_matches_the_addon():  # same cases as addon-tests/idiotfilter/v14_tests.lua
+def test_text_key_matches_the_addon():  # same cases as addon-tests/chat/v14_tests.lua
     for msg, want in [("Moooooo!!", "moo"), ("WTS Portals 5g, don't wait", "wts portals #g dont wait"),
                       ("|cff0070dd|Hitem:1:2|h[Some Sword]|h|r pls", "itemlink pls"), ("anal [Some Sword]", "anal itemlink"),
                       ("  A  <Guild Tag>\tB ", "a guild tag b"), ("привет  Мир", "привет Мир"), ("123 !!", None), ("", None),

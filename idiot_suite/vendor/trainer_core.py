@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Idiot Filter companion trainer.
+Idiot Chat companion trainer.
 
 Reads WoW's chat log (turn it on in game with /chatlog), has a local LLM running in
 Ollama label each channel message, then writes a trained model into the addon's
@@ -494,7 +494,7 @@ def lua_str(s):
 
 def write_model(path, junk, fine, n_junk, n_fine, topics, note, known=None, reviews=None):
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    lines = ["-- Written by the Idiot Filter companion trainer. Do not edit by hand.",
+    lines = ["-- Written by the Idiot Chat companion trainer. Do not edit by hand.",
              f"-- {note}",
              "IdiotFilter_LearnedModel = {",
              f"  version = 3, generated = {lua_str(stamp)}, nJunk = {n_junk:.2f}, nFine = {n_fine:.2f},",
@@ -757,7 +757,7 @@ def as_list(v):
 
 def read_addon_dbs(wow_dir):
     out = []
-    pattern = os.path.join(wow_dir, "WTF", "Account", "*", "SavedVariables", "IdiotFilter.lua")
+    pattern = os.path.join(wow_dir, "WTF", "Account", "*", "SavedVariables", "IdiotChat.lua")
     for path in glob.glob(pattern):
         try:
             text = open(path, encoding="utf-8", errors="replace").read()
@@ -814,7 +814,7 @@ def write_report(path, con, junk, fine, topics, new_count, wow_dir):
             triggers.append((net, f))
     triggers.sort(reverse=True)
 
-    lines = ["# Idiot Filter report", "", f"_Generated {time.strftime('%Y-%m-%d %H:%M')}_", ""]
+    lines = ["# Idiot Chat filter report", "", f"_Generated {time.strftime('%Y-%m-%d %H:%M')}_", ""]
     lines += ["## What the addon did (from your saved data)", ""]
     dbs = read_addon_dbs(wow_dir)
     if dbs:
@@ -861,7 +861,7 @@ def write_report(path, con, junk, fine, topics, new_count, wow_dir):
 
 def run_once(args):
     log_path = os.path.join(args.wow, "Logs", "WoWChatLog.txt")
-    addon_path = os.path.join(args.wow, "Interface", "AddOns", "IdiotFilter")
+    addon_path = os.path.join(args.wow, "Interface", "AddOns", "IdiotChat", "Filter")
     if not os.path.isdir(addon_path):
         sys.exit(f"Can't find the addon at {addon_path}. Point --wow at the folder that holds Interface and Logs.")
     watched = {c.strip().lower() for c in args.channels.split(",") if c.strip()}
@@ -925,7 +925,7 @@ def run_once(args):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Train Idiot Filter from your WoW chat log with a local LLM.")
+    ap = argparse.ArgumentParser(description="Train Idiot Chat from your WoW chat log with a local LLM.")
     ap.add_argument("--wow", required=True, help="WoW game folder that holds Interface, Logs and WTF")
     ap.add_argument("--channels", default="general,trade", help="comma list of channels to learn from")
     ap.add_argument("--model", default="phi4-mini",

@@ -19,7 +19,7 @@ short, and ask before anything hard to undo.
 | Path | What |
 |---|---|
 | `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (shared, chatfilter, play, mobstats, gear), `gui/`, `vendor/` |
-| `addons/` | The seven addons as shipped: IdiotFilter, IdiotFilter_Notes, IdiotCheck_Range, IdiotCheck_MobStats, IdiotCheck_Gear, IdiotPrep, IdiotStash. Each also carries the shared `IdiotSuiteButton.lua` (minimap button) |
+| `addons/` | The five addons as shipped: IdiotChat (`Filter/`, `Notes/`), IdiotCombat (`Range/`, `MobStats/`), IdiotGear, IdiotLeveling, IdiotProfessions. The parts in folders each have a Lua table of their own. Saved variables keep their first names (`IdiotFilterDB`, `IdiotStashDB`...). Each addon also carries the shared `IdiotSuiteButton.lua` (minimap button); `addon-tests/toc_tests.lua` checks that the copies match |
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
 | `tests/` | Companion tests (pytest; a stand-in Qt when PySide6 isn't installed) |
 | `installer/` | Inno Setup script (per-user install, no admin) |
@@ -57,11 +57,11 @@ companion version so installed copies update.
   repo/releases, Ollama's official GitHub releases, and this repo's releases, and only after the player
   agreed (settings `gear.downloads_ok`, `llm.allow_install`). Verify checksums/signatures before running
   anything downloaded.
-- **Never overwrite what the companion learned** when updating addons: `IdiotFilter/LearnedModel.lua`,
-  `IdiotCheck_MobStats/MobStatsLearned.lua`, `IdiotCheck_Gear/GearWeights.lua` and the `Synced.lua` files (see `core/addons.py`).
+- **Never overwrite what the companion learned** when updating addons: `IdiotChat/Filter/LearnedModel.lua`,
+  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua` and the `Synced.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.
 - **Credit MIT code**: WoWSims Forever (sim engine) and WowSimsExporter (talent export in
-  `IdiotCheck_Gear/Talents.lua`, with its license file).
+  `IdiotGear/Talents.lua`, with its license file).
 - No personal data in the repo (real names, account names, character names in fixtures: use made-up ones). The owner is
   RealMaeel everywhere.
 
@@ -72,12 +72,12 @@ companion version so installed copies update.
 - Combat logs are one file per session (`WoWCombatLog-MMDDYY_HHMMSS.txt`); the chat log is `WoWChatLog.txt`.
 - The client has "secret" values in combat: check with `issecret` before using names/GUIDs from events.
 - Addons can't change friendly nameplates inside instances; nameplate features must fail quietly there.
-- Pawn on Forever counts "+1%" hit/crit/haste/expertise as 1 point of the rating stat. Idiot Check - Gear
+- Pawn on Forever counts "+1%" hit/crit/haste/expertise as 1 point of the rating stat. Idiot Gear
   feeds Pawn through its plugin API, merging simmed weights into Pawn's own starter scale.
 - WoWSims Forever only ships `defaults.siml` for 7 specs; the rest are assembled in `modules/gear.py`
   (`BUILT_SETUPS`). Items missing from the sim's database are left out (`sim_known_items`).
 
-- Idiot Prep (quests, vendors) and Idiot Stash (vendors) read QuestieDB through its public API (`GetLibQuestieDB`). Never copy QuestieDB's or Questie's data
+- Idiot Leveling (quests, vendors) and Idiot Professions (vendors) read QuestieDB through its public API (`GetLibQuestieDB`). Never copy QuestieDB's or Questie's data
   into this repo: their license is unclear. The game itself says what is tradable (bind type) and how many are wanted.
 
 ## Style

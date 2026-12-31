@@ -104,10 +104,10 @@ def test_every_job_is_complete():
 
 
 def test_mob_stats_quest_icons(wow):
-    have(wow, "IdiotCheck_MobStats", "Questie", "EnhanceQoL")
+    have(wow, "IdiotLeveling", "Questie", "EnhanceQoL")
     char(wow, "Testy-Mctest")
     assert ids(wow) == []  # Mob Stats hides Questie's icon itself
     eqol(wow, '["nameplateQuestMarkers"] = true,')
-    assert "quest-plates-own:IdiotCheck_MobStats:EnhanceQoL" in ids(wow)
-    saved(wow, "IdiotCheck_MobStats", 'IdiotCheckMobStatsDB = {\n["settings"] = {\n["questIcons"] = false,\n},\n}\n')
+    assert "quest-plates-own:IdiotLeveling:EnhanceQoL" in ids(wow)
+    saved(wow, "IdiotLeveling", 'IdiotPrepDB = {\n["marks"] = {\n["questIcons"] = false,\n},\n}\n')
     assert not any(i.startswith("quest-plates-own") for i in ids(wow))

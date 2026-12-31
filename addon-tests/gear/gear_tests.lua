@@ -1,4 +1,4 @@
--- texlua tests/gear_tests.lua   (run from the IdiotCheck_Gear project folder)
+-- texlua tests/gear_tests.lua   (run from the IdiotGear project folder)
 local pass, fail = 0, 0
 local function check(cond, name)
     if cond then pass = pass + 1 else fail = fail + 1; print("FAIL: " .. name) end
@@ -101,13 +101,13 @@ PawnSetScaleVisible = function(name, v) pawn.visible[name] = v end
 -- ---------------------------------------------------------------- load the addon
 local ns = {}
 local function load(file)
-    local chunk = assert(loadfile("addons/IdiotCheck_Gear/" .. file))
-    chunk("IdiotCheck_Gear", ns)
+    local chunk = assert(loadfile("addons/IdiotGear/" .. file))
+    chunk("IdiotGear", ns)
 end
 load("GearWeights.lua")
 load("Talents.lua")
 -- read the generated Enhancement tree's first two talent IDs from the vendored table
-local src = io.open("addons/IdiotCheck_Gear/Talents.lua"):read("a")
+local src = io.open("addons/IdiotGear/Talents.lua"):read("a")
 local shamanBlock = src:match("SHAMAN = {(.-)}%s*,%s*%-%-%s*Elemental")
 local enh = src:match("SHAMAN = {.-%-%- Elemental%s*{%s*([%d,%s]+)}")
 local ids = {}
@@ -120,10 +120,10 @@ check(pawn.providers.IdiotSuite ~= nil, "registers Pawn provider at load")
 load("SetBonus.lua")
 load("Picks.lua")
 load("Options.lua")
-check(settingsRegistered and settingsRegistered.GetID() == "Idiot Check - Gear", "options panel registered")
+check(settingsRegistered and settingsRegistered.GetID() == "Idiot Gear", "options panel registered")
 local panel = settingsRegistered.panel
 
-fire("ADDON_LOADED", "IdiotCheck_Gear")
+fire("ADDON_LOADED", "IdiotGear")
 check(type(IdiotCheckGearDB.chars) == "table", "db created")
 
 -- ---------------------------------------------------------------- snapshot
@@ -218,7 +218,7 @@ check(weaponSets[2] == false and weaponSets[1] == true, "2H checkbox sets Pawn's
 for _, f in ipairs(boxes) do f.scripts.OnClick(f) end
 check(true, "options buttons run without errors")
 SlashCmdList.IDIOTCHECKGEAR("options")
-check(settingsOpened == "Idiot Check - Gear", "/icgear options opens the panel")
+check(settingsOpened == "Idiot Gear", "/igear options opens the panel")
 
 -- merge with Pawn's starter scale (Pawn's Enhancement Shaman values on Forever, from its scale list)
 local starter = { Strength = 1, Agility = 0.3, Intellect = 0.6, Stamina = 0.3, Spirit = 0.5, Armor = 0.005,
@@ -249,9 +249,9 @@ local fang = { Armor = 91, Strength = 3, Intellect = 3, Spirit = 10 }
 local gorilla = { Armor = 81, Strength = 5, Intellect = 5 }
 check(math.abs(score(starter, fang) - 10.26) < 0.01, "Pawn's starter score for the equipped chest matches the tooltip (10.3)")
 local fs, gs = score(final, fang), score(final, gorilla)
-print(("  Idiot Check scores: Armor of the Fang %.2f, Feral Harness %.2f (Pawn: %.2f vs %.2f)"):format(
+print(("  Idiot Gear scores: Armor of the Fang %.2f, Feral Harness %.2f (Pawn: %.2f vs %.2f)"):format(
     fs, gs, score(starter, fang), score(starter, gorilla)))
-check(fs > 5 and gs > 5, "Idiot Check scores are on Pawn's scale now")
+check(fs > 5 and gs > 5, "Idiot Gear scores are on Pawn's scale now")
 
 -- the plugin scale uses the merge, without normalization
 PawnCommon.Scales['"Classic":SHAMAN2'] = { Values = starter }
@@ -332,19 +332,19 @@ C_Item = { IsEquippedItem = function() return false end,
 IdiotCheckGear_Weights.chars["Testy Shaman"] = { specName = "Enhancement Shaman", scale = values }
 wornTips[5] = { "Plain chest" }; ns.ResetWorn()
 ns.AddSetLines(fakeTip, tip(viper(2)))
-check(added[1] == "Idiot Check set bonuses: +8.4" and added[2]:find("Gain %(3%)") ~= nil, "tooltip shows the gain: " .. tostring(added[1]))
+check(added[1] == "Idiot Gear set bonuses: +8.4" and added[2]:find("Gain %(3%)") ~= nil, "tooltip shows the gain: " .. tostring(added[1]))
 added = {}
 IdiotCheckGearDB.setBonuses = false
 ns.AddSetLines(fakeTip, tip(viper(2)))
 check(#added == 0, "can be turned off")
 SlashCmdList.IDIOTCHECKGEAR("sets")
-check(IdiotCheckGearDB.setBonuses == true, "/icgear sets toggles it back on")
+check(IdiotCheckGearDB.setBonuses == true, "/igear sets toggles it back on")
 added = {}
 C_Item.IsEquippedItem = function() return true end
 ns.AddSetLines(fakeTip, tip(viper(2)))
 check(#added == 0, "nothing on items you're already wearing")
 
--- the set bonus goes into Pawn's score for the Idiot Check scale only
+-- the set bonus goes into Pawn's score for the Idiot Gear scale only
 C_Item.IsEquippedItem = function(link) return link == "equippedlink" end
 local pawnItems = {
     legslink = { Link = "legslink", Stats = { Armor = 91 }, UnenchantedStats = { Armor = 91 }, Values = { "old" } },
@@ -362,7 +362,7 @@ local ei = PawnGetItemData("equippedlink")
 check(ei.Stats.IdiotCheckSets == nil and ei.Values[1] == "old", "items you wear are left alone")
 pawn.providers.IdiotSuite.fn()
 local sc3 = pawn.scales['"IdiotSuite":simmed-Testy Shaman']
-check(sc3.values.IdiotCheckSets == 1, "only the Idiot Check scale values the set bonus stat")
+check(sc3.values.IdiotCheckSets == 1, "only the Idiot Gear scale values the set bonus stat")
 IdiotCheckGearDB.setBonuses = false
 ns.SetBonusGearChanged()
 check(PawnGetItemData("legslink").Stats.IdiotCheckSets == nil, "turning set bonuses off takes them out of the score")
@@ -371,7 +371,7 @@ ns.SetBonusGearChanged()
 added = {}
 C_Item.IsEquippedItem = function() return false end
 ns.AddSetLines(fakeTip, tip(viper(2)))
-check(added[1] == "Idiot Check set bonuses: +8.4  (in the Idiot Check score)", "tooltip says it's counted: " .. tostring(added[1]))
+check(added[1] == "Idiot Gear set bonuses: +8.4  (in the Idiot Gear score)", "tooltip says it's counted: " .. tostring(added[1]))
 
 -- professions, for crafted gear only the crafter can wear
 do
@@ -394,15 +394,15 @@ end
 added = {}
 check(ns.PickText(8174) == nil, "no upgrade list yet: nothing said")
 SlashCmdList.IDIOTCHECKGEAR("next")
-check(printed[#printed]:find("No upgrades to show yet") ~= nil, "/icgear next without a list says what to do")
+check(printed[#printed]:find("No upgrades to show yet") ~= nil, "/igear next without a list says what to do")
 IdiotCheckGear_Picks = { ["Testy Shaman"] = {
     { id = 8174, name = "Reef Axe", slot = "Main hand", gain = 23, step = 1, stage = "", from = "Gelihast in Blackfathom Deeps" },
     { id = 14132, name = "Mooncloth Circlet", slot = "Head", stage = "pre-raid", from = "crafted: Tailoring" },
 } }
 ns.AddPickLine(fakeTip, { id = 8174 })
-check(added[1] == "Idiot Check upgrade: +23.0 DPS for you, step 1 in /icgear next", "tooltip shows the simmed gain: " .. tostring(added[1]))
+check(added[1] == "Idiot Gear upgrade: +23.0 DPS for you, step 1 in /igear next", "tooltip shows the simmed gain: " .. tostring(added[1]))
 ns.AddPickLine(fakeTip, { id = 14132 })
-check(added[2] == "Idiot Check: recommended (pre-raid)", "unsimmed picks show without a gain: " .. tostring(added[2]))
+check(added[2] == "Idiot Gear: recommended (pre-raid)", "unsimmed picks show without a gain: " .. tostring(added[2]))
 ns.AddPickLine(fakeTip, { id = 1 })
 ns.AddPickLine(fakeTip, {})
 check(#added == 2, "nothing on other items")
@@ -410,15 +410,15 @@ C_Item.IsEquippedItem = function() return true end
 ns.AddPickLine(fakeTip, { id = 8174 })
 check(#added == 2, "nothing on items you wear")
 SlashCmdList.IDIOTCHECKGEAR("next")
-check(printed[#printed]:find("You wear all of it") ~= nil, "/icgear next leaves out what you wear")
+check(printed[#printed]:find("You wear all of it") ~= nil, "/igear next leaves out what you wear")
 C_Item.IsEquippedItem = function() return false end
 SlashCmdList.IDIOTCHECKGEAR("next")
 check(printed[#printed]:find("Mooncloth Circlet %(pre%-raid pick%) %- crafted: Tailoring") ~= nil,
-    "/icgear next lists them: " .. tostring(printed[#printed]))
+    "/igear next lists them: " .. tostring(printed[#printed]))
 
 -- slash
 SlashCmdList.IDIOTCHECKGEAR("")
-check(#printed > 0 and printed[#printed - 1]:find("Saved: level 22") ~= nil, "/icgear shows saved info")
+check(#printed > 0 and printed[#printed - 1]:find("Saved: level 22") ~= nil, "/igear shows saved info")
 
 print(("gear_tests: %d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

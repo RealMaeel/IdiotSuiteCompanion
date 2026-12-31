@@ -1,7 +1,7 @@
-"""Chat Filter module: the Idiot Filter trainer, moved into the app with the same behavior.
+"""Chat Filter module: Idiot Chat's trainer, moved into the app with the same behavior.
 
 Reads new lines in the watched channels of WoWChatLog.txt, has the local LLM label them, has it settle the
-messages the addon hid or dimmed (so the player only sees the ones it isn't sure about), trains, and writes IdiotFilter\\LearnedModel.lua plus IdiotFilter_Report.md. Without the LLM it does
+messages the addon hid or dimmed (so the player only sees the ones it isn't sure about), trains, and writes IdiotChat\\Filter\\LearnedModel.lua plus IdiotFilter_Report.md. Without the LLM it does
 nothing: the addon already learns in game from your own hide and rescue clicks.
 """
 import contextlib
@@ -211,7 +211,7 @@ class Conversations:
 class ChatFilter(Module):
     id = "chatfilter"
     name = "Chat Filter"
-    addon = "IdiotFilter"
+    addon = "IdiotChat"
     needs_llm = True
 
     def log_path(self, ctx):
@@ -280,7 +280,7 @@ class ChatFilter(Module):
         todo = unasked(con, dbs)
         if not todo:
             return 0, 0, None
-        say(f"Checking {len(todo)} messages Idiot Filter hid or dimmed.")
+        say(f"Checking {len(todo)} messages Idiot Chat hid or dimmed.")
         talk = Conversations(con)
         settled = unsure = 0
         for it in todo:
@@ -311,7 +311,7 @@ class ChatFilter(Module):
         llm = ctx.settings.llm
         st = self.state(ctx)
         wow = ctx.wow_dir
-        addon_path = paths.addon_dir(wow, self.addon)
+        addon_path = os.path.join(paths.addon_dir(wow, self.addon), "Filter")
         log_path = self.log_path(ctx)
         watched = watched_channels(cfg)
 
@@ -327,7 +327,7 @@ class ChatFilter(Module):
         if not ctx.llm_on:
             pass  # only what the other computers learned; the chat log waits until the LLM is on
         elif not os.path.isfile(log_path):
-            say(f"No chat log yet. Idiot Filter turns chat logging on in game (or type /chatlog).")
+            say(f"No chat log yet. Idiot Chat turns chat logging on in game (or type /chatlog).")
         else:
             lines, new_offset = logs.read_new(log_path, old_offset)
             active = {}
@@ -513,4 +513,4 @@ class ChatFilter(Module):
         return {"line": st.get("last_summary") or "Not run yet.", "details": d}
 
     def report_path(self, ctx):
-        return os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), "IdiotFilter_Report.md")
+        return os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), "Filter", "IdiotFilter_Report.md")

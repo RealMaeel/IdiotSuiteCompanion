@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Idiot Check - Mob Stats companion.
+Idiot Combat - Mob Stats companion.
 
 Reads WoW's combat log file (Logs\\WoWCombatLog.txt, written while combat logging is on;
 the addon turns it on at login, or type /combatlog) and counts, for every mob you fought:
@@ -10,7 +10,7 @@ It also records the spells each mob uses: how often it casts them, how often the
 player as a debuff, and which ones it buffs itself with. The addon sorts those into fear, stun,
 sleep, charm and the rest in game, where it can read each spell's description.
 
-It writes Interface\\AddOns\\IdiotCheck_MobStats\\MobStatsLearned.lua, which the addon loads on
+It writes Interface\\AddOns\\IdiotCombat\\MobStats\\MobStatsLearned.lua, which the addon loads on
 your next login or /reload. No AI, no internet: it just counts. Python 3.9+, no packages.
 
 Examples
@@ -251,7 +251,7 @@ def lua_str(s):
 def write_lua(path, mobs, danger=()):
     """danger: lines for the danger table, from the companion's modules/danger.py."""
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    lines = ["-- Written by the Idiot Check - Mob Stats companion. Do not edit by hand.",
+    lines = ["-- Written by the Idiot Combat - Mob Stats companion. Do not edit by hand.",
              f"IdiotCheckMobStats_Learned = {{ generated = {lua_str(stamp)}, count = {len(mobs)}, mobs = {{"]
     for nid in sorted(mobs, key=lambda k: int(k)):
         m = mobs[nid]
@@ -274,7 +274,7 @@ def write_lua(path, mobs, danger=()):
 
 def run_once(args):
     log_path = os.path.join(args.wow, "Logs", "WoWCombatLog.txt")
-    addon = os.path.join(args.wow, "Interface", "AddOns", "IdiotCheck_MobStats")
+    addon = os.path.join(args.wow, "Interface", "AddOns", "IdiotCombat", "MobStats")
     if not os.path.isdir(addon):
         sys.exit(f"Can't find the addon at {addon}. Point --wow at the folder that holds Interface and Logs.")
     try:

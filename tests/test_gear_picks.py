@@ -114,7 +114,7 @@ def test_run_finds_simmed_upgrades_without_the_llm(data_dir, fake_wow, fake_cli)
     assert picks["Handy Belt"]["from"] == "quest: Belts (Shadowfang Keep)"
     assert r["advice"]["path"][0]["place"] == "Shadowfang Keep"
     assert r["advice"]["path"][0]["gain"] == pytest.approx(30)       # helm and belt simmed together
-    lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_Gear" / "GearWeights.lua").read_text()
+    lua = (fake_wow / "Interface" / "AddOns" / "IdiotGear" / "GearWeights.lua").read_text()
     assert "IdiotCheckGear_Picks" in lua and 'name = "Mighty Helm", slot = "Head", gain = 20, step = 1' in lua
     assert not eng.module("gear").needs_run(eng.ctx)
 

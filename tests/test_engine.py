@@ -48,7 +48,7 @@ def test_paths(fake_wow):
     assert paths.normalize_wow_dir(str(root)) == str(fake_wow)
     assert paths.is_wow_dir(str(fake_wow))
     assert paths.accounts(str(fake_wow)) == ["TESTACCT"]
-    assert set(paths.installed_addons(str(fake_wow))) == {"IdiotFilter", "IdiotCheck_MobStats", "IdiotCheck_Range"}
+    assert set(paths.installed_addons(str(fake_wow))) == {"IdiotChat", "IdiotCombat"}
 
 
 def test_single_instance_lock(data_dir):
@@ -125,7 +125,7 @@ def test_chatfilter_needs_llm(data_dir, fake_wow):
     cf = eng.module("chatfilter")
     assert "LLM" in cf.inactive_reason(eng.ctx)
     assert eng.runner.run_modules() .get("chatfilter") is None
-    assert not (fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua").exists()
+    assert not (fake_wow / "Interface" / "AddOns" / "IdiotChat" / "Filter" / "LearnedModel.lua").exists()
 
 
 def test_chatfilter_end_to_end(data_dir, fake_wow, ollama):
@@ -137,9 +137,9 @@ def test_chatfilter_end_to_end(data_dir, fake_wow, ollama):
     assert cf.needs_run(eng.ctx)
     res = eng.runner.run_modules()
     assert res["chatfilter"].ok, res["chatfilter"].summary
-    model = (fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua").read_text()
+    model = (fake_wow / "Interface" / "AddOns" / "IdiotChat" / "Filter" / "LearnedModel.lua").read_text()
     assert "IdiotFilter_LearnedModel" in model and '"w:moo"' in model
-    assert (fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "IdiotFilter_Report.md").exists()
+    assert (fake_wow / "Interface" / "AddOns" / "IdiotChat" / "Filter" / "IdiotFilter_Report.md").exists()
     con = sqlite3.connect(cf.db_path(eng.ctx))
     labels = dict(con.execute("SELECT sender, label FROM lines"))
     assert labels == {"Bob": "useful", "Cow": "meme", "Troll": "troll", "Ann": "useful"}  # guild skipped
@@ -171,7 +171,7 @@ def test_chatfilter_llm_failure_retries_lines(data_dir, fake_wow, ollama):
 
 def test_chatfilter_failure_says_why_and_keeps_the_model(data_dir, fake_wow, ollama):
     srv, handler = ollama
-    model = fake_wow / "Interface" / "AddOns" / "IdiotFilter" / "LearnedModel.lua"
+    model = fake_wow / "Interface" / "AddOns" / "IdiotChat" / "Filter" / "LearnedModel.lua"
     model.parent.mkdir(parents=True, exist_ok=True)
     model.write_text("IdiotFilter_LearnedModel = { old = true }")
     handler.fail = 404                                             # model not pulled
@@ -232,7 +232,7 @@ def test_mobstats_end_to_end(data_dir, fake_wow):
     assert ms.inactive_reason(eng.ctx) == ""          # works with the LLM off
     res = eng.runner.run_modules()
     assert res["mobstats"].ok
-    lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_MobStats" / "MobStatsLearned.lua").read_text()
+    lua = (fake_wow / "Interface" / "AddOns" / "IdiotCombat" / "MobStats" / "MobStatsLearned.lua").read_text()
     assert "[1234]" in lua and "Training Mob" in lua
     assert '[5782] = { name = "Fear", n = 1, d = 1, sc = 32 }' in lua, lua
     assert '[8599] = { name = "Enrage", n = 1, b = 1, sc = 1 }' in lua

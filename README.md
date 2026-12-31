@@ -12,13 +12,13 @@ Free addons for **World of Warcraft: Forever**, and a Windows app that makes the
 
 | Addon | What it does | Open it with |
 |---|---|---|
-| **Idiot Filter** | Hides or dims spam, trolling, meme chains and topics you choose (like politics) in the channels you pick. Learns from your clicks. | `/if` |
-| **Idiot Filter Notes** | Notes on players, with your own categories and icons in chat, tooltips and above nameplates. Warns you when someone you marked is in your group. | `/pnotes` |
-| **Idiot Check - Range** | Bars that show which of your spells can reach your target, for every class. Also reminds you of missing buffs. | `/icrange` |
-| **Idiot Check - Mob Stats** | HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icmob` |
-| **Idiot Check - Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. | `/icgear` |
-| **Idiot Prep** | Quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/iprep` |
-| **Idiot Stash** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. A shopping plan tells each character exactly what to send. Also the cheapest next crafts for leveling a profession, and where to learn recipes and skill tiers. | `/istash` |
+| **Idiot Chat** | Hides or dims spam, trolling, meme chains and topics you choose (like politics) in the channels you pick, and learns from your clicks. Keeps notes on players, with your own categories and icons in chat, tooltips and above nameplates, and warns you when someone you marked is in your group. | `/if` (filter)<br>`/pnotes` (notes) |
+| **Idiot Combat** | Bars that show which of your spells can reach your target, and reminders for missing buffs. HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icrange` (range)<br>`/icmob` (mobs) |
+| **Idiot Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. | `/igear` |
+| **Idiot Leveling** | Marks the mobs your quests still need. Lists the quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/ilevel` |
+| **Idiot Professions** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. A shopping plan tells each character exactly what to send. Also the cheapest next crafts for leveling a profession, and where to learn recipes and skill tiers. | `/iprof` |
+
+Had the seven addons from before version 0.17, like Idiot Filter or Idiot Stash? The companion moves them into these five, with your settings. [What changed](docs/GUIDE.md#coming-from-the-seven-earlier-addons)
 
 They share one minimap button. `/isuite` shows or hides it.
 
@@ -43,7 +43,7 @@ You need Windows and World of Warcraft: Forever.
 3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, then installs the addons.
 4. If WoW was open, close it and start it again.
 
-Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Prep, and for vendors in Idiot Stash), **Auctionator** (prices and shopping lists), **ItemTree** (the profession leveling route) and **What's Training?** (where recipes are taught or sold).
+Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Leveling, and for vendors in Idiot Professions), **Auctionator** (prices and shopping lists), **ItemTree** (the profession leveling route) and **What's Training?** (where recipes are taught or sold).
 
 Prefer not to install? Download the `portable.zip` instead, unzip it anywhere and run `IdiotSuiteCompanion.exe`.
 
@@ -63,7 +63,7 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 - Healer and tank specs aren't simulated yet. They get the recommended gear list without damage numbers.
 - Some play tips are for mages only so far, and tips read English spell names.
-- Little tested in the game so far: Idiot Prep, Idiot Stash, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
+- Little tested in the game so far: Idiot Leveling, Idiot Professions, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
 
 ## More
 
@@ -73,6 +73,6 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 ## Credits
 
-Gear simulations by [WoWSims Forever](https://github.com/wowsims/forever) (MIT). Talent export code from [WowSimsExporter](https://github.com/wowsims/exporter) (MIT). Recipe and skill tier needs in Idiot Stash from What's Training? by Sveng (MIT). The optional AI model runs through [Ollama](https://ollama.com). The app is built with Qt for Python (PySide6, LGPL).
+Gear simulations by [WoWSims Forever](https://github.com/wowsims/forever) (MIT). Talent export code from [WowSimsExporter](https://github.com/wowsims/exporter) (MIT). Recipe and skill tier needs in Idiot Professions from What's Training? by Sveng (MIT). The optional AI model runs through [Ollama](https://ollama.com). The app is built with Qt for Python (PySide6, LGPL).
 
 Idiot Suite is a fan project. It isn't made or endorsed by Blizzard Entertainment.

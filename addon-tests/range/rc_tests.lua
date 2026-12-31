@@ -1,5 +1,5 @@
 -- Idiot Check - Range: run outside the game against a mocked spellbook (Lua 5.3 via texlua)
-local DIR = "addons/IdiotCheck_Range"
+local DIR = "addons/IdiotCombat/Range"
 local fails = 0
 local function check(name, cond, extra)
   io.write((cond and "PASS " or "FAIL ") .. name .. (extra and ("  [" .. tostring(extra) .. "]") or "") .. "\n")
@@ -93,11 +93,11 @@ local function Load(class)
   IdiotCheckRangeDB = nil
   local n0 = #frames
   for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do
-    assert(loadfile(DIR .. "/" .. f))("IdiotCheck_Range", ns)
+    assert(loadfile(DIR .. "/" .. f))("IdiotCombat", { Range = ns })
   end
   local ev
   for i = n0 + 1, #frames do if frames[i]._OnEvent then ev = frames[i]; break end end
-  ev._OnEvent(ev, "ADDON_LOADED", "IdiotCheck_Range")
+  ev._OnEvent(ev, "ADDON_LOADED", "IdiotCombat")
   ev._OnEvent(ev, "PLAYER_LOGIN")
   return ns
 end
@@ -154,14 +154,14 @@ for _, cmd in ipairs({ "help", "reach list", "check", "test", "lock" }) do
   check("slash /icrange " .. cmd, ok, err)
 end
 check("old /fr command gone", SlashCmdList.FOREVERREACH == nil)
-check("prints under the new name", table.concat(printed, "\n"):find("Idiot Check %- Range") ~= nil)
+check("prints under the new name", table.concat(printed, "\n"):find("Idiot Combat %- Range") ~= nil)
 -- upgrade: old auto picks are redone with the new spell kinds; custom picks kept
 SetClass("PRIEST")
 IdiotCheckRangeDB = { pos = {}, range = { tracked = { "Smite" }, custom = false } }
 ns = {}
 local n0 = #frames
-for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do assert(loadfile(DIR .. "/" .. f))("IdiotCheck_Range", ns) end
+for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do assert(loadfile(DIR .. "/" .. f))("IdiotCombat", { Range = ns }) end
 local ev; for i = n0 + 1, #frames do if frames[i]._OnEvent then ev = frames[i]; break end end
-ev._OnEvent(ev, "ADDON_LOADED", "IdiotCheck_Range"); ev._OnEvent(ev, "PLAYER_LOGIN")
+ev._OnEvent(ev, "ADDON_LOADED", "IdiotCombat"); ev._OnEvent(ev, "PLAYER_LOGIN")
 check("carried-over auto picks are redone (heal added)", tracked():find("Flash Heal") or tracked():find("Renew"), tracked())
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

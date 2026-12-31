@@ -51,8 +51,8 @@ def gear_engine(data_dir, wow, cli):
     eng.settings.data.update(wow_dir=str(wow), account="TESTACCT")
     eng.settings.module("gear").update(cli_path=cli, downloads_ok=False)
     eng.settings.save()
-    (wow / "Interface" / "AddOns" / "IdiotCheck_Gear").mkdir(parents=True, exist_ok=True)
-    (wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotCheck_Gear.lua").write_text(SV)
+    (wow / "Interface" / "AddOns" / "IdiotGear").mkdir(parents=True, exist_ok=True)
+    (wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotGear.lua").write_text(SV)
     spec = wowsims.specs_root(str(data_dir), "v1.0.104")
     os.makedirs(os.path.join(spec, "ui", "specs", "shaman", "enhancement"))
     open(os.path.join(spec, "ui", "specs", "shaman", "enhancement", "defaults.siml"), "w").write("siml 1\n")
@@ -61,7 +61,7 @@ def gear_engine(data_dir, wow, cli):
 
 def test_read_snapshots(fake_wow):
     p = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables"
-    (p / "IdiotCheck_Gear.lua").write_text(SV)
+    (p / "IdiotGear.lua").write_text(SV)
     snaps = G.read_snapshots(str(fake_wow), "TESTACCT")
     g = snaps["Testy Shaman"]
     assert g["level"] == 22 and g["tree"] == 2 and len(g["gear"]) == 17
@@ -104,10 +104,10 @@ def test_gear_run_end_to_end(data_dir, fake_wow, fake_cli):
     assert g["scale"] == {"Strength": 1.0, "Ap": 0.5, "CritRating": 4.0, "HasteRating": 6.0, "MainHandDps": 6.0}
     assert "keep Pawn" in g["note"]
     assert "Stamina" not in g["pawn"]                         # survival comes from Pawn's own scale in game
-    assert g["pawn"].startswith('( Pawn: v1: "Idiot Check - Testy Shaman (Enhancement Shaman)": ')
+    assert g["pawn"].startswith('( Pawn: v1: "Idiot Gear - Testy Shaman (Enhancement Shaman)": ')
     assert "Ap=0.5" in g["pawn"] and "HitRating" not in g["pawn"]
     assert r["Healy"]["scale"] == {} and "healer" in r["Healy"]["note"]
-    lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_Gear" / "GearWeights.lua").read_text()
+    lua = (fake_wow / "Interface" / "AddOns" / "IdiotGear" / "GearWeights.lua").read_text()
     assert '["Testy Shaman"]' in lua and "Strength = 1" in lua and "MainHandDps = 6" in lua
     assert 'class = "SHAMAN", tree = 2' in lua
     assert "raw = { " in lua and "Strength = 0.5" in lua and "HitRating" not in lua.split("raw = ")[1].split("}")[0]
@@ -115,7 +115,7 @@ def test_gear_run_end_to_end(data_dir, fake_wow, fake_cli):
     assert "Healy" not in lua and "WoWSims Forever" in lua
     # nothing changed -> not due; new gear -> due again
     assert not m.needs_run(eng.ctx)
-    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotCheck_Gear.lua"
+    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotGear.lua"
     sv.write_text(SV.replace("10657", "10658"))
     assert m.needs_run(eng.ctx)
     # accuracy change re-sims too
@@ -129,7 +129,7 @@ def test_gear_without_engine_or_downloads(data_dir, fake_wow, fake_cli):
     assert "Sim engine not installed" in eng.module("gear").inactive_reason(eng.ctx)
     eng.settings.module("gear")["cli_path"] = fake_cli
     # a spec with no local setup and downloads off: clear message, other characters unaffected
-    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotCheck_Gear.lua"
+    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotGear.lua"
     sv.write_text(SV.replace('["class"] = "SHAMAN"', '["class"] = "MAGE"'))
     res = eng.runner.run_modules()
     assert not res["gear"].ok and "downloads are off" in res["gear"].summary
@@ -169,7 +169,7 @@ def test_gear_runs_while_wow_open_but_others_wait(data_dir, fake_wow, fake_cli):
 
 def test_gear_skips_empty_snapshot(data_dir, fake_wow, fake_cli):
     eng = gear_engine(data_dir, fake_wow, fake_cli)
-    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotCheck_Gear.lua"
+    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotGear.lua"
     sv.write_text('IdiotCheckGearDB = { ["chars"] = { ["Testy"] = { ["name"] = "Testy", ["class"] = "SHAMAN", '
                   '["race"] = "Tauren", ["level"] = 23, ["talents"] = "", ["tree"] = 1, '
                   '["gear"] = { false, false, false, }, }, }, }')
@@ -190,7 +190,7 @@ def test_survival_weights_merge_without_resim(data_dir, fake_wow, fake_cli):
     assert m.needs_run(eng.ctx)                                  # survival changed -> rewrite
     res = eng.runner.run_modules()
     assert res["gear"].ok and res["gear"].summary == "Weights file updated."   # no re-sim
-    lua = (fake_wow / "Interface" / "AddOns" / "IdiotCheck_Gear" / "GearWeights.lua").read_text()
+    lua = (fake_wow / "Interface" / "AddOns" / "IdiotGear" / "GearWeights.lua").read_text()
     assert "Stamina = 0.3" in lua and "Armor = 0.005" in lua and "Bogus" not in lua and "Hp5" not in lua
     r = m.results(eng.ctx)["Testy Shaman"]
     assert "Stamina" not in r["scale"]                           # simmed weights kept separate

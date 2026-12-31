@@ -15,10 +15,10 @@ from .common import STATE_COLORS, ago
 HONEST = "Combat logs don't show key presses, your current target, or why a cast was stopped."
 GUESS = ("Each recap covers up to 10 seconds before the death. \"Looked ready\" is worked out from your last use and the "
          "normal cooldown. Only spells you've cast in a log can show up. What was in your bags comes from "
-         "Idiot Check - Mob Stats and shows after you log out or type /reload.")
+         "Idiot Combat and shows after you log out or type /reload.")
 DEATHS_SHOWN = 10
 DANGER = ("Mobs that killed you or usually cost you a lot of health, from your last 20 fights with each. Healing isn't "
-          "taken off. In game, Idiot Check - Mob Stats shows KILLED YOU or HITS HARD when you target one, except mobs 8 "
+          "taken off. In game, Idiot Combat shows KILLED YOU or HITS HARD when you target one, except mobs 8 "
           "or more levels below you. New findings reach the game when you log in "
           "or type /reload.")
 RED = "#c0392b"
@@ -347,13 +347,13 @@ class PlayTab(QWidget):
             if not self.counting:
                 return "The danger list needs Mob Stats\nTurn it on in the Mob Stats tab to count what mobs do to you."
             if not self.has_fights:
-                return ("No fights counted for this character yet\nIdiot Check - Mob Stats turns the log on for you, or type "
+                return ("No fights counted for this character yet\nIdiot Combat turns the log on for you, or type "
                         "/combatlog in game. The list fills up after the companion's next run.")
             return "No dangerous mobs right now\nNothing killed you or cost you a lot of health in your recent fights."
         if not self.cfg.get("enabled", True):
             return "Play tips and death recaps are off\nTick the box above to look for tips and death recaps in your combat log."
         if not self.chars:
-            return ("No combat log read yet\nIdiot Check - Mob Stats turns the log on for you, or type /combatlog "
+            return ("No combat log read yet\nIdiot Combat turns the log on for you, or type /combatlog "
                     "in game. Tips and recaps show up after the companion's next run.")
         if self.view == "deaths":
             return "No recent deaths\nNothing to recap from the last days you played."

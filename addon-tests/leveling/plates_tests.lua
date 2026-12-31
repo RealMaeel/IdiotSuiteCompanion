@@ -1,0 +1,202 @@
+-- Idiot Leveling's nameplates (quest icons, hiding bars): run outside the game against a mocked WoW API (Lua 5.3 via texlua)
+local DIR = "addons/IdiotLeveling"
+local fails = 0
+local function check(name, cond, extra)
+  io.write((cond and "PASS " or "FAIL ") .. name .. (extra and ("  [" .. tostring(extra) .. "]") or "") .. "\n")
+  if not cond then fails = fails + 1 end
+end
+local methods
+function Magic()
+  return setmetatable({ _shown = false, _alpha = 1 }, { __index = function(t, k)
+    if methods[k] then return methods[k] end
+    if type(k) == "string" and k:find("^%u") then return function() return Magic() end end
+  end })
+end
+SECRET = setmetatable({}, { __tostring = function() return "SECRET" end })
+issecretvalue = function(v) return v == SECRET end
+methods = {
+  Show = function(s) s._shown = true end, Hide = function(s) s._shown = false end,
+  IsShown = function(s) return s._shown end, IsVisible = function(s) return s._shown end,
+  SetShown = function(s, v) s._shown = v and true or false end,
+  SetText = function(s, t) if t == SECRET then s._text = "<secret>" else s._text = t end end,
+  GetText = function(s) return s._text end,
+  SetScript = function(s, k, f) s["_" .. k] = f end, SetAlpha = function(s, a) s._alpha = a end, GetAlpha = function(s) return s._alpha end,
+  IsForbidden = function() return false end, GetEffectiveScale = function() return 1 end,
+  SetTextColor = function(s, r, g, b, a) s._ca = a end,
+  SetTexture = function(s, t) s._tex = t end,
+  RegisterEvent = function(s, e) s._events = s._events or {}; s._events[e] = true end,
+  GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end, GetFrameLevel = function() return 1 end,
+  CreateFontString = function() local f = Magic(); FONTS[#FONTS + 1] = f; return f end, CreateTexture = function() return Magic() end,
+}
+frames = {}
+FONTS = {}
+CreateFrame = function(_, name) local f = Magic(); frames[#frames + 1] = f; if name then _G[name] = f end; return f end
+UIParent, GameTooltip = Magic(), Magic()
+GameTooltip.AddLine = function(_, t) TIP = (TIP or "") .. tostring(t) .. "\n" end
+GameTooltip.AddDoubleLine = function(_, a, b) TIP = (TIP or "") .. tostring(a) .. " | " .. tostring(b) .. "\n" end
+TargetFrame = Magic(); TargetFrame._shown = true
+TargetFrame.healthbar = Magic(); TargetFrame.manabar = Magic()
+SlashCmdList = {}
+printed = {}
+print = function(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring(select(i, ...)) end printed[#printed + 1] = table.concat(t, " ") end
+format = string.format
+time = os.time
+BreakUpLargeNumbers = function(n) local s = tostring(math.floor(n)); return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")) end
+IsShiftKeyDown = function() return false end
+COMBATLOG = false
+LoggingCombat = function(v) if v ~= nil then COMBATLOG = v end return COMBATLOG end
+PROXIES = {}
+Settings = { VarType = { Boolean = "boolean", Number = "number" },
+  RegisterVerticalLayoutCategory = function() return Magic(), Magic() end,
+  RegisterProxySetting = function(_, var, _, _, _, get, set) PROXIES[var] = { get = get, set = set }; return {} end,
+  CreateCheckbox = function() end, CreateSlider = function() end, CreateSliderOptions = function() return Magic() end,
+  RegisterAddOnCategory = function() end, OpenToCategory = function() end }
+
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m end }
+C_Timer = { After = function() end }
+UISpecialFrames, tinsert = {}, table.insert
+UnitGUID, UnitName, UnitIsPlayer = function() return "Player-1-ME" end, function() end, function() end
+local ns
+local function Load()
+  ns = {}
+  local n0 = #frames
+  for _, f in ipairs({ "Core.lua", "Quests.lua", "Window.lua", "Plates.lua", "Options.lua" }) do
+    assert(loadfile(DIR .. "/" .. f))("IdiotLeveling", ns)
+  end
+  for i = n0 + 1, #frames do
+    if frames[i]._events and frames[i]._events.ADDON_LOADED then frames[i]._OnEvent(frames[i], "ADDON_LOADED", "IdiotLeveling") end
+  end
+  ns.MarkEvents._OnEvent(ns.MarkEvents, "PLAYER_LOGIN")
+end
+local function Fire(e, unit) ns.MarkEvents._OnEvent(ns.MarkEvents, e, unit) end
+
+-- NAMEPLATES: quest icons, and bars out of the way
+PLATES, QUEST, THREAT = {}, {}, {}
+local function Kids(p) return function() return table.unpack(p._kids) end end
+local function Plate(unit, guid)
+  local p, uf = Magic(), Magic()
+  uf.HealthBarsContainer, uf.RaidTargetFrame = Magic(), Magic()
+  uf.RaidTargetFrame.SetIgnoreParentAlpha = function(f, v) f._ignore = v end
+  p.UnitFrame, p._guid, p._kids = uf, guid, {}
+  p.GetChildren = Kids(p)
+  PLATES[unit] = p
+  return p
+end
+local MOB = "Creature-0-6923-43-1234-%d-0000ABCDEF"
+local realGUID, realName, realPlayer, realCreate = UnitGUID, UnitName, UnitIsPlayer, CreateFrame
+UnitGUID = function(u) if PLATES[u] then return PLATES[u]._guid end return realGUID(u) end
+UnitName = function(u) if u == "player" then return "Some", "Body" end return realName(u) end
+UnitIsPlayer = function(u) if PLATES[u] then return PLATES[u]._player or false end return realPlayer(u) end
+UnitCanAttack = function(_, u) return not PLATES[u]._friend end
+UnitIsUnit = function(u) return u == TARGET end
+UnitThreatSituation = function(_, u) return THREAT[u] end
+UnitAffectingCombat = function() return true end
+INSTANCE = false
+IsInInstance = function() return INSTANCE end
+CLOCK = 100
+GetTime = function() return CLOCK end
+Enum = Enum or {}
+Enum.TooltipDataLineType = { QuestObjective = 8, QuestTitle = 17, QuestPlayer = 18 }
+C_TooltipInfo = { GetUnit = function(u) return QUEST[u] and { lines = QUEST[u] } or nil end }
+C_NamePlate = { GetNamePlateForUnit = function(u) return PLATES[u == "target" and TARGET or u] end }
+CreateFrame = function(kind, name, parent)
+  local f = realCreate(kind, name, parent)
+  if parent and parent._kids then f._plate = parent; table.insert(parent._kids, f) end
+  return f
+end
+local function IconOn(u)
+  for _, c in ipairs(PLATES[u]._kids) do if c._plate and c.tex then return c._shown end end
+  return false
+end
+local function Obj(text) return { type = 8, leftText = text } end
+local function Tick(n) CLOCK = CLOCK + (n or 0.5); ns.Plates.ticker._OnUpdate(ns.Plates.ticker, 0.5) end
+Load()
+local st = IdiotPrepDB.marks
+check("bars are left alone unless asked", st.hideBars == "show" and st.questIcons)
+
+Plate("nameplate1", MOB:format(11)); QUEST.nameplate1 = { { type = 17, leftText = "Boars" }, Obj("Boar slain: 3/8") }
+Plate("nameplate2", MOB:format(12))
+Fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+check("icon on a needed mob, not on another", IconOn("nameplate1") and not IconOn("nameplate2"))
+check("bars still visible", PLATES.nameplate1.UnitFrame._alpha == 1)
+QUEST.nameplate1[2] = Obj("Boar slain: 8/8")
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("icon gone when that part is done", not IconOn("nameplate1"))
+QUEST.nameplate1[3] = Obj("Tusk: 1/4")
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("...but not while another part still needs it", IconOn("nameplate1"))
+QUEST.nameplate1[3] = nil
+Fire("QUEST_LOG_UPDATE"); QUEST.nameplate1[3] = Obj("Tusk: 1/4"); Tick(); QUEST.nameplate1[3] = nil; Tick(2.5)
+check("a tooltip that lags behind the quest log is read again", not IconOn("nameplate1"))
+QUEST.nameplate1 = { { type = 17, leftText = "Boars" }, { type = 18, leftText = "Some Body" }, Obj("Boar slain: 8/8"),
+  { type = 18, leftText = "Friend" }, Obj("Boar slain: 2/8") }
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("a group member's progress doesn't count as mine", not IconOn("nameplate1"))
+QUEST.nameplate1 = { Obj("Boar slain: 3/8") }
+Fire("QUEST_LOG_UPDATE"); Tick()
+PLATES.nameplate1._guid = SECRET; QUEST.nameplate1 = nil
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("mob hidden from addons: keeps what it knew", IconOn("nameplate1"))
+PLATES.nameplate1._guid = MOB:format(11)
+
+-- Questie: its knowledge as a fallback, its icon out of the way
+Questie = { API = { isReady = true, GetQuestObjectiveIconForUnit = function(g) return g == MOB:format(12) and "icon" or nil end } }
+local dot = Magic(); dot._shown, dot.Icon, dot.lastIcon = true, Magic(), "icon"
+table.insert(PLATES.nameplate2._kids, dot)
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("Questie is asked when the tooltip says nothing", IconOn("nameplate2") and not IconOn("nameplate1"))
+check("Questie's own icon is invisible under ours", dot._alpha == 0)
+PROXIES["IDIOTLEVELING_QUESTICONS"].set(false); Tick()
+check("setting off: ours gone, Questie's back", not IconOn("nameplate2") and dot._alpha == 1)
+PROXIES["IDIOTLEVELING_QUESTICONS"].set(true); Tick()
+
+-- hiding bars
+local function Alpha(i) return PLATES["nameplate" .. i].UnitFrame._alpha end
+for i = 3, 7 do Plate("nameplate" .. i, MOB:format(10 + i)) end
+PLATES.nameplate5._player, PLATES.nameplate6._friend = true, true
+for i = 3, 7 do Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
+TARGET, THREAT.nameplate4 = "nameplate3", 1
+SlashCmdList.IDIOTPREP("bars always")
+check("bars hidden, quest icon stays", Alpha(1) == 0 and Alpha(2) == 0 and IconOn("nameplate2"))
+check("target, attacker, player and friend keep theirs", Alpha(3) == 1 and Alpha(4) == 1 and Alpha(5) == 1 and Alpha(6) == 1)
+check("raid marks stay visible", PLATES.nameplate1.UnitFrame.RaidTargetFrame._ignore == true)
+THREAT.nameplate1 = SECRET; Tick()
+check("threat hidden in combat: a fighting mob keeps its bar", Alpha(1) == 1)
+THREAT.nameplate1 = nil; Tick()
+PLATES.nameplate1.UnitFrame._alpha = 1; Tick()
+check("hidden again when the game shows it", Alpha(1) == 0)
+INSTANCE = true; Tick()
+check("nothing hidden inside instances", Alpha(1) == 1 and Alpha(7) == 1)
+INSTANCE = false; Tick()
+local old1 = PLATES.nameplate1.UnitFrame
+PLATES.nameplate1.UnitFrame = nil -- the game may take the bars back before we hear of it
+Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+check("bars are visible again when handed to another mob", old1._alpha == 1 and old1.RaidTargetFrame._ignore == false)
+PLATES.nameplate1.UnitFrame = old1; Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+SlashCmdList.IDIOTPREP("bars")
+check("/ilevel bars shows them again", st.hideBars == "show" and Alpha(1) == 1 and Alpha(2) == 1)
+SlashCmdList.IDIOTPREP("bars")
+check("...and back to the last way of hiding", st.hideBars == "always" and Alpha(1) == 0)
+SlashCmdList.IDIOTPREP("bars crowd") -- 5 mobs in view: 1, 2, 3, 4, 7
+check("5 mobs aren't a crowd", Alpha(1) == 1)
+Plate("nameplate8", MOB:format(18)); Fire("NAME_PLATE_UNIT_ADDED", "nameplate8")
+check("6 are", Alpha(1) == 0 and Alpha(8) == 0)
+Fire("NAME_PLATE_UNIT_REMOVED", "nameplate8")
+check("5 still are, so bars don't flicker", Alpha(1) == 0)
+Fire("NAME_PLATE_UNIT_REMOVED", "nameplate7"); Fire("NAME_PLATE_UNIT_REMOVED", "nameplate4"); Tick()
+check("3 aren't", Alpha(1) == 1)
+SlashCmdList.IDIOTPREP("options")
+check("the options command doesn't open the shopping list", IdiotPrepWindow == nil)
+check("no errors along the way", not ns.errShown, printed[#printed])
+
+-- chosen in Mob Stats before the move
+IdiotPrepDB, IdiotCheckMobStatsDB = nil, { settings = { enabled = true, questIcons = true, questIconSize = 20, hideBars = "crowd", crowdSize = 9 } }
+Load()
+check("Mob Stats' choices are taken over", IdiotPrepDB.marks.questIconSize == 20 and IdiotPrepDB.marks.hideBars == "crowd" and IdiotPrepDB.marks.crowdSize == 9)
+IdiotCheckMobStatsDB.settings.questIconSize = 30
+Load()
+check("...once", IdiotPrepDB.marks.questIconSize == 20)
+IdiotPrepDB, IdiotCheckMobStatsDB = nil, { settings = { enabled = false, questIcons = true, hideBars = "always" } }
+Load()
+check("Mob Stats was off: no icons, bars shown", IdiotPrepDB.marks.questIcons == false and IdiotPrepDB.marks.hideBars == "show")
+io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))
