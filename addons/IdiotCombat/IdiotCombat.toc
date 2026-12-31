@@ -2,7 +2,7 @@
 ## Title: Idiot Combat
 ## Notes: Range bars for your spells and missing-buff reminders. Mob HP and mana on your target frame, with icons for what each mob resists and the dangerous things it does, learned from your fights. Built for World of Warcraft: Forever.
 ## Author: RealMaeel
-## Version: 2.1.0
+## Version: 2.0.9
 ## SavedVariables: IdiotCheckRangeDB, IdiotCheckMobStatsDB, IdiotSuiteButtonDB
 
 IdiotSuiteButton.lua
