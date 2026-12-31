@@ -18,6 +18,17 @@ function L.Mine()
     return IdiotPrepDB.learn[id]
 end
 
+-- How it went so far, so that "nothing to correct" can be told from "nothing was seen":
+-- { took, left = taken although left out, moved = steps of progress, handed, pace = { time a kill took next to the guess, ... } }
+function L.Tally()
+    IdiotPrepDB.learnTally = IdiotPrepDB.learnTally or {}
+    local id = UnitGUID("player") or "?"
+    local t = IdiotPrepDB.learnTally[id] or { took = 0, left = 0, moved = 0, handed = 0, pace = {} }
+    IdiotPrepDB.learnTally[id] = t
+    return t
+end
+local function Tick(key) local t = L.Tally(); t[key] = t[key] + 1 end
+
 local function Plan() return ns.Guide.On() and ns.Guide.plan or nil end
 
 local function Note(q)
@@ -70,6 +81,29 @@ local function Moved(plan, q, i, whole)
     if now.n == 2 or whole then L.Apply(plan) end
 end
 
+-- From one kill for a quest to the next, rest and the search for it included. The last 40 tell how fast this character is.
+local PACE_MIN, PACE_KEEP, lastKill = 15, 40, {}
+local function Killed(plan, q, i)
+    local w, key, now = q.work[i], q.id .. ":" .. i, GetTime()
+    local gap = lastKill[key] and now - lastKill[key]
+    lastKill[key] = now
+    if not gap or gap < 3 or gap > 180 or IsInGroup and IsInGroup() then return end
+    local me = plan.me
+    local usual = { level = me.level, pace = me.usualPace or me.pace }
+    local list = L.Tally().pace
+    list[#list + 1] = math.floor(100 * gap / (ns.Route.KillSeconds(usual, UnitLevel("player"), w.level > 0 and w.level or nil) * w.factor) + 0.5) / 100
+    if #list > PACE_KEEP then table.remove(list, 1) end
+end
+
+-- how long a kill takes this character next to what is usual for the class; nil until enough was seen
+function L.Pace()
+    local list = {}
+    for _, v in ipairs(L.Tally().pace) do list[#list + 1] = v end
+    if #list < PACE_MIN then return nil end
+    table.sort(list)
+    return math.min(math.max(list[math.ceil(#list / 2)], 0.6), 1.7)
+end
+
 local function Count()
     local plan = Plan()
     if not plan or not plan.quests then return end
@@ -81,6 +115,8 @@ local function Count()
                 local o = ns.Route.Objective(q, i)
                 local n = o and (o.finished and math.max(o.numRequired or 1, 1) or o.numFulfilled) or 0
                 if not first and n > (counts[id][i] or 0) and not (UnitOnTaxi and UnitOnTaxi("player")) then
+                    Tick("moved")
+                    if q.work[i].kind == "kill" and not q.work[i].itemName and n == (counts[id][i] or 0) + 1 then Killed(plan, q, i) end
                     Moved(plan, q, i, (o.numRequired or 1) <= 1)
                 end
                 counts[id][i] = n
@@ -97,6 +133,8 @@ local function Accepted(...)
     local q = plan and plan.quests and plan.quests[id]
     if not q then return end
     local why = LeftOut(plan, id)
+    Tick("took")
+    if why then Tick("left") end
     local rec = L.Mine()[id]
     if why or rec then
         rec = rec or Note(q)
@@ -112,11 +150,12 @@ local function HandedIn(id, xp)
     for other, r in pairs(mine) do if other ~= id and not r.done and not r.dropped then r.others = (r.others or 0) + 1 end end
     local rec, q = mine[id], plan and plan.quests and plan.quests[id]
     counts[id] = nil
+    if q then Tick("handed") end
     if not rec then return end
     if not rec.out and not rec.spots then mine[id] = nil return end      -- the guide had it right
     rec.done, rec.dropped = math.max(math.floor((time() - (rec.at or time())) / 60 + 0.5), 1), nil
     rec.xp = tonumber(xp) or q and math.floor(q.xp) or 0
-    rec.pays = math.floor(ns.Route.GrindRate(ns.Route.Me(ns.lib), UnitLevel("player")) * 60 + 0.5)  -- XP a minute for killing mobs
+    rec.pays = math.floor(ns.Route.GrindRate(plan and plan.me or ns.Route.Me(ns.lib), UnitLevel("player")) * 60 + 0.5)  -- XP a minute for killing mobs
 end
 
 local function Removed(id)
@@ -188,6 +227,8 @@ function L.Apply(plan)
             if all then q.lost, q.odd = nil, nil end
         end
     end
+    plan.me.usualPace = plan.me.usualPace or plan.me.pace
+    plan.me.pace = plan.me.usualPace * (L.Pace() or 1)
     plan.slack = slow >= L.SLOW_DONE and L.SLACK or nil
 end
 

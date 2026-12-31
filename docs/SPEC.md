@@ -210,7 +210,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Learning from play** (Idiot Leveling, `Learn.lua`): the addon notes, per character, where play went against the guide, and corrects what
   it can be sure of by itself, for all characters of the account: a place more than 400 yards from every known one where a quest moved on twice
   (or was finished at once), a quest left out as slow that paid like one in the route or was done on two characters, and a quest dropped on two
-  characters. Three slow quests done lower the bar for slow ones for that character. A quest that opens others is never left out. A corrected
+  characters. Three slow quests done lower the bar for slow ones for that character. Kills for quests are timed
+  (solo, one kill to the next); the middle of the last 40 corrects how long a kill takes that character, from 15 on, between 0.6 and 1.7 times
+  the usual. `IdiotPrepDB.learnTally` counts what was seen, to tell "nothing to correct" from "nothing noticed". A quest that opens others is never left out. A corrected
   place says so in the next-stop box. A quest dropped only once goes to the local LLM (`modules/guide_notes.py`), which reads its text and says
   what kind of quest it is (all but ordinary ones are bad for leveling alone; 25 or more of something is counted without it); the answer comes back in `GuideFixes.lua` and only counts for quests that were dropped.
   phi4-mini sorted all 40 quests of `tests/try_guide_notes_llm.py` right, a plain rule 31. Missed hand-ins and quests done out of order

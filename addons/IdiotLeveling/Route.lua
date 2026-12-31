@@ -48,6 +48,7 @@ local function KillSeconds(me, level, mob)
     local over = (mob or level) - level
     return (24 + 0.5 * level) * me.pace * (over > 0 and 1 + 0.12 * over or math.max(1 + 0.05 * over, 0.6))
 end
+R.KillSeconds = KillSeconds
 local function KillXp(level) return 45 + 5 * level end
 function R.GrindRate(me, level) return KillXp(level) / KillSeconds(me, level) end
 local function Speed(level) return level >= 40 and 11.2 or 7 end        -- yards a second

@@ -113,5 +113,36 @@ for _, id in ipairs({ 7, 8, 9 }) do L.Mine()[id] = { name = "x", at = 1, out = "
 Plan()
 check("who keeps doing slow quests gets more of them", G.plan.slack == L.SLACK)
 
+-- how fast this character kills
+do
+  local now = 0
+  GetTime = function() return now end
+  T.quests[2].objectivesText = { "Kill 40 Beast 2." }
+  T.done, T.log, T.progress = {}, { [2] = true }, {}; Plan()
+  T.Fire("QUEST_WATCH_UPDATE", 2)
+  local list, usual = L.Tally().pace, G.plan.me.pace
+  local w = G.plan.quests[2].work[1]
+  local secs = ns.Route.KillSeconds(G.plan.me, 14, w.level) * w.factor * 1.5
+  local function Kills(from, to) for i = from, to do now = now + secs; T.progress[2] = i / 8; T.Fire("QUEST_WATCH_UPDATE", 2) end end
+  T.me.x, T.me.y = w.spots[1].mx / 100, w.spots[1].my / 100
+  Kills(1, 7)
+  check("kills are timed", #list == 6 and list[6] == 1.5 and not L.Pace(), list[6])
+  IsInGroup = function() return true end
+  T.progress[2] = 0; T.Fire("QUEST_WATCH_UPDATE", 2); Kills(1, 7)
+  check("not in a group", #list == 6)
+  IsInGroup = nil
+  now = now + 900
+  T.progress[2] = 0; T.Fire("QUEST_WATCH_UPDATE", 2); Kills(1, 7)
+  check("a long break doesn't count", #list == 12, #list)
+  for i = 1, 3 do T.progress[2] = 0; T.Fire("QUEST_WATCH_UPDATE", 2); Kills(1, 7) end
+  Plan()
+  check("a slower character gets longer times, once", math.abs(G.plan.me.pace - usual * 1.5) < 0.01, G.plan.me.pace)
+  Plan()
+  check("and not more with every new plan", math.abs(G.plan.me.pace - usual * 1.5) < 0.01)
+  for i = 1, #list do list[i] = 9 end
+  check("within limits", L.Pace() == 1.7)
+  local t = L.Tally()
+  check("what was seen is counted", t.moved > 30 and IdiotPrepDB.learnTally["Player-1-1"].took >= 5 and IdiotPrepDB.learnTally["Player-1-1"].handed == 3, IdiotPrepDB.learnTally["Player-1-1"].handed)
+end
 check("nothing went wrong on the way", not T.said, T.said)
 T.End()
