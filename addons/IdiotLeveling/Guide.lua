@@ -303,7 +303,7 @@ function G.ClassPage(page)
     local ok, ranks = pcall(ns.Talents.Ranks)
     out.ranks = ok and ranks or nil
     if out.ranks then
-        out.talents = ns.Talents.Next(class, spec.talents, out.ranks, 8)
+        out.talents = ns.Talents.Next(class, spec.talents, out.ranks, 14)
     else
         out.talents = ns.Talents.Next(class, spec.talents, {}, 51)          -- unknown: the whole order
         for i = #out.talents, 1, -1 do if out.talents[i].level <= level then table.remove(out.talents, i) end end
