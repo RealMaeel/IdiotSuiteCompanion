@@ -258,7 +258,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   counts as on its way when the game confirms it, and opening the crafter's mailbox replaces that with what is really there.
   It can fill in the mail, but the player always presses Send. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
   no account bank yet, so none is read. The recipe panel says how to learn a recipe the player doesn't
-  know, with its auction price from Auctionator. The leveling guide (`/iprof level`, or the button on that panel) is a profession's whole route to
+  know, with its auction price from Auctionator. The next leveling step is always on the profession window (`Strip.lua`): above it, below it or on its title bar, so it needs
+  no room beside the window and doesn't depend on the recipe panel. The leveling guide (one click on that line, or `/iprof level`) is a profession's whole route to
   300 at the lowest cost, with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is

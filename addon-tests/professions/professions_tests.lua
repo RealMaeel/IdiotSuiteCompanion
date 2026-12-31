@@ -169,7 +169,7 @@ C_Spell = { GetSpellInfo = function(id) return SPELLS[id] and { name = SPELLS[id
 SPELLS = {}
 
 local ns = {}
-for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide",
+for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide", "Strip",
                         "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
 end
@@ -558,6 +558,63 @@ ns.guidePanel.swap:_OnClick()
 ns.NotifySoon(); Settle()
 check("guide on again: the buttons are back", ns.panel.swap:IsShown() and ns.win.level:IsShown())
 ns.win:Hide()
+-- the next step on the profession window itself
+do
+  LEARNED = { [901] = true, [902] = true, [903] = true }
+  SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
+  pim.bags, BAGS = { [1] = 6 }, { [0] = { { 1, 4 } } }
+  local high, up, down = 768, 650, 56
+  UIParent.GetHeight = function() return high end
+  ProfessionsFrame.GetTop, ProfessionsFrame.GetBottom = function() return up end, function() return down end
+  local function Strip() return Plain(ns.strip.text:GetText()) end
+  ns.NotifySoon(); Settle()
+  check("strip: what to craft next, and who has it", ns.strip:IsShown() and Strip() == "Next: 10 x Robe, 280 to 290.  mail from Pim Vale", Strip())
+  check("strip: above the window", ns.strip.side == "above")
+  up, down = 760, 166
+  ns.strip:_OnUpdate(1)
+  check("strip: below it when it touches the top", ns.strip.side == "below")
+  down = 10
+  ns.strip:_OnUpdate(1)
+  check("strip: on the title bar when there's no room at all", ns.strip.side == "inside")
+  pim.bags, BAGS = {}, { [0] = {} }
+  ns.NotifySoon(); Settle()
+  check("strip: what's missing", Strip() == "Next: 20 x Shirt, 280 to 300.  missing 40 Linen, 20 Fine Thread", Strip())
+  check("strip: the tooltip has the details", ns.strip.tip:find("Make:", 1, true) and ns.strip.tip:find("Click for the whole route", 1, true))
+  IdiotStashDB.panel = false                                -- the recipe panel closed for good
+  ns.strip:_OnClick()
+  check("strip: opens the guide, also without the recipe panel", ns.guidePanel:IsShown() and ns.strip.button:GetText() == "Close guide")
+  form:Init({ recipeID = 100, learned = true })
+  check("strip: and it stays when a recipe is chosen", ns.guidePanel:IsShown())
+  ns.strip.button:_OnClick()
+  check("strip: and closes it", not ns.guidePanel:IsShown() and not ns.planning and ns.strip.button:GetText() == "Leveling guide")
+  WIN.left = 270                                            -- no room beside the window
+  ns.strip:_OnClick()
+  check("strip: no room, a window of its own", ns.guide:IsShown() and not ns.guidePanel:IsShown() and not ns.planning and ns.guide.line == 999)
+  ns.strip:_OnClick()
+  check("strip: which closes too", not ns.guide:IsShown())
+  WIN.left, IdiotStashDB.panel = 16, true
+  local base = C_TradeSkillUI.GetBaseProfessionInfo
+  C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 182 } end
+  SKILLS[182] = { name = "Herbalism", rank = 10, maxRank = 75 }
+  form:Init({ recipeID = 100, learned = true })
+  check("strip: another profession, a gathered one", Strip() == "Herbalism: next tier, Journeyman, at skill 50", Strip())
+  SKILLS[182].rank = 75
+  ns.RefreshStrip()
+  check("strip: at the cap, the next tier", Strip():find("You can learn Journeyman now", 1, true) ~= nil, Strip())
+  C_TradeSkillUI.GetBaseProfessionInfo = function() return nil end
+  local recipe = ns.recipe
+  ns.recipe = nil
+  ns.RefreshStrip()
+  check("strip: on the overview, one that can be crafted", Strip():find("Shirt", 1, true) ~= nil, Strip())
+  ns.recipe, C_TradeSkillUI.GetBaseProfessionInfo = recipe, base
+  IdiotStashDB.guide = false
+  ns.RefreshStrip()
+  check("strip: gone with the guide off", not ns.strip:IsShown())
+  IdiotStashDB.guide = nil
+  SKILLS = {}
+  ns.RefreshStrip()
+  check("strip: nothing without professions", not ns.strip:IsShown())
+end
 -- learning from your own crafts
 do
   LEARNED = { [901] = true, [902] = true, [903] = true }
