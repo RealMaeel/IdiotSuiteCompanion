@@ -5,7 +5,8 @@ versions go into the shared folder, and the saved settings of the addons the pla
 
 A settings file is taken over from another PC only if that PC had this PC's version and changed it since. If both
 changed it, nothing is overwritten: the player picks one. Files are only written while WoW is closed (the game
-writes them all when it closes), and the old one is backed up first."""
+writes them all when it closes), and the old one is backed up first. The checkup's "Fix for me" writes the same files:
+both hold checkup_fix.LOCK from reading a file until it's written."""
 import hashlib
 import os
 import re
@@ -13,7 +14,7 @@ import shutil
 import time
 import uuid
 
-from ..core import atomic, library, paths, wowproc
+from ..core import atomic, checkup_fix, library, paths, wowproc
 from ..core.module import Module, RunResult
 
 MAX_FILE = 40 << 20
@@ -139,6 +140,10 @@ class OtherComputers(Module):
         return st.get("signature") != self._signature(ctx)
 
     def run(self, ctx):
+        with checkup_fix.LOCK:
+            return self._run(ctx)
+
+    def _run(self, ctx):
         st, sharing, say = self.state(ctx), ctx.sharing, ctx.say(self.id)
         signature = self._signature(ctx)
         lib = library.installed(ctx.wow_dir)
@@ -222,7 +227,7 @@ class OtherComputers(Module):
                     best[rel] = (e, doc["name"])
         if aid in clashes or not best:  # an addon's files belong together: all of them wait for the player's pick
             return ""
-        if running:
+        if running or wowproc.forever_running(ctx.wow_dir):  # it can have been started since
             waiting.add(aid)
             return ""
         self._write(ctx, aid, base, mine, known, {rel: e for rel, (e, _) in best.items()})
@@ -246,6 +251,10 @@ class OtherComputers(Module):
     def settle(self, ctx, aid, computer=None):
         """The player's pick after a change on two computers: this PC's settings (None), or that computer's.
         Raises LibraryError if it can't be done now."""
+        with checkup_fix.LOCK:
+            self._settle(ctx, aid, computer)
+
+    def _settle(self, ctx, aid, computer):
         st, base = self.state(ctx), self._account(ctx)
         p = self.picks(ctx).get(aid)
         running = wowproc.forever_running(ctx.wow_dir)

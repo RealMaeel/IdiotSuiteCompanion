@@ -357,7 +357,7 @@ class GearTab(QWidget):
                                    else "Spec setup downloads are off; turn them on with Download sim engine."))
         else:
             self.engine.setText("Not installed. Gear needs the free WoWSims Forever sim engine.")
-        self.question.setPlaceholderText("Ask: \"I can't raid, what next?\"" if self.eng.ctx.llm_on else
+        self.question.setPlaceholderText("Ask: \"I can't raid, what next?\"" if self.eng.ctx.llm_for("gear") else
                                          "Ask: \"is Reef Axe good\" or \"boots from Deadmines\"")
         res = self._results()
         names = sorted(res)

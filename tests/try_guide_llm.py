@@ -1,5 +1,6 @@
 """Score an installed Ollama model on made-up leveling choices, the way the leveling guide asks it. Not part of the
-test suite. Every case is asked once per order of its zones, so a model that just likes the first one shows.
+test suite. Zones that are clearly worse are taken out first, as in the guide. The model is
+asked once with each zone first, and only counts when its answer stays the same (guide.decide).
 
   python tests/try_guide_llm.py [model ...]        (default: phi4-mini)
 """
@@ -43,34 +44,43 @@ CASES = [
     ("trap", "hunter", 33, "Hillsbrad", [Z("Desolace", 71, 40, 15, 0.8, "Fine Gun (ranged, 7%)"), Z("Hillsbrad", 100, 3, 5, 1.6), Z("Thousand Needles", 90, 25, 8, 1.2)]),
     ("trap", "mage", 18, "Darkshore", [Z("Loch Modan", 72, 0, 0, 0.4), Z("Darkshore", 100, 0, 9, 2.8)]),
     ("trap", "shaman", 46, "Tanaris", [Z("The Hinterlands", 73, 5, 1, 0.5), Z("Feralas", 86, 35, 15, 1.4, "Storm Mail (chest, 6%)"), Z("Tanaris", 100, 5, 7, 2.3)]),
+    # close: what is left to decide after guide.close_calls
+    ("close", "rogue", 17, "Westfall", [Z("Westfall", 96, 0, 3, 1.8, "Bent Dagger (weapon, 8%)"), Z("Loch Modan", 100, 0, 4, 1.8)]),
+    ("close", "warrior", 28, "Duskwood", [Z("Wetlands", 100, 5, 8, 1.7), Z("Duskwood", 97, 5, 8, 1.7, "Grave Blade (weapon, 7%)"), Z("Ashenvale", 98, 5, 9, 1.6)]),
+    ("close", "shaman", 33, "Hillsbrad", [Z("Hillsbrad", 98, 0, 1, 2), Z("Desolace", 98, 0, 15, 2)]),
+    ("close", "mage", 37, "Stranglethorn Vale", [Z("Stranglethorn Vale", 95, 2, 6, 2, "Night Staff (weapon, 9%)"), Z("Badlands", 100, 18, 6, 2)]),
+    ("close", "druid", 42, "Feralas", [Z("Tanaris", 100, 4, 5, 2), Z("Feralas", 99, 4, 5, 2.1, "Leaf Leggings (legs, 6%)", "Moss Cloak (back, 3%)")]),
+    ("close", "hunter", 47, "Un'Goro Crater", [Z("Un'Goro Crater", 100, 3, 6, 2.6), Z("Felwood", 92, 15, 13, 0.8)]),
+    ("close", "warlock", 21, "Redridge", [Z("Darkshore", 93, 0, 14, 1.1), Z("Redridge", 100, 0, 3, 2)]),
+    ("close", "priest", 53, "Winterspring", [Z("Western Plaguelands", 100, 12, 7, 2), Z("Winterspring", 97, 2, 7, 2, "Snow Mantle (shoulder, 7%)"), Z("Felwood", 91, 16, 9, 1.2)]),
+    ("close", "paladin", 31, "Arathi Highlands", [Z("Thousand Needles", 99, 5, 13, 1.4), Z("Arathi Highlands", 100, 5, 4, 2.2, "Stout Shield (shield, 5%)")]),
+    ("close", "mage", 58, "Silithus", [Z("Silithus", 98, 1, 6, 2, "Sand Orb (off hand, 6%)"), Z("Winterspring", 100, 17, 6, 2)]),
+    ("new", "rogue", 26, "Duskwood", [Z("Duskwood", 99, 5, 4, 2, "Quick Knife (weapon, 8%)"), Z("Wetlands", 100, 5, 4, 2)]),
+    ("new", "hunter", 19, "Darkshore", [Z("Westfall", 100, 0, 9, 1.6), Z("Darkshore", 97, 0, 2, 2.2)]),
+    ("new", "warlock", 36, "Desolace", [Z("Badlands", 100, 14, 6, 2), Z("Desolace", 98, 0, 6, 2, "Dark Sash (waist, 5%)"), Z("Arathi Highlands", 94, 8, 9, 1.4)]),
+    ("new", "druid", 23, "Ashenvale", [Z("Ashenvale", 98, 2, 3, 2.3, "Root Staff (weapon, 8%)"), Z("Hillsbrad", 100, 2, 12, 2)]),
+    ("new", "warrior", 50, "Felwood", [Z("Azshara", 96, 6, 14, 1.1), Z("Felwood", 100, 6, 3, 2.4)]),
+    ("new", "priest", 28, "Hillsbrad", [Z("Duskwood", 100, 16, 5, 2), Z("Hillsbrad", 99, 1, 5, 2, "Calm Wand (ranged, 9%)")]),
+    ("new", "shaman", 40, "Stranglethorn Vale", [Z("Stranglethorn Vale", 100, 3, 5, 2.5, "Storm Axe (weapon, 6%)"), Z("Dustwallow Marsh", 95, 3, 8, 1.3), Z("Desolace", 92, 9, 12, 1)]),
+    ("new", "paladin", 56, "Western Plaguelands", [Z("Winterspring", 100, 3, 13, 2), Z("Western Plaguelands", 100, 3, 2, 2)]),
 ]
 
 
 def main():
+    cases = [(kind, cls, level, good, G.close_calls(zones)) for kind, cls, level, good, zones in CASES]
+    cases = [c for c in cases if len(c[4]) > 1]
     for model in sys.argv[1:] or ["phi4-mini"]:
         llm = {"model": model, "url": URL, "keep_alive": "5m"}
         G.ask(llm, dict(zip(("class", "level", "style", "school", "zones"), ("mage", 20, "caster", "fire", CASES[1][4]))))
-        right, asked, first, said, true, lost, start = {}, {}, 0, 0, 0, 0, time.time()
-        for kind, cls, level, good, zones in CASES:
-            for turn in range(len(zones)):
-                order = zones[turn:] + zones[:turn]
-                style, school = STYLE.get(cls, ("melee", "physical"))
-                try:
-                    at, why = G.ask(llm, {"class": cls, "level": level, "style": style, "school": school, "zones": order})
-                except ValueError as ex:
-                    print("  no answer:", ex)
-                    at, why = 0, []
-                asked[kind] = asked.get(kind, 0) + 1
-                right[kind] = right.get(kind, 0) + (order[at]["name"] == good)
-                first += at == 0
-                said, true = said + len(why), true + len(G.true_reasons(order[at], why))
-                lost += 100 - order[at]["xp"] / 200
-                if order[at]["name"] != good:
-                    print(f"  {kind}, {cls} {level}: wanted {good}, got {order[at]['name']} (position {at + 1} of {len(order)})")
-        n = sum(asked.values())
-        print(f"{model}: {sum(right.values())}/{n} right (" + ", ".join(f"{k} {right[k]}/{asked[k]}" for k in asked) + "), "
-              f"{true}/{said} reasons true, first zone taken {first}/{n}, {lost / n:.1f}% XP given up on average, "
-              f"{(time.time() - start) / n:.1f}s each")
+        score, start = {}, time.time()
+        for kind, cls, level, good, zones in cases:
+            style, school = STYLE.get(cls, ("melee", "physical"))
+            sure = G.decide(llm, {"class": cls, "level": level, "style": style, "school": school, "zones": zones})
+            result = "unsure" if not sure else "right" if sure[0]["name"] == good else "wrong"
+            score.setdefault(kind, []).append(result)
+            print(f"  {kind}, {cls} {level}: {result}" + (f" ({sure[0]['name']}: {', '.join(sure[1])})" if sure else f" (wanted {good})"))
+        print(f"{model}: " + "; ".join(f"{k}: " + ", ".join(f"{v.count(r)} {r}" for r in ("right", "wrong", "unsure")) for k, v in score.items())
+              + f"; {(time.time() - start) / len(cases):.1f}s per choice. Unsure means the guide's own calculation decides.")
 
 
 if __name__ == "__main__":

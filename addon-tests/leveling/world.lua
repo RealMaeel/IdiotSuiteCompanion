@@ -11,12 +11,18 @@ end
 local M = {}
 for m in ([[SetPoint ClearAllPoints SetAllPoints SetAlpha SetJustifyH SetWordWrap SetSpacing SetTexCoord SetDesaturated SetVertexColor
   SetColorTexture SetFrameStrata EnableMouse EnableMouseWheel SetFrameLevel SetClampedToScreen SetMovable RegisterForDrag StartMoving
-  StopMovingOrSizing SetHitRectInsets SetOrientation SetScrollChild SetVerticalScroll SetFontString]]):gmatch("%S+") do M[m] = function() end end
+  StopMovingOrSizing SetHitRectInsets SetOrientation SetScrollChild SetVerticalScroll SetFontString SetToplevel SetResizable SetResizeBounds StartSizing SetClipsChildren]]):gmatch("%S+") do M[m] = function() end end
 local function Obj() return setmetatable({ shown = true, scripts = {} }, { __index = M }) end
 function M.SetSize(s, w, h) s.w, s.h = w, h end
 function M.SetWidth(s, w) s.w = w end
 function M.SetHeight(s, h) s.h = h end
 function M.GetWidth(s) return s.w or 0 end
+function M.SetFocus() end
+function M.ClearFocus() end
+function M.SetTextInsets() end
+function M.SetFontObject() end
+function M.SetAutoFocus() end
+function M.GetText(s) return s.text end
 function M.GetHeight(s) return s.h or 0 end
 function M.SetChecked(s, v) s.checked = v and true or false end
 function M.GetChecked(s) return s.checked end
@@ -27,6 +33,7 @@ function M.GetTop() return 500 end
 function M.GetFrameLevel() return 1 end
 function M.GetStringWidth(s) return 6 * #(s.text or "") end
 function M.GetStringHeight() return 12 end
+function M.Raise(s) T.raised = s end
 function M.SetText(s, t) s.text = t end
 function M.SetTextColor() end
 function M.SetTexture(s, t) s.texture = t end
@@ -35,7 +42,12 @@ function M.Show(s) local was = s.shown; s.shown = true; if not was and s.scripts
 function M.Hide(s) s.shown = false end
 function M.SetShown(s, v) if v then s:Show() else s:Hide() end end
 function M.IsShown(s) return s.shown end
+function M.IsVisible(s) return s.shown end
+function M.SetParent(s, p) s.parent = p end
 function M.CreateTexture() return Obj() end
+function M.CreateMaskTexture() return Obj() end
+function M.AddMaskTexture(s, m) s.mask = m end
+function M.GetZoom() return 0 end
 function M.CreateFontString() return Obj() end
 function M.SetThumbTexture(s) s.thumb = Obj() end
 function M.GetThumbTexture(s) return s.thumb end
@@ -54,7 +66,7 @@ UISpecialFrames, SlashCmdList, tinsert = {}, {}, table.insert
 time = os.time
 
 local later, clock = {}, 0
-C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+C_Timer = { After = function(_, fn) later[#later + 1] = fn end, NewTicker = function(_, fn) T.tick = fn end }
 function T.Settle() local n = 0; while #later > 0 and n < 1e6 do n = n + 1; table.remove(later, 1)() end end
 debugprofilestop = function() clock = clock + 0.5; return clock end
 
@@ -80,8 +92,9 @@ C_Item = {
 -- talents: T.ranks = { [definition ID] = rank }, or nil while the game doesn't say
 C_ClassTalents = { GetActiveConfigID = function() return T.ranks and 1 end }
 C_Traits = {
-  GetConfigInfo = function() return { treeIDs = { 1 } } end, GetNodeInfo = function(_, id) return { currentRank = T.ranks[id] or 0, activeEntry = { entryID = id } } end,
-  GetTreeNodes = function() local out = {}; for id in pairs(T.ranks) do out[#out + 1] = id end; return out end,
+  GetConfigInfo = function() return { treeIDs = { 1 } } end, GetNodeInfo = function(_, id) return { currentRank = T.ranks[id] or 0, entryIDs = { id }, activeEntry = (T.ranks[id] or 0) > 0 and { entryID = id } or nil } end,
+  GetTreeNodes = function() local out = {}; for id in pairs(T.nodes or T.ranks) do out[#out + 1] = id end; table.sort(out); return out end,
+  GetTreeCurrencyInfo = function() return { { quantity = T.free or 0 } } end,
   GetEntryInfo = function(_, id) return { definitionID = id } end, GetDefinitionInfo = function(id) return { spellID = id } end,
 }
 
@@ -94,6 +107,7 @@ C_Map = {
   GetWorldPosFromMapPos = function(map, p) return 0, V(-3000 * p.y, (map == 1 and 0 or -4000) - 4000 * p.x) end,
   SetUserWaypoint = function(p) T.pin = p end, ClearUserWaypoint = function() T.pin = nil end,
 }
+GetTime = GetTime or os.clock
 UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { map = map, x = x, y = y } end }
 
 -- quests: T.Quest(id, zone, fields). Its giver is NPC id, its mob NPC id + 1000.
@@ -106,6 +120,7 @@ function T.Quest(id, zone, o)
   T.quests[id] = { name = "Quest " .. id, questLevel = o.level or 14, requiredLevel = o.need or 10, zoneOrSort = zone,
     startedBy = { { id } }, finishedBy = { { id } }, objectives = { { { id + 1000 } } }, objectivesText = { "Kill 8 " .. (o.mob or "Beast " .. id) .. "." },
     preQuestSingle = o.after and { o.after }, xp = o.xp or 1200, reward = o.reward }
+  for k, v in pairs(o.set or {}) do T.quests[id][k] = v end
 end
 C_QuestLog = {
   IsQuestFlaggedCompleted = function(id) return T.done[id] or false end, IsOnQuest = function(id) return T.log[id] or false end,
@@ -119,7 +134,7 @@ T.lib = {
   Quest = setmetatable({ GetAllIds = function() return Keys(T.quests) end }, { __index = function(_, k)
     return function(id) local q = T.quests[id]; if q[k] ~= nil and q[k] ~= false then return q[k] end; return not TABLES[k] and 0 or nil end end }),
   Npc = {
-    spawns = function(id) local n = T.npcs[id]; return { [n.zone] = { n.inside and { -1, -1 } or n.at } } end, name = function(id) return T.npcs[id].name end,
+    spawns = function(id) local n = T.npcs[id]; return { [n.zone] = n.all or { n.inside and { -1, -1 } or n.at } } end, name = function(id) return T.npcs[id].name end,
     friendlyToFaction = function(id) return T.npcs[id].friend end, zoneID = function(id) return T.npcs[id].zone end,
     rank = function(id) return T.npcs[id].rank or 0 end, maxLevel = function() return 14 end,
   },
@@ -129,9 +144,9 @@ T.lib = {
     class = function() return 2 end, subClass = function() return 5 end,
     questRewards = function(item) for id, q in pairs(T.quests) do if q.reward == item then return { id } end end end,
   },
-  Enum = { raceMaskById = { [1] = 1 } },
+  Enum = { raceMaskById = { [1] = 1 }, sortKeys = { PALADIN = -141 } },
   Support = { Get = function(what)
-    if what == "ZoneDB" then return { private = { areaIdToUiMapId = { [10] = 1, [40] = 2 } } } end
+    if what == "ZoneDB" then return { private = { areaIdToUiMapId = { [10] = 1, [40] = 2 }, dungeons = T.dungeons } } end
     if what == "QuestXP" then local db = {}; for id, q in pairs(T.quests) do db[id] = { q.questLevel, q.xp } end; return { db = db } end
   end },
 }
@@ -139,16 +154,28 @@ T.lib = {
 -- loads the addon the way its .toc lists it, but only the guide's files, on top of a small Core
 function T.Load()
   local ns, on = {}, {}
-  IdiotPrepDB = IdiotPrepDB or {}
+  ns.SIGNS = {}
+  for _, k in ipairs({ "kill", "loot", "gather", "use", "go", "escort" }) do ns.SIGNS[k] = k end
+  IdiotPrepDB = IdiotPrepDB or { ahead = 5, off = {}, instantOnly = true, chains = true, skipVendor = true }
+  ns.listeners = {}
+  ns.OnUpdate = function(fn) table.insert(ns.listeners, fn) end
+  ns.Notify = function() for _, fn in ipairs(ns.listeners) do fn() end end
+  ns.NotifySoon = ns.Notify
   ns.On = function(e, fn) on[e] = on[e] or {}; table.insert(on[e], fn) end
   ns.Print = function(t) T.said = t end
   ns.Library = function() if T.lib then ns.lib = T.lib end return T.lib, "missing" end
   T.ns = ns
   T.Fire = function(e, ...) for _, fn in ipairs(on[e] or {}) do fn(...) end end
-  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "GuidePicks", "Guide", "GuideWindow" }) do
+  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "Goals", "GuidePicks", "GuideFixes", "Guide", "Learn", "Window", "GuideWindow" }) do
     assert(loadfile(DIR .. f .. ".lua"))("IdiotLeveling", ns)
   end
   return ns
+end
+-- all the next-stop box says about a stop
+function T.Box(stop, stay)
+  local out = {}
+  for i, l in ipairs(T.ns.Guide.BoxLines(stop, stay)) do out[i] = l[1] end
+  return table.concat(out, "\n")
 end
 function T.End()
   io.write(T.fails == 0 and "ALL PASSED\n" or (T.fails .. " FAILED\n"))

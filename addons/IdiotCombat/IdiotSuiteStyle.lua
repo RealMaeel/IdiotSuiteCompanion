@@ -2,7 +2,7 @@
 -- right after IdiotSuiteButton.lua in its .toc; the newest copy wins. It only draws: what a button or box does stays in the addon.
 -- Call it through the global when a window is built (local S = IdiotSuiteStyle), not while files load, so that the
 -- newest copy is the one used.
-local VERSION = 1
+local VERSION = 2
 
 if IdiotSuiteStyle and (IdiotSuiteStyle.version or 0) >= VERSION then return end
 local S = IdiotSuiteStyle or {}
@@ -15,7 +15,7 @@ S.TITLE, S.FOOTER, S.PAD, S.ROW = 30, 40, 10, 28
 
 -- surfaces and lines: { red, green, blue, alpha }
 S.color = {
-    window = { 0.078, 0.094, 0.114, 0.97 }, title = { 0.114, 0.137, 0.165, 1 }, footer = { 0.102, 0.122, 0.145, 1 },
+    window = { 0.078, 0.094, 0.114, 1 }, title = { 0.114, 0.137, 0.165, 1 }, footer = { 0.102, 0.122, 0.145, 1 },
     well = { 0.051, 0.063, 0.075, 1 }, stripe = { 0.067, 0.082, 0.102, 1 }, group = { 0.102, 0.125, 0.153, 1 },
     hover = { 1, 1, 1, 0.06 }, selected = { 0.125, 0.204, 0.184, 1 },
     border = { 0.22, 0.259, 0.302, 1 }, line = { 0.165, 0.196, 0.231, 1 }, box = { 0.333, 0.38, 0.427, 1 },
@@ -341,8 +341,14 @@ function S.Around(list)
     return f
 end
 
--- scroll.child holds the content (child: a frame of your own instead). The bar follows its height by itself;
--- scroll:Fit() does that at once.
+-- how wide a frame is now, or a guess while the game doesn't know yet
+function S.Wide(frame, guess)
+    local w = frame:GetWidth()
+    return type(w) == "number" and w > 1 and w or guess
+end
+
+-- scroll.child holds the content (child: a frame of your own instead). It is as wide as the scroll area, and the bar
+-- follows its height by itself; scroll:Fit() does that at once.
 function S.Scroll(parent, child)
     local f = CreateFrame("ScrollFrame", nil, parent)
     f.child = child or CreateFrame("Frame", nil, f)
@@ -374,7 +380,10 @@ function S.Scroll(parent, child)
     end
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, d) bar:SetValue((bar:GetValue() or 0) - d * 3 * S.ROW) end)
-    f:SetScript("OnSizeChanged", function(self) self:Fit() end)
+    f:SetScript("OnSizeChanged", function(self, w)
+        if type(w) == "number" and w > 1 then self.child:SetWidth(w) end
+        self:Fit()
+    end)
     f.child:SetScript("OnSizeChanged", function() f:Fit() end)
     return f
 end
@@ -474,19 +483,87 @@ end
 
 ---------------------------------------------------------------------------------------------- windows
 
+-- The right and bottom edge and the corner between them change the window's size. sizes: the saved table it is kept in.
+local function Resizable(f, o)
+    local min = o.min
+    f:SetResizable(true)
+    f:SetResizeBounds(min[1], min[2])
+    local kept = o.sizes and o.sizes[o.name]
+    if type(kept) == "table" and tonumber(kept[1]) and tonumber(kept[2]) then
+        f:SetSize(math.max(math.min(kept[1], S.Wide(UIParent, 4000)), min[1]), math.max(math.min(kept[2], UIParent:GetHeight() or 4000), min[2]))
+    end
+    local function Grip(point)
+        local g = CreateFrame("Button", nil, f)
+        g:SetFrameLevel(f:GetFrameLevel() + 20)           -- above what is in the window
+        local function Stop(self)
+            if not self.sizing then return end
+            self.sizing = false
+            self:SetScript("OnUpdate", nil)
+            f:StopMovingOrSizing()
+            if o.sizes then o.sizes[o.name] = { math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5) } end
+            if o.resized then o.resized(f) end
+            if o.moved then o.moved(f) end
+        end
+        g:SetScript("OnMouseDown", function(self, button)
+            if button and button ~= "LeftButton" then return end
+            self.sizing, self.wait = true, 0
+            f:StartSizing(point)
+            self:SetScript("OnUpdate", function(_, elapsed)   -- what's inside follows while you drag
+                self.wait = self.wait + elapsed
+                if self.wait < 0.05 then return end
+                self.wait = 0
+                if o.resized then o.resized(f) end
+            end)
+        end)
+        g:SetScript("OnMouseUp", Stop)
+        g:SetScript("OnHide", Stop)
+        return g
+    end
+    f.grips = { Grip("RIGHT"), Grip("BOTTOM"), Grip("BOTTOMRIGHT") }
+    local right, bottom, corner = f.grips[1], f.grips[2], f.grips[3]
+    right:SetPoint("TOPRIGHT", 0, -S.TITLE)
+    right:SetPoint("BOTTOMRIGHT", 0, 14)
+    right:SetWidth(5)
+    bottom:SetPoint("BOTTOMLEFT")
+    bottom:SetPoint("BOTTOMRIGHT", -14, 0)
+    bottom:SetHeight(5)
+    for _, g in ipairs({ right, bottom }) do
+        local glow = S.Fill(g, C.accent, "ARTWORK")
+        glow:SetAllPoints()
+        glow:Hide()
+        function g:Hover(on) glow:SetShown(on) end
+        Hoverable(g)
+    end
+    corner:SetPoint("BOTTOMRIGHT", -1, 1)
+    corner:SetSize(14, 14)
+    local marks = {}
+    for i = 1, 3 do for k = 1, i do                        -- a small triangle of dots
+        local dot = S.Fill(corner, C.box, "ARTWORK")
+        dot:SetSize(2, 2)
+        dot:SetPoint("BOTTOMRIGHT", -2 - (k - 1) * 4, 2 + (3 - i) * 4)
+        marks[#marks + 1] = dot
+    end end
+    function corner:Hover(on) for _, dot in ipairs(marks) do dot:SetColorTexture(RGBA(on and C.accent or C.box)) end end
+    Hoverable(corner)
+end
+
 -- The background, title bar and, if asked, footer. f.body is the space between them.
 -- o: { name =, parent =, w =, h =, title =, footer = true, strata =, fixed = true (can't be dragged, no Escape),
---      moved = function(f) end (after a drag) }
+--      moved = function(f) end (after a drag),
+--      min = { w, h } (its size can be changed, down to this), sizes = a saved table to keep the size in, by name,
+--      resized = function(f) end (while and after the size changes, for what doesn't follow by its anchors) }
 function S.Window(o)
     local f = CreateFrame("Frame", o.name, o.parent or UIParent)
     f:SetSize(o.w, o.h)
     if o.strata or not o.parent then f:SetFrameStrata(o.strata or "HIGH") end
     f:EnableMouse(true)
+    if not o.fixed then f:SetToplevel(true) end           -- a click brings all of it in front of the other windows
     S.Box(f, C.window, C.border)
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("TOPLEFT", 1, -1)
     bar:SetPoint("TOPRIGHT", -1, -1)
     bar:SetHeight(S.TITLE)
+    if not o.fixed then bar:SetScript("OnShow", function() f:Raise() end) end   -- and so does opening it
     S.Fill(bar, C.title):SetAllPoints()
     S.Line(bar, "BOTTOM")
     local logo = S.Icon(bar, 18)
@@ -507,10 +584,15 @@ function S.Window(o)
     if o.footer then
         f.footer = CreateFrame("Frame", nil, f)
         f.footer:SetPoint("BOTTOMLEFT", 1, 1)
-        f.footer:SetPoint("BOTTOMRIGHT", -1, 1)
+        f.footer:SetPoint("BOTTOMRIGHT", o.min and -9 or -1, 1)   -- its buttons leave the corner free
         f.footer:SetHeight(S.FOOTER)
-        S.Fill(f.footer, C.footer):SetAllPoints()
-        S.Line(f.footer, "TOP")
+        local back, line = S.Fill(f, C.footer), S.Fill(f, C.line, "BORDER")
+        back:SetPoint("BOTTOMLEFT", 1, 1)
+        back:SetPoint("BOTTOMRIGHT", -1, 1)
+        back:SetHeight(S.FOOTER)
+        line:SetPoint("BOTTOMLEFT", 1, S.FOOTER)
+        line:SetPoint("BOTTOMRIGHT", -1, S.FOOTER)
+        Thin(line, "SetHeight")
     end
     if not o.fixed then
         f:SetPoint("CENTER")
@@ -523,6 +605,7 @@ function S.Window(o)
             if o.moved then o.moved(self) end
         end)
         if o.name then tinsert(UISpecialFrames, o.name) end
+        if o.min then Resizable(f, o) end
     end
     f:Hide()
     return f

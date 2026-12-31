@@ -14,6 +14,7 @@ import re
 import urllib.request
 
 from ..core import llm as llmcheck
+from ..vendor.trainer_core import NUM_CTX    # the same for every question: another size makes Ollama reload the model
 from . import gear_picks as P
 
 TIMEOUT = 120
@@ -76,7 +77,7 @@ def chat(llm, system, user, schema, timeout=TIMEOUT):
     if not llmcheck.is_local_url(url):
         raise ValueError("The Ollama address is not on this PC.")
     body = {"model": llm.get("model", "phi4-mini"), "stream": False, "format": schema,
-            "keep_alive": llm.get("keep_alive", "1m"), "options": {"temperature": 0, "num_predict": 200},
+            "keep_alive": llm.get("keep_alive", "1m"), "options": {"temperature": 0, "num_predict": 200, "num_ctx": NUM_CTX},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     req = urllib.request.Request(url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})

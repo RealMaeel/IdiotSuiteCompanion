@@ -1,6 +1,7 @@
 -- The cheapest way to level a profession, from where you are to 300. Everything you and your other characters already
 -- have counts as free and is used up along the way, so the route changes with what you own. Prices are Auctionator's.
--- It decides five points at a time and is an estimate: the game doesn't tell the exact chance of a skill-up.
+-- It decides five points at a time and is an estimate: the game doesn't tell the exact chance of a skill-up. Your own
+-- crafts correct it (Skillups.lua).
 local _, ns = ...
 
 local TOP, BLOCK, DEEP = 300, 5, 3
@@ -47,11 +48,13 @@ function ns.SkillColor(r, skill)
     return skill >= r.gray and 3 or skill >= r.green and 2 or skill >= r.yellow and 1 or 0
 end
 
--- Certain while orange, none once gray; in between it's taken to fall evenly
-local function Chance(r, skill)
-    if skill < r.yellow then return 1 end
-    if skill >= r.gray then return 0 end
-    return (r.gray - skill) / math.max(r.gray - r.yellow, 1)
+-- A recipe by its spell, and its profession; nil for any other spell
+function ns.FindRecipe(id)
+    for line, spells in pairs(ns.SkillData) do
+        if spells[id] and ns.HasRoute(line) then
+            for _, r in ipairs((Recipes(line))) do if r.id == id then return r, line end end
+        end
+    end
 end
 
 local function Known(id)
@@ -216,7 +219,8 @@ end
 --   { gap = true, from, to } where nothing known gives skill
 -- choices, if given: { { id, from, to }, ... }, recipes picked elsewhere (the companion). One is only followed where this
 -- calculation allows it too, and where it doesn't add things without a price; everywhere else the cheapest goes.
-function ns.Route(line, rank, cap, choices)
+-- pause, if given, is called along the way, so the work can be spread over frames.
+function ns.Route(line, rank, cap, choices, pause)
     local list, makers = Recipes(line)
     local w, steps, s = World(makers), {}, rank
     local reagent = {}
@@ -232,11 +236,12 @@ function ns.Route(line, rank, cap, choices)
         local best, picked, wanted
         for _, c in ipairs(choices or {}) do if s >= c.from and s < c.to then wanted = c.id; break end end
         for _, r in ipairs(list) do
+            if pause then pause() end
             if r.skill <= s and r.gray > s and not w.Waits(r.id) then
                 local fee, learn, guessed = Learning(w, r)
                 if fee then
                     local to, crafts = math.min(s + BLOCK, cap, r.gray), 0
-                    for k = s, to - 1 do crafts = crafts + 1 / Chance(r, k) end
+                    for k = s, to - 1 do crafts = crafts + 1 / ns.Chance(r, k) end
                     local d, cost = New(), 0
                     for _, m in ipairs(r.mats) do cost = cost + Obtain(w, m.id, m.need * crafts, d, 0, s) end
                     if guessed then d.guess.fee = fee end

@@ -66,10 +66,20 @@ ev:SetScript("OnEvent", function(_, event, ...)
 end)
 ns.MarkEvents = ev
 
+-- one picture per kind of work, the same on nameplates and in the guide. No "!" or "?": those are the game's quest givers.
+ns.SIGNS = {
+    kill = "Interface\\Icons\\Ability_DualWield",
+    loot = "Interface\\Icons\\INV_Misc_Bag_10",
+    escort = "Interface\\Icons\\INV_Shield_06",
+    gather = "Interface\\Icons\\INV_Box_01",          -- pick up from the ground or an object
+    use = "Interface\\Icons\\INV_Misc_Gear_01",
+    go = "Interface\\Icons\\Ability_Tracking",       -- a place to go to
+}
+
 ns.MARKS = {
     questIcons = true,     -- a small icon on the nameplates of mobs your quests still need
-    questIconSize = 14,    -- the game's own raid marks are 22
-    hideBars = "show",     -- nameplate bars: "show", "crowd" (hide in a crowd) or "always" (hide)
+    questIconSize = 20,    -- the game's own raid marks are 22
+    hideBars = "combat",   -- nameplate bars: "combat" (only on mobs you fight, names stay), "crowd" (hide in a crowd), "always" (hide) or "show"
     crowdSize = 6,         -- this many mobs in view is a crowd
 }
 
@@ -84,6 +94,17 @@ ns.On("PLAYER_LOGIN", function()
             if old.enabled == false then marks.questIcons, marks.hideBars = false, "show" end
         end
         IdiotPrepDB.marks = marks
+    end
+    -- hiding was off at first and the icon small (14), saved like choices: who left them alone gets the new start, once
+    if not marks.barsAsked then
+        marks.barsAsked = true
+        if marks.questIconSize == 14 then marks.questIconSize = nil end
+        if marks.hideBars == "show" and not marks.lastHide and marks.questIcons ~= false then marks.hideBars = nil end
+    end
+    -- "only in combat" came later than "crowd", and keeps mobs' bars away in a crowd as well: moves over, once
+    if marks.barsAsked ~= "combat" then
+        marks.barsAsked = "combat"
+        if marks.hideBars == "crowd" then marks.hideBars, marks.lastHide = "combat", "combat" end
     end
     for k, v in pairs(ns.MARKS) do if marks[k] == nil then marks[k] = v end end
     ns.Plates.Init()

@@ -442,3 +442,66 @@ def test_chat_stays_home_and_bad_files_are_ignored(pcs):
     b.look()
     assert sorted(str(p) for p in b.wow.parent.rglob("*.lua")) == before
     assert set(b.mod.picks(b.ctx)) == {"TomTom"} and b.mod.picks(b.ctx)["TomTom"]["folders"] == ["TomTom"]
+
+
+def test_fix_for_me_and_the_same_settings_dont_get_in_each_others_way(pcs, monkeypatch):
+    a, b = pcs
+    running = {"on": False}
+    monkeypatch.setattr(wowproc, "forever_running", lambda _dir: running["on"])
+    line = 'TomTomDB = {\n["n"] = %d,\n["coords"] = %s,\n}\n'
+    change = {"addon": "TomTom", "what": "Coordinates", "chars": ["Testy"], "path": str(a.file("TomTom.lua")),
+              "var": "TomTomDB", "keys": ["coords"]}
+    a.save("TomTom.lua", line % (1, "true"))
+    a.mod.pick(a.ctx, "TomTom", True, L.installed(str(a.wow))["TomTom"])
+    sync(a, b)
+    # b changed it, and a fix waits on a, while WoW is open there
+    b.save("TomTom.lua", line % (22, "true"))
+    b.look()
+    running["on"] = True
+    fix = a.eng.fixes.add("Coordinates twice", [change])
+    a.look()
+    assert not a.eng.run_fixes() and a.file("TomTom.lua").read_text() == line % (1, "true")
+    # closed: b's change comes in first, then the fix, so there's nothing to pick
+    running["on"] = False
+    assert [what for _, what in a.eng.run_fixes()] == ["done"]
+    assert a.file("TomTom.lua").read_text() == line % (22, "false")
+    sync(a, b)
+    assert b.file("TomTom.lua").read_text() == line % (22, "false") and not a.clashes() and not b.clashes()
+    # undo is a change like any other, on top of what b did since
+    b.save("TomTom.lua", line % (333, "false"))
+    sync(b, a)
+    a.eng.fixes.undo(fix["id"])
+    assert [what for _, what in a.eng.run_fixes()] == ["undone"]
+    sync(a, b)
+    assert a.file("TomTom.lua").read_text() == b.file("TomTom.lua").read_text() == line % (333, "true")
+    assert not a.clashes() and not b.clashes()
+
+
+def test_settings_and_fixes_take_turns(pcs):
+    import threading
+
+    from idiot_suite.core import checkup_fix
+    a, b = pcs
+    a.save("TomTom.lua", "TomTomDB = 1\n")
+    a.mod.pick(a.ctx, "TomTom", True, L.installed(str(a.wow))["TomTom"])
+    a.look()
+    b.ctx.sharing.pull()
+    t = threading.Thread(target=b.mod.run, args=(b.ctx,))
+    with checkup_fix.LOCK:
+        t.start()
+        t.join(0.3)
+        assert t.is_alive() and not b.file("TomTom.lua").exists()
+    t.join(10)
+    assert b.file("TomTom.lua").read_text() == "TomTomDB = 1\n"
+
+
+def test_wow_started_halfway_keeps_the_settings_waiting(pcs, monkeypatch):
+    a, b = pcs
+    a.save("TomTom.lua", "TomTomDB = 1\n")
+    a.mod.pick(a.ctx, "TomTom", True, L.installed(str(a.wow))["TomTom"])
+    a.look()
+    b.ctx.sharing.pull()
+    seen = iter([False])
+    monkeypatch.setattr(wowproc, "forever_running", lambda _dir: next(seen, True))
+    b.mod.run(b.ctx)
+    assert not b.file("TomTom.lua").exists() and b.mod.state(b.ctx).get("waiting") == ["TomTom"]

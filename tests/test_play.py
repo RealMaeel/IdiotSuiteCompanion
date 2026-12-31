@@ -144,6 +144,21 @@ def test_macro_tips_and_ones_you_already_have():
     assert "cursor:Blizzard" in ids(t, ["/cast Blizzard", "/cast [@cursor] Flamestrike"])
 
 
+def test_no_macro_for_a_spell_you_spam():
+    trouble = [failed("Arcane Missiles", "Not yet recovered")] * 5 + [failed("Fire Blast", "Your target is dead")] * 3
+    # missiles closer together than MISSILE_GAP are one cast
+    spam = [cast("Arcane Missiles", MOB, at(2 * i)) for i in range(20)] + [cast("Fire Blast", MOB)] * 20
+    spam += [cast("Heal", FRIEND)] * 20 + [cast("Blizzard")] * 20
+    found = {x["id"]: x for x in P.tips(count(MAGE + trouble + spam)[0])}
+    assert set(found) == {"channel:Arcane Missiles", "target:Fire Blast", "cursor:Blizzard"}
+    for i in ("channel:Arcane Missiles", "target:Fire Blast"):
+        assert not found[i]["macro"] and "macro" not in found[i]["try"]
+    assert found["cursor:Blizzard"]["macro"]               # placed by hand each time, so holding never helped
+    # many casts, but a small share of them all: the macro stays
+    rare = count(MAGE + trouble + [cast("Fire Blast", MOB)] * 20 + [cast("Arcane Blast", MOB)] * 200)[0]
+    assert {x["id"]: x for x in P.tips(rare)}["target:Fire Blast"]["macro"]
+
+
 def test_little_data_gives_no_tips():
     t, _ = count(MAGE + [failed("Arcane Blast", "Interrupted"), failed("Fire Blast", "Out of range")])
     assert ids(t) == []

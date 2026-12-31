@@ -6,6 +6,12 @@ from . import atomic, paths
 
 RUN_MODES = ("after_logout", "while_playing", "manual")
 
+# When each part of the companion uses the local LLM: "play" (also while WoW is open), "logout" (only once it's closed), "ask" (only
+# for a question you typed) or "off". Stored in llm.parts; the first one is what a part does that isn't stored there.
+LLM_PARTS = {"chat": ("logout", "play", "off"), "guide": ("play", "logout", "off"), "gear": ("ask", "off")}
+LLM_PART_NAMES = {"chat": "Checking chat", "guide": "Leveling guide and your quest notes", "gear": "Gear questions"}
+LLM_WHEN = {"play": "As I play", "logout": "After I log out", "ask": "When I ask", "off": "Off"}
+
 DEFAULTS = {
     "first_run_done": False,
     "wow_dir": "",
@@ -28,6 +34,7 @@ DEFAULTS = {
         "url": "http://127.0.0.1:11434",
         "model": "phi4-mini",
         "keep_alive": "1m",
+        "parts": {},                  # {"chat": "play", ...}, see LLM_PARTS
         "allow_install": False,
         "start_ollama": True,         # start Ollama (if installed) when the companion starts       # may the companion download/install Ollama and models? (asks each time too)
     },
@@ -100,6 +107,15 @@ class Settings:
     @property
     def llm(self):
         return self.data["llm"]
+
+    def llm_when(self, part):
+        """When this part uses the LLM: one of LLM_PARTS[part]."""
+        parts = self.llm.get("parts")
+        when = parts.get(part) if isinstance(parts, dict) else None
+        if when in LLM_PARTS[part]:
+            return when
+        # before there was a choice per part, chat went by the run mode
+        return "play" if part == "chat" and self.get("run_mode") == "while_playing" else LLM_PARTS[part][0]
 
     @property
     def wow_dir(self):

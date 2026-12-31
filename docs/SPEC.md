@@ -16,7 +16,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 
 - **One look for all addons**: flat, dark, green accents, drawn by one shared file (`addon-shared/IdiotSuiteStyle.lua`) that
   every addon carries. Windows use its pieces instead of drawing their own. Item tooltips and the game's own Settings pages
-  keep WoW's look, because other addons share them.
+  keep WoW's look, because other addons share them. Windows are solid, and the one opened or clicked last is in front of the others.
+  The larger ones can be resized by the right edge, the bottom edge or the corner, down to a size where everything fits, and keep their size.
+  Small boxes and the panels beside the profession window have a fixed size.
 - **Addons ship inside the companion.** Setup installs them; the Addons tab and each
   start update the ones a player has, never overwriting what the companion learned.
 - **Five addons, one per job** (from 0.17.0): Idiot Chat (filter, player notes), Idiot Combat (range, Mob Stats), Idiot Gear,
@@ -53,10 +55,20 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Mob Stats, one set of numbers:** Idiot Combat's HP and mana numbers win on the target frame. The game's and other
   addons' numbers on those bars are made invisible while ours show; no game setting is changed.
 - **Quest icons on nameplates** (Idiot Leveling, `Plates.lua`): a small icon on mobs the player's quests still need, removed when
-  that part is done. The game's own unit tooltip says so; Questie's public API is asked where it says nothing. The game's
+  that part is done: crossed swords to kill, a bag to loot, a shield for an escort (`ns.SIGNS`, shared with the guide). Never "!" or
+  "?", which mean quest givers. The game's own unit tooltip says so; Questie's public API is asked where it says nothing. The game's
   raid marks aren't used: addons can't place them on their own, and there are only 8. Questie's nameplate icon is made
-  invisible while ours shows. Optionally the bars of other mobs are hidden, always or in crowds (off by default), by making them
-  invisible: the target, mobs fighting the player, players and raid marks stay, and nothing is hidden inside instances.
+  invisible while ours shows. Health bars show only on mobs the player fights (default; names stay), or bars and names are
+  hidden in crowds, always or never, by making them invisible: the target, mobs fighting the player, players and raid marks stay, and nothing is hidden inside instances.
+  Mob names are colored like the game's floating names (hostile red, neutral yellow, tagged grey), because
+  the game writes them white on a nameplate and leaves the color to the bar.
+  While quest icons are on, `nameplateMaxDistance` (45 yards by default) is raised as far as the client takes it, unless the player
+  set a distance; it goes back when they are turned off.
+  The guide window has one tick for it. When nameplates are off and a quest needs mobs, the addon asks once per login whether to
+  turn them on, and the guide window shows a button for it; nothing changes without a click.
+  The icon sits above the name, because the level box, raid marks and elite mark are beside the bar. An escorted character gets a
+  bigger one: the giver of a quest on the log with specialFlags 2 whose text asks to keep them safe, until it is complete or failed.
+  Friendly NPC nameplates are turned on for that and put back afterwards, with the other friendly bars hidden meanwhile.
 - **Chat filter:** guild-recruitment topic and a limit on repeated ads.
 - **Player notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.
@@ -100,7 +112,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   8,192-token window (a longer prompt is silently cut). The LLM stays optional.
 - **Play Tips**: the companion counts your own casts in the combat log and shows tips with the
   count behind each, plus a macro to copy where one helps. Tips and macros are fixed rules in `modules/play.py`, not
-  written by the LLM, and a macro you already have hides its tip. A box to ask the LLM
+  written by the LLM, and a macro you already have hides its tip. Press and hold
+  doesn't seem to repeat macros (player reports, not confirmed by Blizzard), so each macro says so, and a spell you spam (20 or more
+  casts and 15% of all your casts) gets plain advice or no tip instead of a macro. Ground-target, focus and interrupt
+  macros are always offered. A box to ask the LLM
   about your play was tried and left out: phi4-mini sorted only 12 of 20 new questions right. General tips work for every class; the
   ground-target, focus, channel and mana tips are mage only so far. Spell names and error texts are matched in English.
   The log has no key presses, macros used or current target, and no reason for a stopped cast, so tips say so.
@@ -171,14 +186,72 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   the way a player would (nearest stop with the most to do), adds up XP and time, and plans up to six zones ahead, a bit per frame.
   Time per mob depends on the class, on what Mob Stats learned in the player's own fights (resists, deaths, silences) and, without that, on
   the mob's name for casters. A quest reward that beats what is worn counts as time saved later; stat values come from the companion's
-  sims when there are any (`Rewards.lua`). Group, elite and dungeon quests are listed but not routed. All times are estimates, only
+  sims when there are any (`Rewards.lua`). The guide itself says what to buy before going to a zone: a count on the zone in the route, the
+  items at the top of the zone's page with a button to its shopping list, and a button in the next-stop box. These come from the shopping
+  list (`ns.ToBuy`), vendor items included, and disappear with its switch. The route is live: it starts
+  where the player stands, takes what lies on the way first, and is worked out again after 100 yards, sooner when something to hand in is clearly closer than the next stop (that then goes first), on entering a zone (never during a flight or
+  a fight). The place the player is heading for is kept unless another is much better, so it doesn't swing back and forth. Work in an area is put off while quests that open for the
+  same area can be opened elsewhere in the zone first, but only when going through the whole zone that way comes out faster (`wait` in `R.WAYS`). Coming from more than
+  5000 yards away, a zone starts where most is to do. Questing in another good zone makes that the current one. Group, elite and dungeon quests
+  are not routed; every quest of a zone that is left out is listed with its reason (`R.LeftOut`). The window and the next-stop box's title bar show how much of a zone is done (`R.Progress`): quests handed in out of those the guide would route there at any level, without group, unplannable and skipped ones. Escorts are part of the route; repeatable quests, those of the other faction, of events, and those that need a
+  profession or standing the player lacks are not listed. All times are estimates, only
   meant to compare zones. Quests come from the player's QuestieDB at run time, never bundled. `Classes.lua` holds talent order and
   spell advice per class in the project's own words; trees and level 60 builds are WoWSims Forever's (MIT), and a test
   checks that every point can be taken when it's its turn. The local LLM will only pick, and is switched off (`READY` in
   `modules/guide.py`) until a model has done well on it: `modules/guide.py` gives it up to five zones that are
   all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the
   pick again, shows only reasons that are true, and never lets it move the player out of a zone they've started or override their own pick.
-  `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box.
+  `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box. Work that is spread over a place (two or more
+  spawns near each other) is shaded as an area on the minimap (`R.Areas`, `G.Shade`), drawn by the addon because TomTom only knows points; its dot is hidden then. Single places keep TomTom's dot, a bit smaller.
+- **Order of the stops** (`Route.lua`: `Stay`, `BestStay`): each step weighs distance, how much is to do there and whether handing in now means
+  coming back once more. The zone being quested in is gone through with several weightings (`R.WAYS`) and the best XP for the time wins. Zones are
+  compared with the first weighting only. Replays of eight characters: 12% less walking, 4% less time than without it.
+- **Important and dungeon quests in the leveling guide** (`Goals.lua`): one list in the guide window chooses what the route is for: leveling
+  (the default), important quests, or one dungeon. Important are class quests (QuestieDB's class sort), mounts (by their text) and keys (what
+  each opens is written in `O.OPENS`). A dungeon's quests are those sorted under it, or with something that can only be done inside. `O.Before`
+  follows what comes before a quest and `O.Path` puts it in order, across zones, at any level: closest first, the dungeon once nothing
+  outside is left. Each quest says who gives it and where. Quests from another season that nobody was seen doing in Forever are left out.
+  In the leveling route important quests are marked, weigh more, and are suggested when they start elsewhere.
+- **Trips and quest log in the leveling guide** (`Route.lua`: `Trip`, `Away`, `Start`): a quest that is ready to be handed in elsewhere
+  becomes a trip when its XP, with what follows there, is at least as good as killing mobs for that long (less is asked when the zone is
+  done, and hardly anything when the player is already there). Otherwise the next-stop box names it under "Hand in later". Trips don't count when
+  zones are compared. Every quest in the log is part of the plan, however it got there; failed quests and a full log are said in the box.
+  Flight masters come from QuestieDB, and which ones the character knows from the game's own flight map.
+- **Learning from play** (Idiot Leveling, `Learn.lua`): the addon notes, per character, where play went against the guide, and corrects what
+  it can be sure of by itself, for all characters of the account: a place more than 400 yards from every known one where a quest moved on twice
+  (or was finished at once), a quest left out as slow that paid like one in the route or was done on two characters, and a quest dropped on two
+  characters. Three slow quests done lower the bar for slow ones for that character. Kills for quests are timed
+  (solo, one kill to the next); the middle of the last 40 corrects how long a kill takes that character, from 15 on, between 0.6 and 1.7 times
+  the usual. `IdiotPrepDB.learnTally` counts what was seen, to tell "nothing to correct" from "nothing noticed". A quest that opens others is never left out. A corrected
+  place says so in the next-stop box. A quest dropped only once goes to the local LLM (`modules/guide_notes.py`), which reads its text and says
+  what kind of quest it is (all but ordinary ones are bad for leveling alone; 25 or more of something is counted without it); the answer comes back in `GuideFixes.lua` and only counts for quests that were dropped.
+  phi4-mini sorted all 40 quests of `tests/try_guide_notes_llm.py` right, a plain rule 31. Missed hand-ins and quests done out of order
+  need no learning: the route starts from the quest log as it is.
+- **When each part uses the local LLM** (Settings, Local LLM): chat, the leveling guide with the player's notes, and gear questions each have a
+  choice of their own: as I play, after I log out, or off (gear questions: when I ask, or off). `core/settings.py` lists them (`LLM_PARTS`), `llm.parts`
+  holds what was chosen, and an unset chat follows the run mode. The run mode is for everything else; "Only when I click Run now" goes for the LLM too.
+  A part only uses the LLM where it learns or decides something the rest can't calculate.
+- **What's wrong with a step** (Idiot Leveling): each step in the next-stop box has a "..." menu: it isn't here, it's here where I stand, too hard
+  (at this level, for a caster, for melee, or fine with world buffs), takes too long, already done, leave it out. The addon corrects the route at once, for the account's other
+  characters too where it's a fact about the quest, and the last pick can be undone in the same menu; "Bring back" in the guide window takes all of
+  them back. A quest that's too hard comes back two levels later; said for casters or melee it only goes for characters of that kind. One that's fine
+  with world buffs is in the route from the level it was said at while such a buff lasts another five minutes, comes sooner than the rest, and its step names the buff. "Something else..." takes a typed note. The companion's local LLM (`modules/guide_words.py`) sorts it into one of those entries or none,
+  after a /reload, and the addon applies it at the next login or /reload and says how it was read. `tests/try_guide_words_llm.py` scores a model.
+- **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
+  with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
+  game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game
+  doesn't allow yet waits its turn. Hidden on someone else's talents and with the guide switched off.
+- **Selling tips in the bags** (`IdiotGear/Bags.lua`): an icon per item for sell, auction, send to another character or keep, with the
+  reason in the tooltip. Fixed rules decide in the game, so tips follow each looted item at once; no AI, because every answer can be looked
+  up. Pawn scores the item for this character and, with the scales and gear saved at each character's last login, for the others on the
+  same realm and faction. The auction limit is compared with what auctioning pays on top of the vendor price, after the 5% cut. Before
+  something is called sellable it is checked against QuestieDB's quests (read at run time), item and equipment sets, "Use:" effects and
+  a short list of known secrets; rare soulbound gear new in Forever is kept. In doubt it shows nothing. It never sells or mails.
+  Full bags offer to delete the cheapest item marked for the vendor, below rare quality and only on a click.
+  Profession materials go by what Idiot Professions knows (`IdiotProfessions/Needs.lua`, asked through `IdiotSuiteButton.materials`):
+  each character saves what its leveling routes take, and shopping plans count too. Stacks are handed out in order: this character,
+  the others (by mail, unless a vendor sells it), and the rest is sold, with the auction limit on the whole rest. Ore counts for bars,
+  cloth for bolts and so on. While a known character hasn't saved its professions, or the guide is off, nothing is called spare.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
   and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
@@ -189,20 +262,33 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   counts as on its way when the game confirms it, and opening the crafter's mailbox replaces that with what is really there.
   It can fill in the mail, but the player always presses Send. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
   no account bank yet, so none is read. The recipe panel says how to learn a recipe the player doesn't
-  know, with its auction price from Auctionator. The leveling guide (`/iprof level`, or the button on that panel) is a profession's whole route to
+  know, with its auction price from Auctionator. The next leveling step is always on the profession window (`Strip.lua`): above it, below it or on its title bar, so it needs
+  no room beside the window and doesn't depend on the recipe panel. The leveling guide (one click on that line, or `/iprof level`) is a profession's whole route to
   300 at the lowest cost, with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is
-  taken to fall evenly, which is an assumption. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
+  taken to fall evenly, which is an assumption. `Skillups.lua` corrects it live: every craft is saved with the skill it was made at and the points
+  it gave (all characters on the account), and the estimate weighs as much as 10 points that went as expected. Other recipes of the same color correct a
+  recipe first, its own results on top. Counting does this exactly, so no LLM is involved. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
+  What the current step still needs from the auction house or a vendor is in a box above the steps, with a button for an Auctionator list.
   People and places are read from the installed What's Training? at run time. `ns.Route` can also be given choices made elsewhere, such as by the companion's
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.
   All of it is in game: nothing needs a switch to the companion.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
-  same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: for
+  same job at once, which to keep, and where to turn the others off. Names aren't enough: for
   example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved
   setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
   unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
   Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
+  **Fix for me** (`core/checkup_fix.py`) turns the others off for the player. It first lists every setting or addon that
+  goes off, in which addon and for which characters, what stays on, and any other character a shared setting touches;
+  nothing changes without a yes. WoW must be closed, because it rewrites these files when it closes; otherwise the fix
+  waits (also across a restart of the companion) and can be cancelled. Only that one switch in the file changes, the
+  result is read back before it's saved, a copy is kept in the backup folder, and several files change together or not at
+  all. Undo turns the same switches back on. A setting that isn't where it's expected is left to the player, with the
+  written steps.
+  It also spots Questie Automatic Arrow taking TomTom's arrow away from Idiot Leveling's guide, only for characters with the
+  guide's arrow on. Questie's saved data links a character's name to the id the guide saves under.
 - **The player's other addons**, on the Addons tab under All addons (`core/library.py`, `gui/library_view.py`), so one app can look
   after most addons. It lists them with their versions; folders that belong together count as one. **Remove** moves an addon to the
   companion's backup folder and says which others need it; its settings stay, and **Put back** undoes it. One backup is kept per addon.
@@ -219,7 +305,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   names and versions to the others, and the list says what's missing, older or newer where. Per addon, **Same settings on all PCs** also
   shares its saved settings. Each file carries the versions it came from, so a PC only takes a file made from the one it has.
   If two PCs changed it, nothing is overwritten and the player picks one. Written only while WoW is closed, with a backup (5
-  per addon). Settings that hold chat lines are never shared, whichever addon saved them. The Idiot Suite's own addons keep their own,
+  per addon). It and **Fix for me** never write at the same time: settings that wait to come in go first, then the fix, which
+  then reaches the other PCs like any other change. Settings that hold chat lines are never shared, whichever addon saved them. The Idiot Suite's own addons keep their own,
   finer sharing. Addon files themselves aren't copied between PCs.
 - **"What next" card**, at the top of the Home tab, so the player doesn't have to read every tip. It covers
   the last play session (`modules/sessions.py`, counted by Play Tips; an hour without a fight ends one) of the character

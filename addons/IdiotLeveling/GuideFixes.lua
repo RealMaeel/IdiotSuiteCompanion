@@ -1,0 +1,1 @@
+-- Written by the Idiot Suite companion when its local AI has judged quests from your play. Empty: only the guide's own rules correct it.

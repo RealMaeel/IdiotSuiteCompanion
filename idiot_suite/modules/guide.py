@@ -1,11 +1,14 @@
 """Leveling guide: the local LLM picks the next zone out of the good ones Idiot Leveling worked out.
 
 The addon does the arithmetic (quests, trips, mobs, gear) and saves up to five zones that are all good for the
-character, with plain facts about each. The LLM only chooses: a zone from that list, and which of the listed reasons
-speak for it. It can't name a zone, an item or a reason of its own, and the addon checks the pick against its own
+character, with plain facts about each. Zones that are clearly worse are taken out here too (close_calls), so the LLM
+only decides what is close, and only when it gives the same answer whichever zone it reads first. It chooses a zone
+from that list, and which of the listed reasons speak for it. It can't name a zone, an item or a reason of its own, and the addon checks the pick against its own
 calculation again before using it. Without the LLM the guide uses the calculation alone.
 
-Input: IdiotLeveling's saved data. Output: IdiotLeveling\\GuidePicks.lua.
+Its other jobs are guide_notes.py, quests that were dropped once, and guide_words.py, notes the player typed about a step.
+
+Input: IdiotLeveling's saved data. Output: IdiotLeveling\\GuidePicks.lua and GuideFixes.lua.
 """
 import json
 import os
@@ -15,6 +18,8 @@ import time
 from ..core import addons, atomic, choices, paths
 from ..core.module import Module, RunResult
 from .gear_advice import chat
+from . import guide_notes as N
+from . import guide_words as W
 from .shared import read_saved
 
 OUT = "GuidePicks.lua"
@@ -64,6 +69,13 @@ def read_character(c):
             "style": c.get("style") if c.get("style") in STYLES else "melee", "school": _text(c.get("school"), 12), "zones": zones}
 
 
+def close_calls(zones):
+    """The zones that are worth a second opinion: few bad mobs if there is such a zone, and about the best XP of those."""
+    calm = [z for z in zones if z["bad"] <= 20] or zones
+    most = max(z["xp"] for z in calm)
+    return [z for z in calm if z["xp"] >= 0.9 * most]
+
+
 def question(c):
     """The facts as the model gets them. Zones are lettered A, B, C in the order given."""
     most = max(z["xp"] for z in c["zones"]) or 1
@@ -96,11 +108,27 @@ def true_reasons(zone, why):
     return [w for w in why if w in zone["reasons"]]
 
 
+def decide(llm, c):
+    """(zone, its true reasons), or None when the model isn't sure. A small model leans towards what it reads first, so
+    it is asked once with each zone first, and only a zone it picks every time counts."""
+    zones, chosen, why = c["zones"], None, []
+    for turn in range(len(zones)):
+        order = zones[turn:] + zones[:turn]
+        at, said = ask(llm, {**c, "zones": order})
+        if chosen is not None and order[at]["zone"] != chosen["zone"]:
+            return None
+        chosen = order[at]
+        why += true_reasons(chosen, said)
+    return chosen, sorted(dict.fromkeys(why), key=lambda w: -why.count(w))[:2]
+
+
 def picks_lua(picks):
     lines = ["-- Written by the Idiot Suite Companion: the zone the local AI picked for each character, out of the ones",
              "-- Idiot Leveling worked out. Read at login or /reload.",
              f"IdiotLeveling_Picks = {{ format = 1, generated = {int(time.time())}, chars = {{"]
     for guid, p in sorted(picks.items()):
+        if not p["zone"]:
+            continue
         body = {"level": p["level"], "zone": p["zone"], "why": p["why"]}
         lines.append(f"  [{choices.lua(guid)}] = {choices.lua(body)},")
     return "\n".join(lines + ["} }", ""])
@@ -111,11 +139,12 @@ class Guide(Module):
     name = "Leveling Guide"
     addon = "IdiotLeveling"
     needs_llm = True
+    llm_part = "guide"
     listed = False               # its one switch is in the game
     run_while_wow_open = True    # saved data is written at logout or /reload, and the picks are only read then
 
     def inactive_reason(self, ctx):
-        return super().inactive_reason(ctx) if READY else "Not in use yet."
+        return super().inactive_reason(ctx) if READY or N.READY or W.READY else "Not in use yet."
 
     def _saved(self, ctx):
         found = [p for p in paths.saved_variables(ctx.wow_dir, ctx.settings.get("account"), self.addon + ".lua") if os.path.isfile(p)]
@@ -129,26 +158,59 @@ class Guide(Module):
         sig = self._signature(ctx)
         return bool(sig[0]) and self.state(ctx).get("signature") != sig
 
+    def _notes(self, ctx, st, db):
+        """Has the unclear quests judged and writes GuideFixes.lua. Returns how many corrections are new."""
+        old, now = st.get("fixes") or {}, {}
+        on = isinstance(db, dict) and db.get("guide") is not False
+        read, words = st.get("words") or {}, {}
+        for note in W.waiting(db.get("notes") if on and W.READY else None):
+            words[note["key"]] = read.get(note["key"]) or W.read(ctx.settings.llm, note)
+        for note in N.unclear(db.get("learn") if on and N.READY else None):
+            facts = json.dumps([ctx.settings.llm.get("model"), note], sort_keys=True)
+            was = old.get(str(note["id"])) or {}
+            if was.get("facts") != facts:
+                was = {"facts": facts, "say": N.decide(ctx.settings.llm, note)}
+            now[str(note["id"])] = was
+        if now != old or words != read:
+            with addons.LOCK:
+                atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), N.OUT), N.fixes_lua(now, words))
+            st.set("fixes", now)
+            st.set("words", words)
+        return (sum(1 for k, v in now.items() if v["say"] and (old.get(k) or {}).get("say") != v["say"])
+                + sum(1 for k, v in words.items() if v != "other" and k not in read))
+
     def run(self, ctx):
         st, say, sig = self.state(ctx), ctx.say(self.id), self._signature(ctx)
         db = read_saved(sig[0], "IdiotPrepDB") if sig[0] else None
+        if N.READY or W.READY:
+            try:
+                fixed = self._notes(ctx, st, db)
+            except (OSError, ValueError) as ex:
+                return RunResult(False, f"The local LLM didn't get through your quests and notes ({ex}). The guide uses its own rules.")
+            if fixed:
+                say(f"Corrected the leveling guide for {fixed} quest{'' if fixed == 1 else 's'}, from how you played. It's used at your next login or /reload.")
+        if not READY:
+            st.set("signature", sig)
+            return RunResult(True, "Looked at the quests where you didn't follow the guide.")
         chars = db.get("guides") if isinstance(db, dict) and db.get("guide") is not False else None
         old, picks, asked = st.get("picks") or {}, {}, 0
         for guid, raw in (chars.items() if isinstance(chars, dict) else ()):
             c = read_character(raw)
             if not c or not isinstance(guid, str) or c["at"] < time.time() - KEEP_DAYS * 86400:
                 continue
+            c["zones"] = close_calls(c["zones"])
+            if len(c["zones"]) < 2:      # one is clearly best: the addon's calculation is enough
+                continue
             facts = json.dumps([ctx.settings.llm.get("model"), {k: v for k, v in c.items() if k != "at"}], sort_keys=True)
             if (old.get(guid) or {}).get("facts") == facts:
                 picks[guid] = old[guid]
                 continue
             try:
-                at, why = ask(ctx.settings.llm, c)
+                sure = decide(ctx.settings.llm, c)
             except (OSError, ValueError) as ex:   # try again next time; the guide goes on with its own calculation
                 return RunResult(False, f"The local LLM didn't pick a zone ({ex}). The guide uses its own calculation.")
-            zone = c["zones"][at]
-            picks[guid] = {"facts": facts, "level": c["level"], "zone": zone["zone"], "why": true_reasons(zone, why)}
-            asked += 1
+            picks[guid] = {"facts": facts, "level": c["level"], "zone": sure[0]["zone"] if sure else 0, "why": sure[1] if sure else []}
+            asked += bool(sure)
         if picks != old:
             with addons.LOCK:
                 atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), OUT), picks_lua(picks))
@@ -156,4 +218,4 @@ class Guide(Module):
         st.set("signature", sig)
         if asked:
             say(f"Picked the next zone for {asked} character{'' if asked == 1 else 's'}. It shows in the leveling guide at your next login or /reload.")
-        return RunResult(True, f"Picked a zone for {len(picks)} character(s)." if picks else "Nothing to choose between.")
+        return RunResult(True, f"Picked a zone for {sum(bool(p['zone']) for p in picks.values())} character(s)." if picks else "Nothing to choose between.")

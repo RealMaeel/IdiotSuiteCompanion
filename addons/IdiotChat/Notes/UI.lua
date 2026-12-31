@@ -17,8 +17,10 @@ local function Text(parent, font)
   return S.Text(parent, look[1], S.color[look[2]])
 end
 
-local function Window(name, title, w, h, x, y)
-  local f = IdiotSuiteStyle.Window({ name = name, title = title, w = w, h = h, footer = true, strata = "DIALOG" })
+-- min: its size can be changed, down to this
+local function Window(name, title, w, h, x, y, min)
+  ns.db.windowSizes = ns.db.windowSizes or {}
+  local f = IdiotSuiteStyle.Window({ name = name, title = title, w = w, h = h, footer = true, min = min, sizes = ns.db.windowSizes })
   f:ClearAllPoints()
   f:SetPoint("CENTER", x, y)
   return f
@@ -118,9 +120,9 @@ end
 
 ---------------------------------------------------------------- share dialogs
 local function CreateShareBox()
-  local f = Window("IdiotFilterNotesShare", "Share your list", 460, 290, 0, 40)
+  local f = Window("IdiotFilterNotesShare", "Share your list", 460, 290, 0, 40, { 380, 220 })
   shareBox = f
-  f.info = Text(f.body, "GameFontHighlightSmall"); f.info:SetPoint("TOPLEFT", 14, -10); f.info:SetWidth(430)
+  f.info = Text(f.body, "GameFontHighlightSmall"); f.info:SetPoint("TOPLEFT", 14, -10); f.info:SetPoint("RIGHT", -16, 0)
 
   local area = IdiotSuiteStyle.Area(f.body, 440)
   area:SetPoint("TOPLEFT", 10, -54); area:SetPoint("BOTTOMRIGHT", -10, 10)
@@ -339,10 +341,10 @@ local function RowInit(row, d)
   if not row.built then
     row.built = true
     IdiotSuiteStyle.Row(row)
-    row.name = Text(row, "GameFontHighlight"); row.name:SetPoint("TOPLEFT", 10, -7); row.name:SetWidth(170); row.name:SetWordWrap(false)
-    row.tag = Text(row, "GameFontNormalSmall"); row.tag:SetPoint("TOPLEFT", 186, -8); row.tag:SetWidth(110); row.tag:SetWordWrap(false)
-    row.when = Text(row, "GameFontDisableSmall"); row.when:SetPoint("TOPLEFT", 288, -8); row.when:SetJustifyH("RIGHT"); row.when:SetWidth(80); row.when:SetWordWrap(false)
-    row.note = Text(row, "GameFontNormalSmall"); row.note:SetPoint("TOPLEFT", 10, -26); row.note:SetWidth(370); row.note:SetWordWrap(false)
+    row.name = Text(row, "GameFontHighlight"); row.name:SetPoint("TOPLEFT", 10, -7); row.name:SetPoint("RIGHT", row, "TOPRIGHT", -326, -13); row.name:SetWordWrap(false)
+    row.tag = Text(row, "GameFontNormalSmall"); row.tag:SetPoint("TOPLEFT", row, "TOPRIGHT", -320, -8); row.tag:SetWidth(104); row.tag:SetWordWrap(false)
+    row.when = Text(row, "GameFontDisableSmall"); row.when:SetPoint("TOPRIGHT", -138, -8); row.when:SetJustifyH("RIGHT"); row.when:SetWidth(76); row.when:SetWordWrap(false)
+    row.note = Text(row, "GameFontNormalSmall"); row.note:SetPoint("TOPLEFT", 10, -26); row.note:SetPoint("RIGHT", row, "TOPRIGHT", -138, -32); row.note:SetWordWrap(false)
     row.note:SetTextColor(0.714, 0.745, 0.776)
     row.edit = Button(row, "Edit", 56, 20); row.edit:SetPoint("RIGHT", -72, 0)
     row.edit:SetScript("OnClick", function() UI.Edit(row.d.e.name or row.d.key) end)
@@ -366,7 +368,7 @@ end
 
 local function CreateWindow()
   local S = IdiotSuiteStyle
-  local f = Window("IdiotFilterNotesWindow", "Idiot Chat - Player notes", 540, 460, 200, 0)
+  local f = Window("IdiotFilterNotesWindow", "Idiot Chat - Player notes", 540, 460, 200, 0, { 500, 260 })
   win = f
   local body = f.body
 

@@ -169,7 +169,7 @@ C_Spell = { GetSpellInfo = function(id) return SPELLS[id] and { name = SPELLS[id
 SPELLS = {}
 
 local ns = {}
-for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Recipe", "Mail", "Plan", "Guide",
+for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide", "Strip",
                         "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
 end
@@ -496,6 +496,23 @@ WIN.left = 16
 ns.RefreshRecipe()
 ns.guidePanel.swap:_OnClick()
 check("guide: back to the recipe", ns.panel:IsShown() and not ns.guidePanel:IsShown() and PanelText():find("Silk Cloth", 1, true) ~= nil)
+do                                                         -- the first step needs things that must be bought
+  local bags, sent = BAGS, nil
+  BAGS, pim.bags = { [0] = {} }, {}
+  local v1 = Auctionator.API.v1
+  v1.ConvertToSearchString = function(_, t) return t.searchString .. " x" .. t.quantity end
+  v1.CreateShoppingList = function(_, name, list) sent = name .. ": " .. table.concat(list, ", ") end
+  ns.panel.swap:_OnClick()
+  local shop = ns.guidePanel.shop
+  check("guide: says first what to buy", shop:IsShown() and shop.title:GetText():find("^Buy first, for ") ~= nil, shop.title:GetText() .. "\n" .. Plain(shop.body:GetText()))
+  if shop.send:IsShown() then shop.send:_OnClick() end
+  check("guide: and can make an Auctionator list of it", sent ~= nil and sent:find("^Idiot Professions: Weaving: ") ~= nil and shop.send:GetText() == "List made", sent)
+  v1.ConvertToSearchString, v1.CreateShoppingList = nil, nil
+  BAGS, pim.bags = bags, { [1] = 6 }
+  ns.RefreshGuide()
+  check("guide: nothing to buy, no box", not shop:IsShown())
+  ns.guidePanel.swap:_OnClick()
+end
 SlashCmdList.IDIOTSTASH("level")
 check("guide: a window of its own", ns.guide:IsShown() and GuideText(ns.guide):find("^Weaving 280") ~= nil and not ns.guide.swap:IsShown())
 SKILLS[999] = { name = "Weaving", rank = 225, maxRank = 225 }
@@ -541,6 +558,127 @@ ns.guidePanel.swap:_OnClick()
 ns.NotifySoon(); Settle()
 check("guide on again: the buttons are back", ns.panel.swap:IsShown() and ns.win.level:IsShown())
 ns.win:Hide()
+-- the next step on the profession window itself
+do
+  LEARNED = { [901] = true, [902] = true, [903] = true }
+  SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
+  pim.bags, BAGS = { [1] = 6 }, { [0] = { { 1, 4 } } }
+  local high, up, down = 768, 650, 56
+  UIParent.GetHeight = function() return high end
+  ProfessionsFrame.GetTop, ProfessionsFrame.GetBottom = function() return up end, function() return down end
+  local function Strip() return Plain(ns.strip.text:GetText()) end
+  ns.NotifySoon(); Settle()
+  check("strip: what to craft next, and who has it", ns.strip:IsShown() and Strip() == "Next: 10 x Robe, 280 to 290.  mail from Pim Vale", Strip())
+  check("strip: above the window", ns.strip.side == "above")
+  up, down = 760, 166
+  ns.strip:_OnUpdate(1)
+  check("strip: below it when it touches the top", ns.strip.side == "below")
+  down = 10
+  ns.strip:_OnUpdate(1)
+  check("strip: on the title bar when there's no room at all", ns.strip.side == "inside")
+  pim.bags, BAGS = {}, { [0] = {} }
+  ns.NotifySoon(); Settle()
+  check("strip: what's missing", Strip() == "Next: 20 x Shirt, 280 to 300.  missing 40 Linen, 20 Fine Thread", Strip())
+  check("strip: the tooltip has the details", ns.strip.tip:find("Make:", 1, true) and ns.strip.tip:find("Click for the whole route", 1, true))
+  IdiotStashDB.panel = false                                -- the recipe panel closed for good
+  ns.strip:_OnClick()
+  check("strip: opens the guide, also without the recipe panel", ns.guidePanel:IsShown() and ns.strip.button:GetText() == "Close guide")
+  form:Init({ recipeID = 100, learned = true })
+  check("strip: and it stays when a recipe is chosen", ns.guidePanel:IsShown())
+  ns.strip.button:_OnClick()
+  check("strip: and closes it", not ns.guidePanel:IsShown() and not ns.planning and ns.strip.button:GetText() == "Leveling guide")
+  WIN.left = 270                                            -- no room beside the window
+  ns.strip:_OnClick()
+  check("strip: no room, a window of its own", ns.guide:IsShown() and not ns.guidePanel:IsShown() and not ns.planning and ns.guide.line == 999)
+  ns.strip:_OnClick()
+  check("strip: which closes too", not ns.guide:IsShown())
+  WIN.left, IdiotStashDB.panel = 16, true
+  local base = C_TradeSkillUI.GetBaseProfessionInfo
+  C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 182 } end
+  SKILLS[182] = { name = "Herbalism", rank = 10, maxRank = 75 }
+  form:Init({ recipeID = 100, learned = true })
+  check("strip: another profession, a gathered one", Strip() == "Herbalism: next tier, Journeyman, at skill 50", Strip())
+  SKILLS[182].rank = 75
+  ns.RefreshStrip()
+  check("strip: at the cap, the next tier", Strip():find("You can learn Journeyman now", 1, true) ~= nil, Strip())
+  C_TradeSkillUI.GetBaseProfessionInfo = function() return nil end
+  local recipe = ns.recipe
+  ns.recipe = nil
+  ns.RefreshStrip()
+  check("strip: on the overview, one that can be crafted", Strip():find("Shirt", 1, true) ~= nil, Strip())
+  ns.recipe, C_TradeSkillUI.GetBaseProfessionInfo = recipe, base
+  IdiotStashDB.guide = false
+  ns.RefreshStrip()
+  check("strip: gone with the guide off", not ns.strip:IsShown())
+  IdiotStashDB.guide = nil
+  SKILLS = {}
+  ns.RefreshStrip()
+  check("strip: nothing without professions", not ns.strip:IsShown())
+end
+-- learning from your own crafts
+do
+  LEARNED = { [901] = true, [902] = true, [903] = true }
+  SKILLS = { [999] = { name = "Weaving", rank = 270, maxRank = 300 } }
+  pim.bags, BAGS = {}, { [0] = {} }
+  local bolt, line = ns.FindRecipe(901)
+  check("skill-ups: finds a craft's recipe", bolt and line == 999 and not ns.FindRecipe(12345))
+  local n = 0
+  local function Cast(id, points, stop, late)
+    n = n + 1
+    ns.skillEvents:_OnEvent("UNIT_SPELLCAST_START", "player", "c" .. n, id)
+    if points and not late then SKILLS[999].rank = SKILLS[999].rank + points end
+    if not stop then ns.skillEvents:_OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c" .. n, id) end
+    if points and late then SKILLS[999].rank = SKILLS[999].rank + points end
+  end
+  local function At(skill) local t = IdiotStashDB.skillups and IdiotStashDB.skillups[901]; t = t and t[skill]; return t and t[1] .. "/" .. t[2] or "none" end
+  check("skill-ups: nothing seen, the estimate as it was", ns.Chance(bolt, 260) == 1 and ns.Chance(bolt, 270) == 0.5 and ns.Chance(bolt, 280) == 0)
+  Cast(901, 0); Settle()
+  Cast(901, 0); Cast(901, 1); Settle()
+  check("skill-ups: counted at the skill they were made at", At(270) == "3/1", At(270))
+  Cast(901, 1, nil, true); Settle()
+  check("skill-ups: also when the skill rises after the craft", At(271) == "1/1", At(271))
+  Cast(901, nil, true); Cast(12345); Settle()
+  check("skill-ups: not a stopped craft, or another spell", At(272) == "none", At(272))
+  ns.skillEvents:_OnEvent("UNIT_SPELLCAST_START", "player", SECRET, SECRET)
+  SKILLS[999].rank = 280
+  Cast(901); Settle()
+  check("skill-ups: not a gray craft", At(280) == "none")
+  SKILLS[999].rank, SKILLS[999].maxRank = 275, 275
+  Cast(901); Settle()
+  check("skill-ups: not at the cap", At(275) == "none")
+  SKILLS[999].rank, SKILLS[999].maxRank = 272, 300
+  IdiotStashDB.guide = false
+  Cast(901, 1); Settle()
+  check("skill-ups: not with the guide off", At(272) == "none")
+  IdiotStashDB.guide = nil
+
+  local function Saw(id, skill, crafts, points) IdiotStashDB.skillups = { [id] = { [skill] = { crafts, points } } }; ns.skillEvents:_OnEvent("UNIT_SPELLCAST_START", "player", "x", id) end
+  local function Fresh()                                    -- a craft of the hat makes it look again; the hat's skill is far off
+    LEARNED[905] = true
+    SKILLS[999].rank = 299
+    Cast(905, 1); Settle()
+    SKILLS[999].rank = 270
+  end
+  Saw(901, 270, 4, 4); Fresh()
+  local lucky = ns.Chance(bolt, 270)
+  check("skill-ups: four lucky crafts change little", lucky > 0.5 and lucky < 0.6, lucky)
+  Saw(901, 270, 400, 100); Fresh()
+  local sure = ns.Chance(bolt, 270)
+  check("skill-ups: four hundred count for nearly everything", math.abs(sure - 0.25) < 0.02, sure)
+  check("skill-ups: never more than certain once yellow", ns.Chance(bolt, 260) == 1 and ns.Chance(bolt, 270) <= 1)
+  local shirt = ns.FindRecipe(902)
+  local green = ns.Chance(shirt, 310)
+  check("skill-ups: other green recipes follow", math.abs(green - 0.25) < 0.03, green)
+  got = ns.Route(999, 270, 300)[1]
+  check("skill-ups: the route plans more crafts, and materials", got.id == 901 and got.crafts > 59 * 1.8 and got.buy[50] > 118 * 1.8, got.crafts)
+  local g = ns.Guide(999)
+  local text = Plain(table.concat(g.entries[1].details, "\n"))
+  check("skill-ups: the guide shows your results", text:find("Your results: 100 points from 400 crafts while green", 1, true) ~= nil
+    and g.summary:find("Learned from 401 of your crafts", 1, true) ~= nil, text .. " " .. g.summary)
+  IdiotStashDB.skillups = nil
+  Fresh()
+  IdiotStashDB.skillups = nil
+end
 -- the real data: every profession gets a whole route
 LEARNED = {}
 for line in pairs(ns.SkillData) do
@@ -722,6 +860,87 @@ check("a forgotten character's plans go too", #IdiotStashDB.plans == 0)
 check("forget a character", IdiotStashDB.chars["P-2"] == nil and #ns.Others(1) == 1)
 SlashCmdList.IDIOTSTASH("forget Mira Vale")
 check("never the one you're on", IdiotStashDB.chars["P-1"] ~= nil)
+
+-- who needs a material (Needs.lua), for the icons in the bags
+do
+  local clock, fighting = 0, false
+  GetTime = function() return clock end
+  debugprofilestop = function() clock = clock + 0.001; return clock * 1000 end
+  InCombatLockdown = function() return fighting end
+  IdiotSuiteButton = { SayOff = function() end }
+  IdiotStashDB.guide, IdiotStashDB.shopPlan, IdiotStashDB.plans, IdiotStashDB.skillups, IdiotStashDB.chars = nil, nil, {}, nil, {}
+  cooling, AH, VENDOR = nil, { [1] = 100, [50] = 30, [51] = 90 }, { [2] = 10 }
+  LEARNED = { [901] = true, [902] = true, [903] = true }
+  ns.Tiers[186] = ns.Tiers[186] or {}
+  assert(loadfile(DIR .. "/Needs.lua"))("IdiotProfessions", ns)
+  local M, told = IdiotSuiteButton.materials, 0
+  M.listeners[1] = function() told = told + 1 end
+  SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
+  Login(Bank, { [0] = {} })
+  local u = M.For(50)
+  check("needs: the route's linen, 2 for each of 20 bolts", u.mine == 40 and u.why == "leveling Weaving (40)", u.why)
+  check("needs: nothing unsure, and tells", u.unsure == nil and told > 0, u.unsure)
+  check("needs: work is spread over frames", clock > 0.02)
+  check("needs: no material, nobody needs it", M.For(3) == nil)
+  local sellers = ns.Sellers
+  ns.Sellers = function(id) return id == 2 and { {} } or {} end
+  check("needs: thread a vendor sells", M.For(2).vendor and M.For(2).mine == 20, tostring(M.For(2).vendor) .. " " .. M.For(2).mine)
+
+  ns.Sellers = sellers
+  SKILLS = {}
+  Login(Mira, { [0] = { { 50, 60 } } })
+  u = M.For(50)
+  check("needs: another character's", u.mine == 0 and #u.others == 1 and u.others[1].name == "Pim Vale" and u.others[1].n == 40, #u.others)
+  IdiotStashDB.chars["P-2"].mail = { [50] = 15 }
+  check("needs: what's on its way counts", M.For(50).others[1].n == 25)
+  IdiotStashDB.chars["P-2"].mail = { [50] = 40 }
+  check("needs: enough set aside", #M.For(50).others == 0)
+  IdiotStashDB.chars["P-2"].mail = nil
+  table.insert(IdiotStashDB.plans, { guid = "P-1", recipe = 200, name = "Widget", want = 3, made = 1, mats = { { id = 50, need = 5 } } })
+  u = M.For(50)
+  check("needs: a plan of your own as well", u.mine == 10 and u.why == "the plan for Widget (10)" and u.others[1].n == 40, u.why)
+  IdiotStashDB.plans = {}
+
+  -- copper ore 2770 becomes copper bars 2840 at mining 1
+  NAMES[2840] = "Copper Bar"
+  IdiotStashDB.chars["P-2"].leveling[164] = { name = "Blacksmithing", rank = 20, needs = { [2840] = { 30, 25 } } }
+  u = M.For(2840)
+  check("needs: says from which skill", u.others[1].why == "leveling Blacksmithing (30, from skill 25)", u.others[1].why)
+  check("needs: ore is no use without a miner", #M.For(2770).others == 0 and M.For(2770).mine == 0)
+  IdiotStashDB.chars["P-1"].leveling[186] = { name = "Mining", rank = 5, needs = {} }
+  u = M.For(2770)
+  check("needs: ore, for the one who smelts", u.mine == 30 and u.why == "making Copper Bar for Pim Vale (30)", tostring(u.why) .. u.mine)
+
+  IdiotStashDB.chars["P-9"] = { name = "New Vale", realm = "Testrealm", faction = "Alliance", bags = {} }
+  check("needs: someone not seen yet", M.For(50).unsure:find("Log in once with New Vale", 1, true) ~= nil)
+  IdiotStashDB.chars["P-9"] = nil
+  IdiotStashDB.guide = false
+  u = M.For(50)
+  check("needs: guide off, can't say", u.unsure:find("is off", 1, true) ~= nil and #u.others == 0)
+  IdiotStashDB.guide = nil
+
+  -- never while fighting
+  fighting, told = true, 0
+  SKILLS = { [999] = { name = "Weaving", rank = 290, maxRank = 300 } }
+  clock = clock + 100; ns.NotifySoon()
+  for _ = 1, 20 do if #later > 0 then table.remove(later, 1)() end end
+  check("needs: waits for the end of a fight", IdiotStashDB.chars["P-1"].leveling[999] == nil)
+  fighting = false; Settle()
+  check("needs: then catches up", IdiotStashDB.chars["P-1"].leveling[999].needs[50][1] == 20)
+
+  -- every real profession from the start
+  local slow = 0
+  debugprofilestop = function() return os.clock() * 1000 end
+  for line in pairs(ns.SkillData) do
+    if line ~= 999 and ns.HasRoute(line) then
+      SKILLS = { [line] = { name = "Real " .. line, rank = 1, maxRank = 75 } }
+      local t = os.clock(); clock = clock + 100; ns.NotifySoon(); Settle(); slow = math.max(slow, os.clock() - t)
+      local l = IdiotStashDB.chars["P-1"].leveling[line]
+      check("needs: real profession " .. line, l and next(l.needs) ~= nil)
+    end
+  end
+  print(("slowest route: %.0f ms in all"):format(slow * 1000))
+end
 
 io.write(fails == 0 and "ALL PASS\n" or (fails .. " FAILED\n"))
 os.exit(fails == 0 and 0 or 1)

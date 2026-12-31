@@ -12,6 +12,8 @@ How to use the Idiot Suite addons and the companion app. To install them, see th
 
 **Which parts:** in the game, open Options > AddOns > **Idiot Suite** (or type `/isuite options`). Each addon has two to four switches there, for its main parts. Everything is on to begin with. A part that's off shows nothing, and keeps what it has saved.
 
+**Windows:** drag a window by its title bar. To resize it, drag its right edge, bottom edge or bottom right corner; it keeps that size. Small boxes have a fixed size.
+
 ## Idiot Chat
 
 Two parts: a chat filter and notes on players.
@@ -108,23 +110,64 @@ Do this once per character on each computer. Healer and tank specs aren't simula
 | `/igear sets` | Turn set bonus scores in tooltips on or off |
 | `/igear options` | Open the settings |
 
+**Selling tips in your bags.** A small icon in the corner of an item says what to do with it, and the item's tooltip says why. The icons follow along as you loot. They work in the game's own bags and in Baganator.
+
+| Icon | What it means |
+|---|---|
+| Coin | Sell it to a vendor: a gray item, or soulbound gear that's no upgrade for you and that nothing needs, something that hardly earns more at the auction house, or profession materials nobody needs |
+| Gold letters **AH** | Auction it: that pays more than a vendor by at least your limit, after the auction house's cut |
+| Letter | An upgrade for another of your characters on this realm, or a material they need for a profession: mail it to them |
+| Key | Keep it: you need it to level a profession or for a shopping plan, a quest still needs it, it's part of a set, it has a "Use:" effect, or a known Forever secret needs it |
+
+No icon means it can't tell, so decide yourself. That goes for trinkets, for one-handers while you use a two-hander (and the other way round), and for food and potions. Don't agree? Hold **Alt and right-click** the item: once to always keep it, twice to always sell it, three times to let the addon decide again.
+
+**Profession materials.** With Idiot Professions installed, the tips also know what your professions need: the leveling route of every character, and your shopping plans. The tooltip says what for, such as *Needed for leveling Blacksmithing (40, from skill 75)*. Your own needs come first, then your other characters'. It counts what you have in bags and bank, so once enough is set aside the rest gets a coin or **AH**. For materials, the auction limit goes by everything you have left over. Things a vendor sells are never sent. Ore counts when one of your characters can smelt it into bars somebody needs. Each character has to log in once before the others know its professions, and until all of them have, materials get no coin or **AH**.
+
+When your bags are full, a window offers to delete the least valuable thing that has a coin. Nothing is deleted until you press **Delete it**, and rare items are never offered. If Scrap already does this for you, the window stays away.
+
+The auction limit (10 silver at first) and that window are in Options > AddOns > Idiot Gear. Log in once with each character so the others know what it wears. The tips use Pawn for upgrades, Auctionator for prices (scan the auction house now and then) and QuestieDB for quests. New secrets are found all the time, so a missing key icon is no promise that nothing needs an item.
+
 More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 ## Idiot Leveling
 
 **Leveling guide.** Type `/ilevel guide`. The Route tab says where to quest next and why, with the zones after it. It goes by your level, class, talents, gear, the quests you've done and what you know about the mobs there. Quests that give something you'd wear count extra. Click a zone for its rewards and stops. Rather go somewhere else? Pick a zone under **Also good now** and press **Go here first**.
 
-**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. The box follows your quest log. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+The route starts from where you stand and follows you: quests you come past on the way are done first, and when you walk somewhere else the next stop changes with you. If you start questing in another good zone, the guide goes on there.
 
-**TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used.
+**Not in this route, and why**, under a zone's stops, names the quests the guide left out and the reason: too low, too high for now, slower than killing mobs, only with a group, starts from an item a mob may drop, and so on. Errands to another zone are taken along when you're next to the quest giver. Click a line that ends in "and 4 more" to see all of them.
 
-Good to know: times are estimates. Quests for a group or a dungeon aren't part of the route, but the guide lists them under **Only with a group**. The route needs the QuestieDB addon.
+**What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
+
+**Important quests and dungeon quests.** The list at the top left of the Route tab says what the route is for:
+
+- **All quests, for leveling** is the normal route. Class quests, mounts and keys that are open to you stand at the top under *Do these first*, and are marked in the route.
+- **Important quests** lists your class quests, mounts, and the keys that open a dungeon or another place, with the level each one starts at. Click one for the way to it, with every quest that comes before it.
+- **Dungeon quests**: pick a dungeon. You see each of its quests, who gives it and where, and what has to be done first. The route takes only what is needed, in order, then goes into the dungeon and hands everything in. It works at any level, so a level 60 can still get the quests for Shadowfang Keep.
+
+The next-stop box and the arrow follow what you picked. **Back to leveling** returns to the normal route.
+
+The guide also shows **how much of a zone you've done**, as a percentage with a bar; the small next-stop box has the same number in its title bar. It counts the quests it would send you to there, so dungeon, group and skipped quests don't hold it back.
+
+**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. It counts along while you play, such as **1/3**, and each line says what to do: **Kill** a mob, **Loot** something from a mob it names, **Pick up** something from the ground or an object, or **Use** something. When the next step is far away it says how to get there, for example which flight master to talk to, and the arrow goes to the flight master first. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+
+**Work is grouped.** The guide tries several orders and takes the one that earns the most for your time. So it does what lies in one area for all your quests, then hands them in together, unless an earlier hand-in opens something worth the walk.
+
+**Quests that lead to another zone** become a trip in the route when that's worth your time, together with what follows there and the way back. Those that aren't worth a trip now are named under **Hand in later**, so nothing is forgotten.
+
+**Did it your own way?** The guide goes by your quest log. Finished quests you didn't hand in, quests you took early, group quests you finished with friends and old low-level quests are picked up from where they are. It says so when a quest failed and has to be taken again, and when your quest log is full, which quest to drop.
+
+**TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used. When there is something to kill, loot or pick up, the **area** to be in is shaded blue on your minimap instead of a dot, and the arrow says you've arrived anywhere inside it. People to talk to get a small dot. If the addon Questie Automatic Arrow is on, it keeps taking the arrow; the guide says so, and a click turns it off.
+
+Good to know: times are estimates. Quests for a group or a dungeon aren't part of the route, but the guide lists them with the others it left out. The route needs the QuestieDB addon.
 
 **Talents and spells.** The second tab (`/ilevel class`) says which talent points to take next, counting the ones you have, and what to cast before and during a fight at your level. Pick another spec at the top right. Every class and spec has a page; druids have one for Cat and one for Bear.
 
-**Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. If nameplates block your view, type `/ilevel bars crowd` to hide the bars when many mobs are around and keep just the quest icons; `/ilevel bars` switches back. Your target and mobs fighting you always keep their bars. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. Neither works inside instances.
+**On the talent window itself.** Open the game's own talents (N): the talent to take next has a blue border. With points to spend it says "Take" and how many; without, it says at which level. The marks move on as you place points. The button at the bottom left shows which spec is followed; click it for another. You always spend the points yourself. With dual spec, each set of talents remembers its own choice.
 
-**Shopping lists.** Type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
+**Quest mobs.** With enemy nameplates on (V), a small sign marks the mobs your quests still need: crossed swords for a kill, a bag for something they drop. It goes away once that part of the quest is done. Health bars show only on your target and on mobs fighting you, so they don't block the view; the other mobs keep just their names: red for hostile, yellow for neutral, grey when someone else has tagged them. The tick **Health bars only in combat** in the leveling guide window switches that. If nameplates are off while a quest needs mobs, the addon offers to turn them on. `/ilevel bars crowd` hides bars and names when many mobs are around instead, `/ilevel bars always` hides both all the time, and `/ilevel bars show` shows everything. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. A character you escort gets a bigger one, a shield, until the quest is done or failed; for that, the addon turns on WoW's friendly NPC nameplates during the escort and off again afterwards. While quest signs are on, nameplates show from as far away as WoW allows, unless you set a distance yourself. WoW's floating names can still show before that. None of this works inside instances.
+
+**Shopping lists.** Press **Shopping list** in the leveling guide, or type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
 
 At first it lists only quests that are done as soon as you hand in the items, and leaves items a vendor sells off your shopping list. Untick **Instant turn-ins only** or **Skip vendor items** to change that. For vendor items it names a vendor and where they stand.
 
@@ -140,7 +183,7 @@ The lists need the QuestieDB addon, and Auctionator for prices and lists.
 | `/ilevel arrow` | Turn the arrow to the next stop on or off |
 | `/ilevel` | Open the shopping lists |
 | `/ilevel bars` | Hide nameplate bars, or show them again |
-| `/ilevel bars crowd`, `always`, `show` | Hide them in crowds, always, or never |
+| `/ilevel bars combat`, `crowd`, `always`, `show` | Health bars only in combat, bars and names hidden in crowds, always, or never |
 | `/ilevel options` | Open the settings |
 
 ## Idiot Professions
@@ -162,9 +205,11 @@ To fill it, log in to each character once and open its bank once. After that it 
 
 Pick a recipe you don't know yet and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
-Leveling a profession? Press **Leveling guide** on that panel, or type `/iprof level`. It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
+Leveling a profession? A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
-Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. **Plan this step** turns the first step into a shopping plan.
+If the step you're on needs things you don't have, **Buy first** above the steps lists them and says which ones a vendor sells. **Auctionator list** makes a shopping list of them.
+
+Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. The guide counts your own crafts, on all your characters, and corrects its numbers as you go: a few lucky ones change little, many change more. Open a step to see your results for that recipe. **Shopping plan** opens your plan, or makes one of the first step.
 
 Vendors come from the QuestieDB addon, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 
@@ -202,6 +247,8 @@ Addons can't read files or run simulations, so the companion does that outside t
 
 In **Settings** you can have it run while you play instead, or only when you press **Run now**.
 
+If you use the local LLM, **Settings** also has a choice for each part that uses it (chat, the leveling guide with your quest notes, gear questions): as you play, after you log out, or off.
+
 Closing the window keeps it running in the tray. To quit, right-click the tray icon, or tick *Closing the window quits the companion and stops Ollama* in Settings.
 
 ## The tabs
@@ -213,7 +260,7 @@ Closing the window keeps it running in the tray. To quit, right-click the tray i
 | **Mob Stats** | What it has learned about mobs |
 | **Gear** | Your characters, their stat weights and what to get next, with a box to ask about an item, a dungeon or a slot |
 | **Play** | Tips, death recaps and the danger list |
-| **Addons** | The Idiot Suite addons, all your other addons, and a checkup that finds addons doing the same job |
+| **Addons** | The Idiot Suite addons, all your other addons, and a checkup that finds addons doing the same job. Its **Fix for me** turns the extra ones off after showing you the list, and can be undone |
 | **Settings** | WoW folder, when to run, the AI model, sharing between computers |
 | **Activity** | A log of what the app did |
 | **About** | Your version, and **Check for updates** |

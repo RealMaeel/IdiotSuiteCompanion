@@ -85,6 +85,7 @@ end
 -- Fits the character? Returns true and an optional note, or false.
 function ns.Fits(lib, id, me, ahead)
     local Q = lib.Quest
+    if Active(id) and not Done(id) then return true end                                     -- in the log is in the log, however it got there
     local need = Q.requiredLevel(id) or 0
     if need > me.level + ahead then return false end
     local level = Q.questLevel(id) or 0
@@ -94,7 +95,7 @@ function ns.Fits(lib, id, me, ahead)
     if most > 0 and most < me.level then return false end
     if Done(id) then return false end
     if not InMask(Q.requiredRaces(id), me.race) or not InMask(Q.requiredClasses(id), me.class) then return false end
-    if (Q.specialFlags(id) or 0) % 4 ~= 0 then return false end            -- 1 repeatable, 2 needs a world event
+    if (Q.specialFlags(id) or 0) % 2 ~= 0 then return false end            -- repeatable. 2 is fine: an escort, or a place to go to
     for _, other in ipairs(Q.exclusiveTo(id) or {}) do
         if Done(other) or Active(other) then return false end
     end
@@ -392,7 +393,8 @@ end
 
 -- What is still missing for the ticked quests in these zones, each item once. Second return: how many
 -- more only a vendor is needed for. unsure: the game didn't say how many the quest wants, so 1 is counted.
-function ns.Missing(zones)
+-- all: don't leave out what a vendor sells, whatever the player ticked.
+function ns.Missing(zones, all)
     local byItem, list = {}, {}
     for _, z in ipairs(zones) do
         for _, e in ipairs(z.quests) do
@@ -412,7 +414,7 @@ function ns.Missing(zones)
     for _, m in ipairs(list) do
         m.missing = m.wanted - m.have
         if m.missing > 0 then
-            if m.vendor and IdiotPrepDB.skipVendor then vendors = vendors + 1 else out[#out + 1] = m end
+            if m.vendor and IdiotPrepDB.skipVendor and not all then vendors = vendors + 1 else out[#out + 1] = m end
         end
     end
     table.sort(out, function(a, b) return a.name < b.name end)

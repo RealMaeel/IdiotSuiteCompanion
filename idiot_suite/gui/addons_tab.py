@@ -6,12 +6,14 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QHeaderView, QLab
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..core import addons, checkup, wowproc
+from ..core.checkup_fix import told
 from .library_view import LibraryView
 
 ACTION_WORDS = {"install": "Not installed", "update": "Update available", "up to date": "Up to date",
                 "newer installed": "Yours is newer", "not bundled": "Not included"}
 CHECKUP = ("Looks for addons that do the same job at the same time, from the settings they saved at your last logout or "
-           "/reload. It knows the common addons, not every one, and never changes anything itself.")
+           "/reload. It knows the common addons, not every one. Nothing changes until you press Fix for me and "
+           "agree to the list.")
 CLEAN = "No overlaps found among the addons it knows."
 NOTHING_YET = "Nothing to check yet. Log in to WoW: Forever once with a character, then log out."
 
@@ -28,6 +30,27 @@ def overlap_text(f):
     """One overlap in words: what's doubled, what to keep, and how to turn the others off."""
     lines = [f["what"], f"Keep {f['keep']}." + (f" (On {', '.join(f['chars'])}.)" if f["chars"] else "")]
     return "\n".join(lines + [f"\u2022 {how}" for _, how in f["off"]])
+
+
+def fix_text(f, running):
+    """What the player agrees to: everything that will be turned off, in which addon and for whom, and what stays."""
+    out = []
+    for addon in dict.fromkeys(ch["addon"] for ch in f["fix"]["changes"]):
+        mine = [ch for ch in f["fix"]["changes"] if ch["addon"] == addon]
+        names = ", ".join(dict.fromkeys(n for ch in mine for n in ch["chars"]))
+        if mine[0]["what"] is None:
+            out.append(f"{addon}: the whole addon, with everything it does\n    For: {names}")
+        else:
+            for ch in mine:     # each setting can be for other characters
+                out.append(f"{addon}: \"{ch['what']}\"\n    For: {', '.join(ch['chars'])}")
+    parts = ["This will be turned OFF:\n" + "\n".join(f"\u2022 {x}" for x in out), f"This stays ON:\n\u2022 {f['keep']}"]
+    if f["fix"]["left"]:
+        parts.append("Still up to you:\n" + "\n".join(f"\u2022 {how}" for _, how in f["fix"]["left"]))
+    if f["fix"]["notes"]:
+        parts.append("Heads up:\n" + "\n".join(f"\u2022 {n}" for n in f["fix"]["notes"]))
+    parts.append(("WoW is running, so this happens when you close it (logging out isn't enough). " if running else "") +
+                 "Nothing else changes, and you can undo it on this page.")
+    return "\n\n".join(parts)
 
 
 class AddonsTab(QWidget):
@@ -163,6 +186,15 @@ class AddonsTab(QWidget):
         title.setStyleSheet("font-weight: bold;")
         title.setWordWrap(True)
         head.addWidget(title, 1)
+        if f["fix"]["changes"] and not kept:
+            fix = QPushButton("Fix what it can..." if f["fix"]["left"] else "Fix for me...")
+            fix.setToolTip("Shows what will be turned off first")
+            job = f["id"].split(":")[0]     # its list could be wrong once the other one is done
+            if any(x.get("overlap", "").split(":")[0] == job for x in self.eng.fixes.waiting()):
+                fix.setEnabled(False)
+                fix.setToolTip("Another fix for this is waiting for WoW to close. Look again after that.")
+            fix.clicked.connect(lambda _=False: self._fix(f))
+            head.addWidget(fix)
         b = QPushButton("Show again" if kept else "I want both" if len(f["off"]) == 1 else "I want them all")
         b.setToolTip("" if kept else "Hides this until another addon joins in")
         b.clicked.connect(lambda _=False, i=f["id"]: self._keep(i, not kept))
@@ -171,22 +203,78 @@ class AddonsTab(QWidget):
         v.addWidget(_wrap(overlap_text(f)))
         return box
 
+    def _agreed(self, f, running):
+        box = QMessageBox(self)
+        box.setWindowTitle("Fix for me")
+        box.setTextFormat(Qt.PlainText)
+        box.setText(f["title"])
+        box.setInformativeText(fix_text(f, running))
+        yes = box.addButton("Turn off when WoW closes" if running else "Turn off", QMessageBox.AcceptRole)
+        box.setDefaultButton(box.addButton(QMessageBox.Cancel))
+        box.exec()
+        return box.clickedButton() is yes
+
+    def _fix(self, f):
+        if self._agreed(f, wowproc.forever_running(self.eng.settings.wow_dir)):
+            self.eng.fixes.add(f["title"], f["fix"]["changes"], f["id"])
+            self._run_fixes()
+
+    def _undo(self, fid):
+        self.eng.fixes.undo(fid)
+        self._run_fixes()
+
+    def _cancel(self, fid):
+        self.eng.fixes.cancel(fid)
+        self.refresh(force=True)
+
+    def _run_fixes(self):
+        """Now if WoW is closed; otherwise the runner does it when WoW closes."""
+        bad = [f"{f['title']}: nothing was changed. {f['error']}" for f, what in self.eng.run_fixes() if what == "failed"]
+        self.refresh(force=True)
+        if bad:
+            QMessageBox.warning(self, "Fix for me", "\n".join(bad) + "\n\nThe steps to do it yourself are still on the page.")
+
+    def _fix_card(self, f):
+        """A fix that waits for WoW to close, or one that's done and can be undone."""
+        box = QFrame()
+        box.setFrameShape(QFrame.StyledPanel)
+        v = QVBoxLayout(box)
+        head = QHBoxLayout()
+        head.addWidget(_wrap(f["title"] + {"waiting": ": waiting for WoW to close. Will be turned off:",
+                                           "done": ": fixed. Turned off:",
+                                           "undoing": ": waiting for WoW to close. Will be turned back on:"}[f["state"]]), 1)
+        b = QPushButton("Undo" if f["state"] == "done" else "Cancel")
+        b.setToolTip("Turns these back on" if f["state"] == "done" else "")
+        b.clicked.connect(lambda _=False, i=f["id"], do=self._undo if f["state"] == "done" else self._cancel: do(i))
+        head.addWidget(b)
+        v.addLayout(head)
+        v.addWidget(_wrap("\n".join(f"\u2022 {x}" for x in told(f["changes"]))))
+        return box
+
     def _draw_checkup(self):
         ids = self._kept()
-        found = self.found or []
+        fixes = list(self.eng.fixes.all)
+        coming = {f.get("overlap") for f in fixes if f["state"] == "waiting"}
+        found = [f for f in self.found or [] if f["id"] not in coming]
         kept = [f for f in found if f["id"] in ids]
         body = QWidget()
         v = QVBoxLayout(body)
         v.setContentsMargins(0, 0, 0, 0)
         if self.found is None:
             v.addWidget(_wrap(NOTHING_YET))
-        elif len(kept) == len(found):
+        elif len(kept) == len(found) and not coming:
             v.addWidget(_wrap(CLEAN if not kept else "Nothing new. You chose to keep what was found."))
+        for f in fixes:
+            if f["state"] != "done":
+                v.addWidget(self._fix_card(f))
         for f in found:
             if f not in kept:
                 v.addWidget(self._card(f, False))
         for f in kept if self.show_kept else ():
             v.addWidget(self._card(f, True))
+        for f in fixes:
+            if f["state"] == "done":
+                v.addWidget(self._fix_card(f))
         v.addStretch(1)
         self.scroll.setWidget(body)
         self.kept_btn.setText(f"{len(kept)} you chose to keep - {'hide' if self.show_kept else 'show'}")
@@ -194,7 +282,8 @@ class AddonsTab(QWidget):
 
     def _check(self):
         wow, account = self.eng.settings.wow_dir, self.eng.settings.get("account")
-        seen = (wow, account, checkup.stamp(wow, account) if wow else None)
+        seen = (wow, account, checkup.stamp(wow, account) if wow else None,
+                [(f["id"], f["state"]) for f in self.eng.fixes.all])
         if seen != self._seen:  # only when the game saved something new
             self._seen = seen
             self.found = checkup.check(wow, account)

@@ -8,6 +8,8 @@ Stat weights simmed on **your own** gear and talents, shown in Pawn.
 
 4. It also looks for upgrades: gear WoWSims Forever currently recommends for your spec, and good items for your level, each simmed on your character. They get an "Idiot Gear upgrade" line in item tooltips, and `/igear next` lists them, in the order to get them.
 
+5. In your bags, small icons say what to sell, auction, keep or send to another character. See the [guide](../../docs/GUIDE.md#idiot-gear).
+
 Needs **Pawn** for the weights in tooltips. Without Pawn, the companion's Gear tab still shows the weights and a Pawn scale tag you can import later.
 
 Options > AddOns > **Idiot Gear** shows what's saved and the loaded weights, with a Save button, a Show-in-Pawn checkbox, and checkboxes for showing one-handed and two-handed weapon upgrades (Pawn's own setting for this scale). `/igear` prints the same in chat, `/igear save` saves right away, and `/igear options` opens the panel.

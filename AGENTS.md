@@ -63,7 +63,7 @@ companion version so installed copies update.
 - **Never delete or overwrite a player's other addons or their settings without a backup**, and only change them while WoW is closed
   (`library.swap`, `othercomputers._write`).
 - **Never overwrite what the companion learned** when updating addons: `IdiotChat/Filter/LearnedModel.lua`,
-  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua` and the `Synced.lua` files (see `core/addons.py`).
+  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua`, `IdiotLeveling/GuideFixes.lua` and the `Synced.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.
 - **Credit MIT code**: WoWSims Forever (sim engine; talent trees in `IdiotLeveling/TalentTrees.lua`, made by `tools/gen_talent_trees.py`) and WowSimsExporter (talent export in
   `IdiotGear/Talents.lua`), What's Training? and LibProfessionDB (recipe data in `IdiotProfessions/`), each with its license file.

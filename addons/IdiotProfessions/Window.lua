@@ -72,7 +72,7 @@ local function Row(i)
     if not r then
         local S = IdiotSuiteStyle
         r = S.Row(CreateFrame("Frame", nil, win.child))
-        r:SetSize(WIDE, ROW)
+        r:SetHeight(ROW)
         r:EnableMouse(true)
         r.icon = S.Icon(r, 20)
         r.icon:SetPoint("LEFT", 8, 0)
@@ -100,9 +100,16 @@ local function Row(i)
     return r
 end
 
+-- where the sizes the player gave the windows are kept
+function ns.WindowSizes()
+    IdiotStashDB.windowSizes = IdiotStashDB.windowSizes or {}
+    return IdiotStashDB.windowSizes
+end
+
 local function Build()
     local S = IdiotSuiteStyle
-    win = S.Window({ name = "IdiotStashWindow", w = W, h = H, title = "Idiot Professions", footer = true })
+    win = S.Window({ name = "IdiotStashWindow", w = W, h = H, title = "Idiot Professions", footer = true,
+                     min = { 480, 300 }, sizes = ns.WindowSizes() })
     ns.win = win
     win.rows, win.checks = {}, {}
     local body = win.body
@@ -130,7 +137,7 @@ local function Build()
     win.child:SetWidth(WIDE)
     win.chars = S.Text(body)
     win.chars:SetPoint("BOTTOMLEFT", 12, 8)
-    win.chars:SetWidth(W - 24)
+    win.chars:SetPoint("RIGHT", -12, 0)
     win.chars:SetSpacing(2)
     win.plan = S.Button(win.footer, "Shopping plan", 110, 24)
     win.plan:SetPoint("RIGHT", -9, 0)
@@ -149,6 +156,7 @@ function ns.RefreshWindow()
         local r = Row(i)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+        r:SetPoint("RIGHT")
         r.item = it.id
         r:Look(i)
         r.icon:SetItem(it.id)

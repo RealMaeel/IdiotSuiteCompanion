@@ -14,8 +14,8 @@ Free addons for **World of Warcraft: Forever**, and a Windows app that makes the
 |---|---|---|
 | **Idiot Chat** | Hides or dims spam, trolling, meme chains and topics you choose (like politics) in the channels you pick, and learns from your clicks. Keeps notes on players, with your own categories and icons in chat, tooltips and above nameplates, and warns you when someone you marked is in your group. | `/if` (filter)<br>`/pnotes` (notes) |
 | **Idiot Combat** | Bars that show which of your spells can reach your target, and reminders for missing buffs. HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icrange` (range)<br>`/icmob` (mobs) |
-| **Idiot Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. | `/igear` |
-| **Idiot Leveling** | A leveling guide in the game: which zone to quest in next for your class, the next stop with an arrow to it, and which talents and spells to use. Marks the mobs your quests still need. Lists the quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/ilevel` |
+| **Idiot Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. Small icons in your bags say what to sell, auction, keep, or send to another of your characters. | `/igear` |
+| **Idiot Leveling** | A leveling guide in the game: which zone to quest in next for your class, the next stop with an arrow to it, and which talents and spells to use, with the next talent marked in the game's own talent window. It can also take you to your class quests, mounts and keys, or to all quests of one dungeon with what comes before them. Marks the mobs your quests still need. Lists the quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/ilevel` |
 | **Idiot Professions** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. A shopping plan tells each character exactly what to send. Also a leveling guide: the cheapest route to 300 for a profession, step by step, with where to learn recipes and skill tiers. | `/iprof` |
 
 Had the seven addons from before version 0.17, like Idiot Filter or Idiot Stash? The companion moves them into these five, with your settings. [What changed](docs/GUIDE.md#coming-from-the-seven-earlier-addons)
@@ -45,7 +45,7 @@ You need Windows and World of Warcraft: Forever.
 3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, and which addons you want.
 4. If WoW was open, close it and start it again.
 
-Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Leveling, and for vendors in Idiot Professions), **Auctionator** (prices and shopping lists), and **What's Training?** (where recipes are taught or sold).
+Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Leveling, and for vendors in Idiot Professions), **Auctionator** (prices, selling tips and shopping lists), and **What's Training?** (where recipes are taught or sold).
 
 Prefer not to install? Download the `portable.zip` instead, unzip it anywhere and run `IdiotSuiteCompanion.exe`.
 
@@ -65,7 +65,7 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 - Healer and tank specs aren't simulated yet. They get the recommended gear list without damage numbers.
 - Some play tips are for mages only so far, and tips read English spell names.
-- Little tested in the game so far: Idiot Leveling, Idiot Professions, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
+- Little tested in the game so far: Idiot Leveling, Idiot Professions, the selling tips in your bags, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
 
 ## More
 

@@ -223,9 +223,16 @@ end
 ------------------------------------------------------------------------
 -- Window
 ------------------------------------------------------------------------
+-- where the sizes the player gave the windows are kept
+function ns.WindowSizes()
+    ns.db.windowSizes = ns.db.windowSizes or {}
+    return ns.db.windowSizes
+end
+
 local function Build()
     local db = ns.db
-    win = IdiotSuiteStyle.Window({ name = "IdiotCheckRangeSettings", w = 640, h = 580, footer = true, strata = "DIALOG",
+    win = IdiotSuiteStyle.Window({ name = "IdiotCheckRangeSettings", w = 640, h = 580, footer = true,
+        min = { 600, 400 }, sizes = ns.WindowSizes(),
         title = "Idiot Combat - Range |cff929ca6" .. ns.version .. "|r" })
 
     -- Bottom buttons
@@ -298,10 +305,10 @@ local function Build()
     -- Right: reach spell picker
     local rh = Header(win.body, "Spells to track for reach")
     rh:SetPoint("TOPLEFT", 322, -4)
-    rh:SetWidth(308)
+    rh:SetPoint("RIGHT", -10, 0)
     local note = IdiotSuiteStyle.Text(win.body, "small", IdiotSuiteStyle.color.dim)
     note:SetPoint("TOPLEFT", rh, "BOTTOMLEFT", 10, -8)
-    note:SetWidth(290)
+    note:SetPoint("RIGHT", -16, 0)
     note:SetSpacing(2)
     note:SetText("Ticked spells get a bar under your target, in the order you tick them. Green = in range, red = out. " ..
         "Attacks and melee abilities check hostile targets; heals and buffs (marked friendly) check friendly ones. " ..
@@ -338,7 +345,7 @@ local function Build()
 
     local right, sContent = ScrollArea(win.body, 308)
     right:SetPoint("TOPLEFT", addEB, "BOTTOMLEFT", -10, -20)
-    right:SetPoint("BOTTOM", win.body, 0, 10)
+    right:SetPoint("BOTTOMRIGHT", win.body, -10, 10)
     win.spellContent = sContent
 
     win:SetScript("OnShow", function()

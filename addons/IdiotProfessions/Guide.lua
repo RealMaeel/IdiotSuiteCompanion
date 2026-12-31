@@ -21,7 +21,8 @@ local function Money(copper)
     return table.concat(out, " ")
 end
 
-local function Items(list)
+local function Items(list, most)
+    most = most or ITEMS
     local out = {}
     for item, n in pairs(list) do out[#out + 1] = { n = math.ceil(n - 0.001), name = ns.ItemName(item) } end
     table.sort(out, function(a, b)
@@ -29,8 +30,8 @@ local function Items(list)
         return a.name < b.name
     end)
     local text = {}
-    for i = 1, math.min(#out, ITEMS) do text[i] = out[i].n .. " " .. out[i].name end
-    return table.concat(text, ", ") .. (#out > ITEMS and (" +%d more"):format(#out - ITEMS) or "")
+    for i = 1, math.min(#out, most) do text[i] = out[i].n .. " " .. out[i].name end
+    return table.concat(text, ", ") .. (#out > most and (" +%d more"):format(#out - most) or "")
 end
 
 local function LearnText(s)
@@ -69,6 +70,11 @@ local function StepEntry(s, first)
     if next(s.own) then Line("good", "You have", Items(s.own)) end
     if next(s.buy) then Line("need", "Get", Items(s.buy)) end
     if next(s.make) then Line("dim", "Make", Items(s.make)) end
+    local made, points, color = ns.Results(r, s.from)
+    if made then
+        Line("dim", "Your results", ("%d %s from %d %s while %s"):format(points, points == 1 and "point" or "points",
+            made, made == 1 and "craft" or "crafts", color))
+    end
     return e
 end
 
@@ -117,8 +123,37 @@ function ns.Guide(line)
     g.summary = ("To 300: %s, about %d crafts."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts)
     if guess > 0 then g.summary = g.summary .. " ~ is a guess: no price seen yet." end
     if gap > 0 then g.summary = g.summary .. (" %d points have no recipe."):format(gap) end
+    local learned = ns.CraftsSeen()
+    if learned > 0 then
+        g.summary = g.summary .. (" Learned from %d of your crafts."):format(learned)
+    end
     if not (Auctionator and Auctionator.API) then g.summary = "Install Auctionator for prices. Without it every cost is a guess." end
     return g
+end
+
+-- The next thing to do for a profession in one line, and the details for a tooltip; nil if you don't have it
+function ns.NextStep(line)
+    local g = ns.Guide(line)
+    if not g then return nil end
+    local e = g.entries[1]
+    if g.notice and g.rank >= g.cap then
+        return Say("gold", g.name .. ": ") .. g.notice.title, g.notice.text
+    elseif not e then
+        local t = ns.NextTier(line)
+        return Say("gold", g.name .. ": ") .. (t and ("next tier, %s, at skill %d"):format(t.name, t.skill) or g.summary), g.summary
+    elseif e.kind ~= "step" then
+        return Say("gold", g.name .. ": ") .. e.name, e.range
+    end
+    local s, todo = e.step, {}
+    if s.learn then todo[1] = Say("need", "learn it first") end
+    if next(s.buy) then todo[#todo + 1] = Say("need", "missing ") .. Items(s.buy, 2) end
+    local names = {}
+    for name in pairs(s.mail) do names[#names + 1] = name end
+    table.sort(names)
+    if #names > 0 then todo[#todo + 1] = Say("accent", "mail from ") .. table.concat(names, ", ") end
+    if #todo == 0 then todo[1] = Say("good", "you have everything") end
+    return Say("gold", "Next: ") .. ("%d x %s, %d to %d.  "):format(e.crafts, e.name, s.from, s.to) .. table.concat(todo, ", "),
+        ("%s\n%s\n%s\n\nClick for the whole route."):format(e.name, e.range, table.concat(e.details, "\n"))
 end
 
 -- Your professions that can be shown, by name: { { line, name }, ... }
@@ -132,6 +167,34 @@ function ns.MyProfessions()
     return out
 end
 
+-- What to buy for a step: "20 Linen", "10 Fine Thread (vendor)", and what the auction house is needed for
+local function Shop(s)
+    local lines, auction = {}, {}
+    for item, n in pairs(s.buy) do
+        n = math.ceil(n - 0.001)
+        local vendor = #ns.Sellers(item) > 0
+        lines[#lines + 1] = { n = n, name = ns.ItemName(item), vendor = vendor }
+        if not vendor then auction[#auction + 1] = { name = ns.ItemName(item), n = n } end
+    end
+    local function ByName(a, b) return a.name < b.name end
+    table.sort(lines, ByName)
+    table.sort(auction, ByName)
+    return lines, auction
+end
+
+-- Makes (or replaces) an Auctionator shopping list; false if Auctionator can't
+local function SendList(name, items)
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    if not api or not api.CreateShoppingList or not api.ConvertToSearchString or #items == 0 then return false end
+    return (pcall(function()
+        local terms = {}
+        for i, m in ipairs(items) do
+            terms[i] = api.ConvertToSearchString("IdiotStash", { searchString = m.name, isExact = true, categoryKey = "", quantity = m.n })
+        end
+        api.CreateShoppingList("IdiotStash", name, terms)
+    end))
+end
+
 ---------------------------------------------------------------------------------------------- drawing
 
 local docked, free       -- the panel beside the profession window, and the guide as a window of its own
@@ -143,7 +206,6 @@ local function Row(win, i)
     if r then r:Show(); return r end
     local S = IdiotSuiteStyle
     r = S.Row(CreateFrame("Button", nil, win.scroll.child))
-    r:SetWidth(W - 14)
     S.Line(r, "BOTTOM")
     r.icon = S.Icon(r, ICON)
     r.icon:SetPoint("TOPLEFT", PAD, -8)
@@ -177,10 +239,10 @@ local function Row(win, i)
 end
 
 -- Draws one entry; returns its height
-local function DrawRow(r, e, i)
+local function DrawRow(r, e, i, full)
     local step = e.kind == "step"
     local left = step and PAD + ICON + 10 or PAD
-    local wide = W - 14 - left - 8
+    local wide = full - left - 8
     r.entry = e
     r.isOpen = step and (open[e.key] == nil and e.first or open[e.key]) or false
     if step then r:Look(i, e.first) else r:LookGroup() end
@@ -216,6 +278,12 @@ end
 
 function Draw(win)
     local g = win.data
+    local wide = IdiotSuiteStyle.Wide(win.body, W)
+    local full = wide - 14
+    win.bar:SetWidth(wide - 2 * PAD)
+    win.summary:SetWidth(wide - 2 * PAD)
+    win.notice:SetWidth(wide - 2 * PAD)
+    win.shop:SetWidth(wide - 2 * PAD)
     win.name:SetText(g and g.name or "No profession yet")
     win.rank:SetText(g and ("%d / %d"):format(g.rank, g.cap) or "")
     win.icon:SetIcon(g and C_TradeSkillUI.GetTradeSkillTexture and C_TradeSkillUI.GetTradeSkillTexture(g.line))
@@ -232,22 +300,44 @@ function Draw(win)
         win.notice:SetHeight(h)
         top = top + h + 8
     end
-    win.scroll:SetPoint("TOPLEFT", 1, -top)
     local entries, y = g and g.entries or {}, 0
     win.now = nil
+    for _, e in ipairs(entries) do if e.kind == "step" and e.first then win.now = e end end
+    -- what to buy for the first step, before anything else
+    local buy = win.now and next(win.now.step.buy) and win.now.step or nil
+    win.shop:SetShown(buy ~= nil)
+    if buy then
+        local lines, auction = Shop(buy)
+        local text = {}
+        for i, m in ipairs(lines) do
+            if i > 5 then text[i] = ("and %d more"):format(#lines - 5) break end
+            text[i] = m.n .. " " .. m.name .. (m.vendor and Say("dim", "  vendor") or "")
+        end
+        win.shop.title:SetText(("Buy first, for %s"):format(win.now.name))
+        win.shop.body:SetText(table.concat(text, "\n"))
+        win.shop.items = auction
+        local can = #auction > 0 and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.CreateShoppingList
+        win.shop.send:SetShown(can and true or false)
+        win.shop.send:SetText(win.shop.sent == win.now.key and "List made" or "Auctionator list")
+        win.shop:ClearAllPoints()
+        win.shop:SetPoint("TOPLEFT", PAD, -top)
+        local h = win.shop.title:GetStringHeight() + win.shop.body:GetStringHeight() + (can and 46 or 18)
+        win.shop:SetHeight(h)
+        top = top + h + 8
+    end
+    win.scroll:SetPoint("TOPLEFT", 1, -top)
     for i, e in ipairs(entries) do
         local r = Row(win, i)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, -y)
-        y = y + DrawRow(r, e, i)
-        if e.kind == "step" and e.first then win.now = e end
+        r:SetPoint("RIGHT")
+        y = y + DrawRow(r, e, i, full)
     end
     for i = #entries + 1, #win.rows do win.rows[i]:Hide() end
     win.scroll.child:SetHeight(math.max(y, 10))
     win.scroll:Fit()
     win.swap:SetShown(win == docked or #ns.MyProfessions() > 1)
     win.plan:SetShown(win.now ~= nil and IdiotStashDB.shopPlan ~= false)
-    win.plan:SetText(win.now and ns.PlanFor(win.now.step.id) and "Show plan" or "Plan this step")
 end
 
 -- The next of your professions, in the guide's own window
@@ -262,7 +352,8 @@ end
 local function Build(parent)
     local S = IdiotSuiteStyle
     local win = S.Window({ name = parent and "IdiotStashGuidePanel" or "IdiotStashGuide", parent = parent, w = W, h = TALL,
-                           title = "Leveling guide", footer = true, fixed = parent ~= nil })
+                           title = "Leveling guide", footer = true, fixed = parent ~= nil,
+                           min = not parent and { 290, 320 } or nil, sizes = ns.WindowSizes(), resized = function(f) Draw(f) end })
     win.rows = {}
     win.icon = S.Icon(win.body, ICON)
     win.icon:SetPoint("TOPLEFT", PAD, -8)
@@ -277,15 +368,31 @@ local function Build(parent)
     win.summary:SetWidth(W - 2 * PAD)
     win.notice = S.Notice(win.body)
     win.notice:SetWidth(W - 2 * PAD)
+    win.shop = S.Notice(win.body)
+    win.shop:SetBox(S.color.group, S.color.tick)
+    win.shop.body:SetSpacing(2)
+    win.shop.send = S.Button(win.shop, "Auctionator list", 120, 20)
+    win.shop.send:SetPoint("BOTTOMLEFT", 10, 8)
+    S.Tip(win.shop.send, "Auctionator list", "Makes a shopping list on Auctionator's Shopping tab. What a vendor sells isn't on it. Never buys anything.")
+    win.shop.send:SetScript("OnClick", function()
+        local name = "Idiot Professions: " .. (win.data and win.data.name or "")
+        if win.now and SendList(name, win.shop.items) then
+            win.shop.sent = win.now.key
+            ns.Print(("saved \"%s\" on Auctionator's Shopping tab."):format(name))
+        else
+            ns.Print("Auctionator didn't take the list.")
+        end
+        Draw(win)
+    end)
     win.scroll = S.Scroll(win.body)
     win.scroll:SetPoint("BOTTOMRIGHT", -13, 0)
     win.scroll.child:SetWidth(W - 14)
 
     win.swap = S.Button(win.footer, parent and "This recipe" or "Next profession", 110, 24)
     win.swap:SetPoint("LEFT", PAD, 0)
-    win.plan = S.Button(win.footer, "Plan this step", 120, 24, true)
+    win.plan = S.Button(win.footer, "Shopping plan", 120, 24, true)
     win.plan:SetPoint("RIGHT", -PAD, 0)
-    S.Tip(win.plan, "Shopping plan", "For the first step: every character you log in to is told what to send.")
+    S.Tip(win.plan, "Shopping plan", "What the first step needs, and what each of your characters should send.")
     win.plan:SetScript("OnClick", function()
         local e = win.now
         if not e then return end
@@ -360,6 +467,29 @@ function ns.CloseGuidePanel()
     ns.planning = false
     if docked then docked:Hide() end
     ns.RefreshRecipe()
+    ns.RefreshStrip()
+end
+
+function ns.GuideShown() return (docked and docked:IsVisible() or free and free:IsShown()) and true or false end
+
+-- From the profession window: beside it if there's room, else as a window of its own. Again closes it
+function ns.OpenGuide(line)
+    if docked and docked:IsVisible() then
+        ns.CloseGuidePanel()
+    elseif free and free:IsShown() then
+        free:Hide()
+    else
+        local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+        if page and page:IsVisible() and ns.DockGuide(page) then
+            ns.planning = true
+            ns.RefreshRecipe()
+        else
+            ns.ToggleGuide()
+            free.chosen = line
+            Refresh(free, line)
+        end
+    end
+    ns.RefreshStrip()
 end
 
 function ns.ToggleGuide()

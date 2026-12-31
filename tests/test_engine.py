@@ -348,7 +348,7 @@ def test_what_waits_for_wow_to_close_is_not_held_up_by_a_long_run(data_dir, fake
     wowproc.set_override(lambda d: running["v"])
 
     class Slow:                                    # like labeling a lot of chat
-        id, name, always_watch, run_while_wow_open = "mobstats", "Slow", False, True
+        id, name, always_watch, run_while_wow_open, llm_part = "mobstats", "Slow", False, True, ""
         inactive_reason = staticmethod(lambda ctx: "")
         needs_run = staticmethod(lambda ctx, playing=False: not busy.is_set())
         state = staticmethod(lambda ctx: ctx.states["mobstats"])
@@ -415,3 +415,41 @@ def test_cli_set_status_run(data_dir, fake_wow, capsys):
     assert cli_main(["--data-dir", dd, "status"]) == 0
     out = capsys.readouterr().out
     assert "Mob Stats: active" in out and "Needs the local LLM" in out
+
+
+def test_each_part_chooses_when_it_uses_the_llm(data_dir, fake_wow, monkeypatch):
+    eng = make_engine(data_dir, fake_wow)
+    for name in ("IdiotChat", "IdiotLeveling"):
+        (fake_wow / "Interface" / "AddOns" / name).mkdir(exist_ok=True)
+    s, ran = eng.settings, []
+    s.llm["enabled"] = True
+    for m in eng.modules:
+        monkeypatch.setattr(m, "needs_run", lambda ctx, playing=False: True)
+        monkeypatch.setattr(m, "run", lambda ctx, mid=m.id: ran.append(mid) or RunResult(True, ""))
+        monkeypatch.setattr(m, "inactive_reason", lambda ctx, m=m: "off" if m.llm_part and not ctx.llm_for(m.llm_part) else "")
+    monkeypatch.setattr(eng.runner, "wow_running", lambda: True)
+
+    def step(mode, **parts):
+        s.data["run_mode"], s.llm["parts"] = mode, parts
+        ran.clear()
+        eng.runner.step()
+        return set(ran)
+    # nothing chosen: as it was before there was a choice
+    assert "chatfilter" not in step("after_logout") and "guide" in step("after_logout")
+    assert {"chatfilter", "guide", "mobstats"} <= step("while_playing")
+    # everything but the quests, and the other way round
+    got = step("while_playing", guide="logout")
+    assert "guide" not in got and "chatfilter" in got
+    got = step("after_logout", chat="play", guide="off")
+    assert "chatfilter" in got and "guide" not in got and "mobstats" not in got
+    got = step("while_playing", chat="logout", guide="play")
+    assert "chatfilter" not in got and {"guide", "mobstats"} <= got
+    assert step("manual", chat="play", guide="play") == set()
+    # WoW closed: everything but what is off
+    monkeypatch.setattr(eng.runner, "wow_running", lambda: False)
+    got = step("while_playing", chat="logout", guide="off")
+    assert "chatfilter" in got and "guide" not in got
+    # nonsense in the file falls back
+    for bad in ({"chat": "sometimes"}, "x", None, {"gear": "play"}):
+        s.llm["parts"] = bad
+        assert (s.llm_when("chat"), s.llm_when("guide"), s.llm_when("gear")) == ("play", "play", "ask")
