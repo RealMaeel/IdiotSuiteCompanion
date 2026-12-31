@@ -59,7 +59,7 @@ companion version so installed copies update.
   agreed (settings `gear.downloads_ok`, `llm.allow_install`). Verify checksums/signatures before running
   anything downloaded.
 - **Never overwrite what the companion learned** when updating addons: `IdiotChat/Filter/LearnedModel.lua`,
-  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua` and the `Synced.lua` files (see `core/addons.py`).
+  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua`, `IdiotLeveling/GuideFixes.lua` and the `Synced.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.
 - **Credit MIT code**: WoWSims Forever (sim engine; talent trees in `IdiotLeveling/TalentTrees.lua`, made by `tools/gen_talent_trees.py`) and WowSimsExporter (talent export in
   `IdiotGear/Talents.lua`), What's Training? and LibProfessionDB (recipe data in `IdiotProfessions/`), each with its license file.

@@ -155,7 +155,7 @@ function T.Load()
   ns.Library = function() if T.lib then ns.lib = T.lib end return T.lib, "missing" end
   T.ns = ns
   T.Fire = function(e, ...) for _, fn in ipairs(on[e] or {}) do fn(...) end end
-  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "GuidePicks", "Guide", "Window", "GuideWindow" }) do
+  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "GuidePicks", "GuideFixes", "Guide", "Learn", "Window", "GuideWindow" }) do
     assert(loadfile(DIR .. f .. ".lua"))("IdiotLeveling", ns)
   end
   return ns

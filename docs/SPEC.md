@@ -198,6 +198,14 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   done, and hardly anything when the player is already there). Otherwise the next-stop box names it under "Hand in later". Trips don't count when
   zones are compared. Every quest in the log is part of the plan, however it got there; failed quests and a full log are said in the box.
   Flight masters come from QuestieDB, and which ones the character knows from the game's own flight map.
+- **Learning from play** (Idiot Leveling, `Learn.lua`): the addon notes, per character, where play went against the guide, and corrects what
+  it can be sure of by itself, for all characters of the account: a place more than 400 yards from every known one where a quest moved on twice
+  (or was finished at once), a quest left out as slow that paid like one in the route or was done on two characters, and a quest dropped on two
+  characters. Three slow quests done lower the bar for slow ones for that character. A quest that opens others is never left out. A corrected
+  place says so in the next-stop box. A quest dropped only once goes to the local LLM (`modules/guide_notes.py`), which reads its text and says
+  whether it's a bad one for leveling alone; the answer comes back in `GuideFixes.lua` and only counts for quests that were dropped. Off
+  (`READY`) until a model has done better than a plain rule in `tests/try_guide_notes_llm.py`. Missed hand-ins and quests done out of order
+  need no learning: the route starts from the quest log as it is.
 - **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
   game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game

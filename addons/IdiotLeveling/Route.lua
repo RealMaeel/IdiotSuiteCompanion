@@ -385,7 +385,7 @@ local function Read(lib, me, id)
             w.item, w.itemName, w.count = item, name, count
             q.work[#q.work + 1] = w
         elseif item ~= (Q.sourceItemId(id) or 0) and not (C_Item.GetItemCount and (C_Item.GetItemCount(item, true) or 0) >= count) then
-            q.odd = true                                                -- bought, crafted or from another quest
+            q.odd, q.needs = true, true                                 -- bought, crafted or from another quest
         end
     end
     -- walking with someone, or fighting off waves, takes its time
@@ -405,7 +405,7 @@ local function Read(lib, me, id)
     end
     for _, w in ipairs(q.work) do
         q.group = q.group or w.elite or w.inside
-        if #w.spots == 0 then q.odd = true end
+        if #w.spots == 0 then q.odd, q.lost = true, true end               -- Learn.lua may know where
     end
     q.home = home
     -- what has to come before it
@@ -492,7 +492,7 @@ end
 local function Suits(plan, s, q, zone)
     if plan.skip and plan.skip[q.id] then return false end
     if Ready(q, s.log[q.id]) then return InZone(q.finish, zone) end      -- however it was done
-    if q.odd or q.group then return false end
+    if q.odd or q.group or q.leave and not s.log[q.id] then return false end
     if not s.log[q.id] and not InZone(q.start, zone) then return false end
     -- one in the log can be worked on here and handed in later
     local secs, kills, left = 0, 0, 0
@@ -518,7 +518,7 @@ local function Suits(plan, s, q, zone)
     if left == 0 then return InZone(q.finish, zone) end                 -- only talking or handing in: quick, and it often opens more
     -- slower than just killing mobs: leave it
     local xp = R.QuestXp(q, s.level) + kills * KillXp(s.level)
-    return xp / (secs + 40) >= 0.6 * R.GrindRate(plan.me, s.level)
+    return q.keep or xp / (secs + 40) >= (plan.slack or 0.6) * R.GrindRate(plan.me, s.level)
 end
 
 -- The other zone a quest is all about, when it can be taken here and is only an errand there
@@ -883,6 +883,7 @@ function R.LeftOut(plan, stay)
             local here = InZone(q.finish, zone)
             for _, w in ipairs(q.work) do here = here and (#w.spots == 0 or InZone(w.spots, zone)) end
             if plan.skip and plan.skip[q.id] then Add("skipped", q)
+            elseif q.leave and not s.log[q.id] then Add("learned", q)
             elseif later[q.id] then gone = true
             elseif q.group then Add("group", q)
             elseif q.odd then Add("odd", q)

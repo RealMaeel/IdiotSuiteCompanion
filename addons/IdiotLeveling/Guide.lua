@@ -134,6 +134,7 @@ function G.Replan(zone)
         if zone then mine.picked, mine.zone, mine.started = zone, zone, nil end
         mine.skip = mine.skip or {}
         plan.skip = mine.skip
+        ns.Learn.Apply(plan)                                            -- what play has shown to be wrong
         ns.Route.Plan(plan, breathe, mine.zone, mine.picked == mine.zone)
         G.from, G.inside = ns.Route.Here(), ns.Route.HereZone(plan)
         if not plan.picked then mine.picked, mine.zone, mine.started = nil, nil, nil end      -- that zone is done
@@ -285,13 +286,14 @@ function G.StopLines(stop, counting)
         elseif w.kind == "gather" then text = "Collect " .. n .. (w.itemName or "?")
         elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
+        if a.at.learned then text = text .. " (where you found it before)" end
         out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count }
     end
     return out
 end
 
 -- Why quests of a zone aren't in the route: { { text, { quest, ... } }, ... }
-local OUT = { { "skipped", "You skipped" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
+local OUT = { { "skipped", "You skipped" }, { "learned", "You dropped them before" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
               { "handin", "Ready to hand in, when you're in that zone" }, { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
               { "item", "Start from an item a mob may drop" }, { "odd", "Need things to buy, make or find" }, { "group", "Only with a group" } }
 function G.LeftOut(plan, stay)
