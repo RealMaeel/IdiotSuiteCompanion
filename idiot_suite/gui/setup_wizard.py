@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QPushButton, QVBoxLayout, QWizard, QWizardPage)
 
-from ..core import llm, migrate, paths
+from ..core import llm, migrate, paths, specs
 
 
 class WowPage(QWizardPage):
@@ -183,12 +183,16 @@ class ImportPage(QWizardPage):
 
 
 class LlmPage(QWizardPage):
-    def __init__(self, eng):
+    def __init__(self, eng, wow_page):
         super().__init__()
-        self.eng = eng
+        self.eng, self.wow_page = eng, wow_page
+        self.advice = None
         self.setTitle("Local LLM (optional)")
         self.setSubTitle("Everything works without it. With it, Chat Filter also labels your chat log to learn faster.")
         lay = QVBoxLayout(self)
+        self.pc_note = QLabel("")
+        self.pc_note.setWordWrap(True)
+        lay.addWidget(self.pc_note)
         self.cb = QCheckBox("Use a local LLM through Ollama (runs on this PC only)")
         self.cb.setChecked(bool(eng.settings.llm.get("enabled")))
         lay.addWidget(self.cb)
@@ -208,11 +212,17 @@ class LlmPage(QWizardPage):
                                 "Ollama; the model (a few GB) is downloaded by Ollama. Leave this off to install them "
                                 "yourself.")
         lay.addWidget(self.install)
-        self.note = QLabel("phi4-mini (Microsoft) is the default; ministral-3:3b (Mistral) also works. "
-                           "Ollama runs on this PC only.")
+        self.note = QLabel("You can change all of this later in Settings.")
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
         lay.addStretch(1)
+
+    def initializePage(self):
+        """Look at this PC. The first setup starts from what suits it; a later one keeps the player's own choices."""
+        self.advice = a = specs.advice_for(self.wow_page.wow_dir())
+        self.pc_note.setText(specs.text(a))
+        if a["model"] and not self.eng.settings.get("first_run_done"):
+            self.model.setCurrentText(a["model"])
 
     def _check(self):
         self.note.setText("Checking...")
@@ -242,7 +252,7 @@ class SetupWizard(QWizard):
         self.p_acct = AccountPage(eng, self.p_wow)
         self.p_addons = AddonsPage(eng, self.p_wow)
         self.p_import = ImportPage(eng)
-        self.p_llm = LlmPage(eng)
+        self.p_llm = LlmPage(eng, self.p_wow)
         for p in (self.p_wow, self.p_acct, self.p_addons, self.p_import, self.p_llm):
             self.addPage(p)
         self.resize(620, 460)

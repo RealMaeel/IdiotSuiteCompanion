@@ -35,6 +35,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   the new addons' names, brings over what it learned, and takes the old folders out, because old and new must never load
   together. If a step fails the old addons go back. A half the player didn't have starts turned off, so nobody gets chat
   or combat logging they never chose.
+- **AI model advice** (`core/specs.py`): setup and Settings read the graphics card and its memory (DXGI), the RAM and WoW's
+  graphics settings (`WTF/Config.wtf`, only read), and recommend a model and whether it can work beside the game. What WoW uses is
+  estimated from quality, screen size and render scale, set to match one measurement (3.9 GB at 1920x1200, quality 7). Only models
+  that did well in `tests/try_*_llm.py` are recommended, because the prompts are tuned per model. "No model" is a valid answer
+  for a weak PC. The first setup starts from the recommendation; after that it only changes something when the player clicks. It
+  never turns the LLM on and never downloads.
 - **Updates:** a check at every start plus "Check for updates"; **Update now** downloads the installer, checks it
   against the release's SHA-256 list, installs and restarts (only when the player presses it). Releases are
   published automatically when `VERSION` changes on `main`.

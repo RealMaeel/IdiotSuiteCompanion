@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBo
                                QPushButton, QRadioButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import APP_NAME, REPO, VERSION
-from ..core import autostart, llm, migrate, paths
+from ..core import autostart, llm, migrate, paths, specs
 from ..core.settings import LLM_PART_NAMES, LLM_PARTS, LLM_WHEN
 from ..modules import sessions as S
 from ..modules.play import show_name
@@ -334,6 +334,21 @@ class SettingsTab(QWidget):
         self.llm_on.setChecked(bool(s.llm.get("enabled")))
         self.llm_on.toggled.connect(self._llm_toggled)
         v.addWidget(self.llm_on)
+        self.advice = None
+        row = QHBoxLayout()
+        self.advise_btn = QPushButton("What suits this PC?")
+        self.advise_btn.setToolTip("Looks at your graphics card, memory and WoW's graphics settings. Nothing is changed or sent.")
+        self.advise_btn.clicked.connect(lambda: self.show_advice())
+        row.addWidget(self.advise_btn)
+        self.advice_btn = QPushButton("Use the recommended settings")
+        self.advice_btn.clicked.connect(lambda: self.use_advice())
+        self.advice_btn.setVisible(False)
+        row.addWidget(self.advice_btn)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.advice_note = _wrap()
+        self.advice_note.setVisible(False)
+        v.addWidget(self.advice_note)
         f2 = QFormLayout()
         parts = QFormLayout()
         self.parts = {}
@@ -345,8 +360,8 @@ class SettingsTab(QWidget):
             self.parts[part] = box
             parts.addRow(text + ":", box)
         v.addLayout(parts)
-        v.addWidget(_wrap("As I play: works with WoW open, and the game gets the results at your next /reload. phi4-mini needs about 3 GB of "
-                          "graphics memory each time, so if the game stutters, choose After I log out."))
+        v.addWidget(_wrap("As I play: works with WoW open, and the game gets the results at your next /reload. The model needs graphics "
+                          "memory beside the game each time, so if the game stutters, choose After I log out."))
         self._show_parts()
         self.url = QLineEdit(s.llm.get("url", "http://127.0.0.1:11434"))
         self.url.editingFinished.connect(lambda: self._set_llm("url", self.url.text().strip()))
@@ -384,8 +399,7 @@ class SettingsTab(QWidget):
         row.addWidget(self.setup_btn)
         row.addStretch(1)
         v.addLayout(row)
-        self.llm_note = _wrap("Every feature works with this off. phi4-mini (Microsoft) is the default; "
-                              "ministral-3:3b (Mistral) also works.")
+        self.llm_note = _wrap("Every feature works with this off.")
         v.addWidget(self.llm_note)
         lay.addWidget(g)
 
@@ -620,6 +634,28 @@ class SettingsTab(QWidget):
         for line in job["result"]:
             self.eng.activity.add(line + ".", "app")
         self.check_llm()
+        self.win.changed()
+
+    # -- what suits this PC
+    def show_advice(self):
+        self.advice = specs.advice_for(self.eng.settings.wow_dir)
+        self.advice_note.setText(specs.text(self.advice))
+        self.advice_note.setVisible(True)
+        self.advice_btn.setVisible(not specs.in_use(self.eng.settings, self.advice))
+
+    def use_advice(self):
+        """Take over the recommendation. It never downloads anything and never turns the LLM on: those stay the player's click."""
+        a = self.advice
+        specs.use(self.eng.settings, a)
+        self.eng.settings.save()
+        self.model.blockSignals(True)
+        self.model.setCurrentText(self.eng.settings.llm["model"])
+        self.model.blockSignals(False)
+        self.llm_on.blockSignals(True)
+        self.llm_on.setChecked(bool(self.eng.settings.llm["enabled"]))
+        self.llm_on.blockSignals(False)
+        self._show_parts()
+        self.advice_btn.setVisible(False)
         self.win.changed()
 
     def _llm_toggled(self, on):
