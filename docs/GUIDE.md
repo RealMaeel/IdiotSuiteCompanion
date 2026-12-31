@@ -122,7 +122,7 @@ The route starts from where you stand and follows you: quests you come past on t
 
 **What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
 
-The guide also shows **how much of a zone you've done**, as a percentage with a bar. It counts the quests it would send you to there, so dungeon, group and skipped quests don't hold it back.
+The guide also shows **how much of a zone you've done**, as a percentage with a bar; the small next-stop box has the same number in its title bar. It counts the quests it would send you to there, so dungeon, group and skipped quests don't hold it back.
 
 **Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. It counts along while you play, such as **1/3**, and each line says what to do: **Kill** a mob, **Loot** something from a mob it names, **Pick up** something from the ground or an object, or **Use** something. When the next step is far away it says how to get there, for example which flight master to talk to, and the arrow goes to the flight master first. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
 

@@ -114,6 +114,10 @@ do
   ns.GuideCommand("next")
   IdiotSuiteStyle.Window = make
 end
+check("its title bar says how much of the zone is done", box.part.text == "0%", box.part.text)
+T.done[1] = true; ns.GuideRefresh()
+check("and counts up, like the guide window", box.part.text:find("^%d+%%$") and box.part.text ~= "0%", box.part.text)
+T.done[1] = nil; ns.GuideRefresh()
 check("the next stop gets a pin on the map", T.pin and T.pin.map == 1 and G.Mine().tracker)
 local stop = G.NextStop()
 local id = (stop.start[1] or stop.work[1]).q.id

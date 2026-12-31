@@ -440,6 +440,8 @@ local function BuildBox()
     if mine.x and mine.y then box:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", mine.x, mine.y)
     else box:SetPoint("RIGHT", UIParent, "RIGHT", -260, 60) end
     box.close:SetScript("OnClick", function() G.SetTracker(false) end)
+    box.part = S.Text(box.close, "normal", S.color.accent)               -- how much of the zone is done, in the title bar
+    box.part:SetPoint("RIGHT", box.close, "LEFT", -4, 0)
     box.far = S.Text(box.body, "normal", S.color.accent)
     box.far:SetPoint("TOPRIGHT", -10, -8)
     box.head = S.Text(box.body, "normal", S.color.white)
@@ -481,6 +483,9 @@ local function ShowBox()
     if not box then BuildBox() end
     local stop, stay = G.Target()
     box:SetTitle(stay and ("%s, %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stop and stop.zone or stay.zone), Levels(stay)) or "Leveling guide")
+    local part = stay and not (stop and stop.zone ~= stay.zone) and Part(G.plan, stay)
+    box.part:SetText(part and Percent(part) or "")
+    box.titleText:SetPoint("RIGHT", part and -70 or -30, 0)
     if stop then
         box.head:SetText(G.BoxHead(stop))
         box.text:SetText(G.BoxText(stop, stay))
