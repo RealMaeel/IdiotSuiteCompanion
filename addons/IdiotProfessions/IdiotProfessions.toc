@@ -20,5 +20,6 @@ Mail.lua
 Plan.lua
 Guide.lua
 Needs.lua
+Strip.lua
 Window.lua
 Parts.lua
