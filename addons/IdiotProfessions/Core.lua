@@ -4,7 +4,7 @@
 --
 -- IdiotStashDB.chars[GUID] = { name, realm, faction, seen = time, bags = { [itemID] = count },
 --                              bank = { [itemID] = count } or nil if never opened, bankSeen = time,
---                              mail = see Mail.lua, own = see Plan.lua }
+--                              mail = see Mail.lua, own = see Plan.lua, leveling = see Needs.lua }
 local ADDON, ns = ...
 
 ns.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"

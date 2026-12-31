@@ -249,6 +249,48 @@ missing[14] = nil
 
 profs[1] = 333; _, _, v = What(12, true); has(v.more, "disenchant", "an enchanter hears about disenchanting"); profs[1] = nil
 
+-- profession materials: Idiot Professions says who needs them
+I[40] = { "Copper Bar", 1, 0, "", 10, 7, 7 }
+I[41] = { "Tasty Potion", 1, 0, "", 10, 0, 1 }
+local USE, BANKED = {}, nil
+IdiotSuiteButton = { materials = { listeners = {}, For = function(id) return USE[id] end } }
+local function Needs(t) t.others, t.seen = t.others or {}, { "Mira Vale", "Bron Vale" }; t.mine = t.mine or 0; USE[40] = t end
+C_Item.GetItemCount = function(id) local n = BANKED or 0; for _, it in pairs(BAG) do if it[1] == id then n = n + (it[3] or 1) end end return n end
+local function Stacks(...) BAG = {}; for i, n in ipairs({ ... }) do BAG[i] = { 40, false, n } end
+    B.MaterialsChanged(); Settle()
+    local out = {}
+    for i = 1, #BAG do local x = B.Judge(0, i); out[i] = x and x.what or "-" end
+    return table.concat(out, " ") end
+PRICE[40] = 12
+local bron = { name = "Bron Vale", n = 15, why = "leveling Leatherworking (15)" }
+Needs({ mine = 30, why = "leveling Blacksmithing (30)" })
+local got = Stacks(5, 20, 20, 20)
+check(got == "sell keep keep sell", "materials: what you need is kept, the rest goes", got)
+has(B.Judge(0, 2).why, "Needed for leveling Blacksmithing (30). You have 65.", "materials: says for what")
+has(B.Judge(0, 4).more, "You have enough for leveling Blacksmithing", "materials: says why the rest can go")
+BANKED = 25; got = Stacks(20, 20); check(got == "keep sell", "materials: the bank counts", got); BANKED = nil
+Needs({ mine = 10, why = "leveling Blacksmithing (10)", others = { bron } })
+got = Stacks(20, 20, 20); check(got == "keep send sell", "materials: you first, then the others", got)
+has(B.Judge(0, 1).more, "Also: Bron Vale needs 15 more for leveling Leatherworking (15).", "materials: names both")
+check(B.Judge(0, 2).title == "Send to Bron Vale", "materials: who to send it to")
+Needs({ others = { bron }, vendor = true }); got = Stacks(20)
+check(got == "sell", "materials: no letters for what a vendor sells", got)
+Needs({}); has(B.Judge(0, 1) and (Stacks(20) and B.Judge(0, 1).more), "Checked: Mira Vale, Bron Vale", "materials: says who was checked")
+PRICE[40] = 100
+got = Stacks(20); check(got == "auction", "materials: the limit goes by everything left over", got)
+got = Stacks(2); check(got == "sell", "materials: a few aren't worth the trip", got)
+Needs({ unsure = "Log in once with Zed." }); got = Stacks(20)
+check(got == "-" and B.Judge(0, 1).why == "Log in once with Zed.", "materials: never sold while someone wasn't seen", got)
+Needs({ mine = 5, why = "x", unsure = "Log in once with Zed." }); got = Stacks(5); check(got == "keep", "materials: but what is needed is kept", got)
+
+Needs({}); C_QuestLog.IsOnQuest = function(q) return q == 100 end; QUEST[100][2] = 40
+USE[17] = USE[40]; BAG = { { 17 } }; B.MaterialsChanged(); Settle()
+check(B.Judge(0, 1).what == "keep", "materials: a quest in the log needs it"); USE[17], C_QuestLog.IsOnQuest = nil, nil; QUEST[100][2] = 17
+USE[41] = USE[40]; BAG = { { 41 } }; B.MaterialsChanged(); Settle()
+check(B.Judge(0, 1).what == nil, "materials: a potion nobody needs gets no icon")
+USE = {}; got = Stacks(20); check(got == "-", "materials: without Idiot Professions, no icon", got)
+IdiotSuiteButton = nil
+
 -- icons
 Look(12, true)
 local icon = widget.init(Obj())

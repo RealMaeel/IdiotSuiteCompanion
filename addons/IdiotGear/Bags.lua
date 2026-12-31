@@ -6,6 +6,8 @@
 --   weapons and armor: worth it for you, or for another character? Pawn's scores decide.
 --   not soulbound: is the auction house worth the trip? Auctionator's prices and your limit decide.
 --   gray items: vendor.
+--   profession materials: does a character need them for leveling a profession or a shopping plan? Idiot Professions
+--     knows (IdiotSuiteButton.materials). Counted: what is left over is sold. Without it: no icon.
 -- Before anything is called sellable: quests (QuestieDB), item sets, equipment sets, "Use:" effects, known secrets.
 --
 -- IdiotCheckGearDB.bagAdvice = { on, limit = copper, full = true, marks = { [itemID] = "keep" / "sell" },
@@ -17,7 +19,7 @@ ns.Bags = B
 
 local issecret = issecretvalue or function() return false end
 local POOR, UNCOMMON, RARE, LEGENDARY = 0, 2, 3, 5
-local WEAPON, ARMOR = 2, 4
+local WEAPON, ARMOR, GEM, TRADE_GOODS = 2, 4, 3, 7
 local USELESS = -1000000        -- Pawn's worth for "this class can't use that"
 local BETTER = 1.03             -- 3% better is worth a letter
 local AHEAD = 5                 -- another character may be this many levels short of wearing it
@@ -40,6 +42,8 @@ local TOOLS = { [2901] = true, [7005] = true, [12709] = true, [19901] = true, [5
 
 local db, me                    -- the saved table, and this character in it
 local cache, waiting = {}, false
+local uses, shares, stacks = {}, {}, {}                 -- for materials: who needs them, how the stacks are shared out, verdicts
+local function CountAgain() wipe(uses); wipe(shares); wipe(stacks) end
 
 ---------------------------------------------------------------------------------------------- small things
 
@@ -345,17 +349,102 @@ local function Say(what, why, more)
     return { what = what, title = TITLE[what], why = why, more = more }
 end
 
--- sell, or auction if that pays enough more
-local function Trade(it)
+-- sell, or auction if that pays enough more; for n of it together
+local function Trade(it, n)
+    n = n or 1
     local price = AuctionPrice(it.link)
     if not price then
         return Say(nil, Auctions() and "No auction price yet: scan the auction house with Auctionator."
             or "Install Auctionator to see if it's worth auctioning.")
     end
-    local gain = price * CUT - it.price
-    local text = ("Auction about %s, vendor %s."):format(B.Money(price), B.Money(it.price))
+    local gain = (price * CUT - it.price) * n
+    local text = ("Auction about %s, vendor %s%s."):format(B.Money(price * n), B.Money(it.price * n), n > 1 and " for all " .. n or "")
     if gain >= db.limit then return Say("auction", text) end
     return Say("sell", ("%s Less than %s more isn't worth the trip."):format(text, B.Money(db.limit)))
+end
+
+---------------------------------------------------------------------------------------------- profession materials
+
+local bagLast = (NUM_BAG_SLOTS or 4) + (NUM_REAGENTBAG_SLOTS or 0)
+
+-- Who needs it, from Idiot Professions; false if it's no material or the addon isn't there
+local function Use(id)
+    if uses[id] == nil then
+        local m = IdiotSuiteButton and IdiotSuiteButton.materials
+        local ok, use = pcall(m and m.For or function() end, id)
+        uses[id] = ok and use or false
+    end
+    return uses[id]
+end
+
+-- Hands out the stacks of an item: first what you need yourself (the bank counts), then the others, the rest can go.
+-- { [bag * 100 + slot] = "keep", one of use.others, or "spare"; spare = how many }
+local function Share(id, use)
+    if shares[id] then return shares[id] end
+    local list, out, held = {}, { spare = 0 }, 0
+    for bag = 0, bagLast do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local c = C_Container.GetContainerItemInfo(bag, slot)
+            if c and not issecret(c) and not issecret(c.itemID) and c.itemID == id then
+                list[#list + 1] = { at = bag * 100 + slot, n = c.stackCount or 1, bound = c.isBound }
+                held = held + (c.stackCount or 1)
+            end
+        end
+    end
+    table.sort(list, function(a, b)                        -- soulbound ones are only good for you; then full stacks
+        if a.bound ~= b.bound then return a.bound or false end
+        if a.n ~= b.n then return a.n > b.n end
+        return a.at < b.at
+    end)
+    out.all = C_Item.GetItemCount(id, true) or held
+    local mine, i, short = use.mine - math.max(out.all - held, 0), 1, nil
+    for _, s in ipairs(list) do
+        if mine > 0 then
+            out[s.at], mine = "keep", mine - s.n
+        else
+            local to = not s.bound and not use.vendor and use.others[i]
+            if to then
+                out[s.at], short = to, (short or to.n) - s.n
+                if short <= 0 then i, short = i + 1, nil end
+            else
+                out[s.at], out.spare = "spare", out.spare + s.n
+            end
+        end
+    end
+    shares[id] = out
+    return out
+end
+
+local function Others(use, but)
+    local out = {}
+    for _, o in ipairs(use.vendor and {} or use.others) do
+        if o ~= but then out[#out + 1] = ("%s needs %d more for %s."):format(o.name, o.n, o.why) end
+    end
+    return out[1] and "Also: " .. table.concat(out, " ") or nil
+end
+
+-- The verdict for a material. nil: nobody needs it and it isn't plain trade goods, so the other rules decide.
+local function Material(it, use)
+    local share = Share(it.id, use)
+    local to = share[it.bag * 100 + it.slot]
+    if to == "keep" then
+        return Say("keep", ("Needed for %s. You have %d."):format(use.why, share.all), Others(use))
+    end
+    if type(to) == "table" then
+        local v = Say("send", ("They need %d more for %s."):format(to.n, to.why), Others(use, to))
+        v.title = v.title:format(to.name)
+        return v
+    end
+    -- potions, food and gear are good for more than crafting
+    if it.class ~= TRADE_GOODS and it.class ~= GEM or C_Item.GetItemSpell(it.id) then return nil end
+    if use.unsure then return Say(nil, use.unsure) end
+    if it.id >= FOREVER and it.quality >= RARE then return Say("keep", Odd(it)) end
+    local v
+    if it.bound or it.quality == POOR then v = Say("sell", "Nobody needs it for a profession.") else v = Trade(it, share.spare) end
+    local enough = use.why and ("You have enough for %s."):format(use.why) or nil
+    v.more = enough or "No profession or plan needs it. Checked: " .. table.concat(use.seen, ", ") .. "."
+    if v.what == "sell" and it.price <= 0 then v.what, v.title = nil, nil end
+    return v
 end
 
 local function Decide(it)
@@ -365,6 +454,17 @@ local function Decide(it)
     if it.quality >= LEGENDARY then return Say(nil) end
     local gear = (it.class == WEAPON or it.class == ARMOR) and it.equip ~= "INVTYPE_BODY" and it.equip ~= "INVTYPE_TABARD"
     local junk = it.quality == POOR
+    if it.use then
+        -- only quests you're on: nearly every herb and cloth is asked for by some quest
+        local info = C_Container.GetContainerItemQuestInfo(it.bag, it.slot)
+        if SECRETS[it.id] or info and (info.isQuestItem or info.questID) then return Say("keep", Needed(it)) end
+        for _, q in ipairs(quests and quests[it.id] or {}) do
+            if C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) then return Say("keep", "A quest in your log needs it.") end
+        end
+        local v = Material(it, it.use)
+        if v then return v end
+    end
+    if it.price <= 0 then return Say(nil) end
     if not gear and not junk then return Say(nil) end
     -- fishing poles, tools
     if gear and (TOOLS[it.id] or it.class == WEAPON and (it.sub == 14 or it.sub == 20)) then return Say(nil) end
@@ -420,20 +520,24 @@ function B.Judge(bag, slot)
     if not db or not db.on then return false end
     local c = C_Container.GetContainerItemInfo(bag, slot)
     if issecret(c) or not c or issecret(c.itemID) or issecret(c.isBound) or issecret(c.hyperlink) or not c.hyperlink then return false end
-    if c.hasNoValue then return false end
+    local use = Use(c.itemID)
+    if c.hasNoValue and not use then return false end
     local key = c.hyperlink .. (c.isBound and "b" or "")
-    local v = cache[key]
+    local store = cache
+    if use then key, store = key .. bag .. ":" .. slot, stacks end   -- each stack may have another answer
+    local v = store[key]
     if not v then
         -- a few milliseconds per frame: the rest comes in the next ones
         if GetTime() ~= frameAt then frameAt, spent = GetTime(), 0 end
         if spent > 5 then waiting = true; return nil end
         local name, _, quality, _, need, _, _, _, equip, _, price, class, sub, _, _, set = C_Item.GetItemInfo(c.hyperlink)
         if not name then return not Load(c.itemID) and false or nil end
-        if (price or 0) <= 0 then return false end
+        price = price or 0
+        if price <= 0 and not use then return false end
         local start = debugprofilestop()
         local ok
         ok, v = pcall(Decide, { id = c.itemID, link = c.hyperlink, bound = c.isBound, bag = bag, slot = slot, quality = quality or 1,
-                     need = need or 0, equip = equip, price = price, class = class, sub = sub, set = set })
+                     need = need or 0, equip = equip, price = price, class = class, sub = sub, set = set, use = use or nil })
         spent = spent + debugprofilestop() - start
         if not ok then                                    -- an addon asked here has changed: say nothing about this item
             if ns.debug then ns.Print("bag tips error: " .. tostring(v)) end
@@ -441,7 +545,7 @@ function B.Judge(bag, slot)
         end
         if not v then return nil end                      -- drawn again when the answer comes in
         v.quality, v.price, v.id, v.link = quality or 1, price, c.itemID, c.hyperlink
-        cache[key] = v
+        store[key] = v
     end
     return v
 end
@@ -513,7 +617,6 @@ local function HookOwnBags()
     end
 end
 
-local bagLast = (NUM_BAG_SLOTS or 4) + (NUM_REAGENTBAG_SLOTS or 0)
 local inBaganator = false
 local function HookBaganator()
     local api = Baganator and Baganator.API
@@ -551,7 +654,14 @@ B.Soon = Soon
 -- Something the verdicts rest on changed
 function B.Reset()
     wipe(cache)
+    CountAgain()
     if db then Soon() end
+end
+
+-- Who needs which materials changed, or how many you have
+function B.MaterialsChanged()
+    CountAgain()
+    if db and db.on then Soon() end
 end
 
 local again = false
@@ -761,6 +871,8 @@ f:SetScript("OnEvent", function(self, event, a)
         BuildCatcher()
         -- Pawn's scales or their switches changed
         if PawnResetTooltips then hooksecurefunc("PawnResetTooltips", B.ScalesChanged) end
+        local m = IdiotSuiteButton and IdiotSuiteButton.materials
+        if m then m.listeners[#m.listeners + 1] = B.MaterialsChanged end
         HookOwnBags()
         HookBaganator()
         if GameTooltip and GameTooltip.SetBagItem then
@@ -773,7 +885,9 @@ f:SetScript("OnEvent", function(self, event, a)
         if a == "LALT" or a == "RALT" then Cover() end
     elseif event == "ITEM_DATA_LOAD_RESULT" then
         if asked[a] then asked[a] = "answered"; Soon() end   -- only the ones asked for here
-    elseif event == "BAG_UPDATE_DELAYED" or event == "MERCHANT_CLOSED" or event == "PLAYER_REGEN_ENABLED" then
+    elseif event == "BAG_UPDATE_DELAYED" then
+        B.MaterialsChanged()
+    elseif event == "MERCHANT_CLOSED" or event == "PLAYER_REGEN_ENABLED" then
         Soon()
     elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP" then
         C_Timer.After(0.5, function() B.Record(); B.Reset() end)

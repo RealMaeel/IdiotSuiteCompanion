@@ -804,5 +804,86 @@ check("forget a character", IdiotStashDB.chars["P-2"] == nil and #ns.Others(1) =
 SlashCmdList.IDIOTSTASH("forget Mira Vale")
 check("never the one you're on", IdiotStashDB.chars["P-1"] ~= nil)
 
+-- who needs a material (Needs.lua), for the icons in the bags
+do
+  local clock, fighting = 0, false
+  GetTime = function() return clock end
+  debugprofilestop = function() clock = clock + 0.001; return clock * 1000 end
+  InCombatLockdown = function() return fighting end
+  IdiotSuiteButton = { SayOff = function() end }
+  IdiotStashDB.guide, IdiotStashDB.shopPlan, IdiotStashDB.plans, IdiotStashDB.skillups, IdiotStashDB.chars = nil, nil, {}, nil, {}
+  cooling, AH, VENDOR = nil, { [1] = 100, [50] = 30, [51] = 90 }, { [2] = 10 }
+  LEARNED = { [901] = true, [902] = true, [903] = true }
+  ns.Tiers[186] = ns.Tiers[186] or {}
+  assert(loadfile(DIR .. "/Needs.lua"))("IdiotProfessions", ns)
+  local M, told = IdiotSuiteButton.materials, 0
+  M.listeners[1] = function() told = told + 1 end
+  SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
+  Login(Bank, { [0] = {} })
+  local u = M.For(50)
+  check("needs: the route's linen, 2 for each of 20 bolts", u.mine == 40 and u.why == "leveling Weaving (40)", u.why)
+  check("needs: nothing unsure, and tells", u.unsure == nil and told > 0, u.unsure)
+  check("needs: work is spread over frames", clock > 0.02)
+  check("needs: no material, nobody needs it", M.For(3) == nil)
+  local sellers = ns.Sellers
+  ns.Sellers = function(id) return id == 2 and { {} } or {} end
+  check("needs: thread a vendor sells", M.For(2).vendor and M.For(2).mine == 20, tostring(M.For(2).vendor) .. " " .. M.For(2).mine)
+
+  ns.Sellers = sellers
+  SKILLS = {}
+  Login(Mira, { [0] = { { 50, 60 } } })
+  u = M.For(50)
+  check("needs: another character's", u.mine == 0 and #u.others == 1 and u.others[1].name == "Pim Vale" and u.others[1].n == 40, #u.others)
+  IdiotStashDB.chars["P-2"].mail = { [50] = 15 }
+  check("needs: what's on its way counts", M.For(50).others[1].n == 25)
+  IdiotStashDB.chars["P-2"].mail = { [50] = 40 }
+  check("needs: enough set aside", #M.For(50).others == 0)
+  IdiotStashDB.chars["P-2"].mail = nil
+  table.insert(IdiotStashDB.plans, { guid = "P-1", recipe = 200, name = "Widget", want = 3, made = 1, mats = { { id = 50, need = 5 } } })
+  u = M.For(50)
+  check("needs: a plan of your own as well", u.mine == 10 and u.why == "the plan for Widget (10)" and u.others[1].n == 40, u.why)
+  IdiotStashDB.plans = {}
+
+  -- copper ore 2770 becomes copper bars 2840 at mining 1
+  NAMES[2840] = "Copper Bar"
+  IdiotStashDB.chars["P-2"].leveling[164] = { name = "Blacksmithing", rank = 20, needs = { [2840] = { 30, 25 } } }
+  u = M.For(2840)
+  check("needs: says from which skill", u.others[1].why == "leveling Blacksmithing (30, from skill 25)", u.others[1].why)
+  check("needs: ore is no use without a miner", #M.For(2770).others == 0 and M.For(2770).mine == 0)
+  IdiotStashDB.chars["P-1"].leveling[186] = { name = "Mining", rank = 5, needs = {} }
+  u = M.For(2770)
+  check("needs: ore, for the one who smelts", u.mine == 30 and u.why == "making Copper Bar for Pim Vale (30)", tostring(u.why) .. u.mine)
+
+  IdiotStashDB.chars["P-9"] = { name = "New Vale", realm = "Testrealm", faction = "Alliance", bags = {} }
+  check("needs: someone not seen yet", M.For(50).unsure:find("Log in once with New Vale", 1, true) ~= nil)
+  IdiotStashDB.chars["P-9"] = nil
+  IdiotStashDB.guide = false
+  u = M.For(50)
+  check("needs: guide off, can't say", u.unsure:find("is off", 1, true) ~= nil and #u.others == 0)
+  IdiotStashDB.guide = nil
+
+  -- never while fighting
+  fighting, told = true, 0
+  SKILLS = { [999] = { name = "Weaving", rank = 290, maxRank = 300 } }
+  clock = clock + 100; ns.NotifySoon()
+  for _ = 1, 20 do if #later > 0 then table.remove(later, 1)() end end
+  check("needs: waits for the end of a fight", IdiotStashDB.chars["P-1"].leveling[999] == nil)
+  fighting = false; Settle()
+  check("needs: then catches up", IdiotStashDB.chars["P-1"].leveling[999].needs[50][1] == 20)
+
+  -- every real profession from the start
+  local slow = 0
+  debugprofilestop = function() return os.clock() * 1000 end
+  for line in pairs(ns.SkillData) do
+    if line ~= 999 and ns.HasRoute(line) then
+      SKILLS = { [line] = { name = "Real " .. line, rank = 1, maxRank = 75 } }
+      local t = os.clock(); clock = clock + 100; ns.NotifySoon(); Settle(); slow = math.max(slow, os.clock() - t)
+      local l = IdiotStashDB.chars["P-1"].leveling[line]
+      check("needs: real profession " .. line, l and next(l.needs) ~= nil)
+    end
+  end
+  print(("slowest route: %.0f ms in all"):format(slow * 1000))
+end
+
 io.write(fails == 0 and "ALL PASS\n" or (fails .. " FAILED\n"))
 os.exit(fails == 0 and 0 or 1)
