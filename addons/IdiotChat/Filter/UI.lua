@@ -219,15 +219,15 @@ local function ReviewRowInit(row, item)
     row.tag = IdiotSuiteStyle.Tag(row)
     row.tag:SetPoint("TOPLEFT", 10, -7)
     row.head:SetPoint("LEFT", row.tag, "RIGHT", 8, 0)
-    row.head:SetPoint("RIGHT", row, "TOPLEFT", 440, -15)
+    row.head:SetPoint("RIGHT", row, "TOPRIGHT", -170, -15)
     row.head:SetWordWrap(false)
     row.msg = Text(row, "GameFontHighlight")
     row.msg:SetPoint("TOPLEFT", 10, -28)
-    row.msg:SetWidth(430)
+    row.msg:SetPoint("RIGHT", -170, 0)
     row.msg:SetWordWrap(false)
     row.why = Text(row, "GameFontNormalSmall", hex("929ca6"))
     row.why:SetPoint("TOPLEFT", 10, -49)
-    row.why:SetWidth(430)
+    row.why:SetPoint("RIGHT", -170, 0)
     row.why:SetWordWrap(false)
     row.btn = {}
     for i = 1, 4 do
@@ -417,16 +417,30 @@ local function BuildTopics(page)
     hint:SetText(tip)
     local area = IdiotSuiteStyle.Area(pane, 408)
     area:SetPoint("TOPLEFT", 12, y - 18)
-    area:SetSize(408, 72)
+    area:SetPoint("RIGHT", -12, 0)
+    area:SetHeight(72)
     area.input:SetMaxLetters(4000)
-    return area.input
+    return area.input, area, l
   end
-  pane.strong = Box("Strong Keywords", -114, "one is enough, comma-separated")
-  pane.context = Box("Context-Only Words", -212, "count only next to another topic word")
+  local strong, context, label
+  pane.strong, strong = Box("Strong Keywords", -114, "one is enough, comma-separated")
+  pane.context, context, label = Box("Context-Only Words", -212, "count only next to another topic word")
+  -- a higher window gives both boxes more room
+  label:ClearAllPoints()
+  label:SetPoint("TOPLEFT", strong, "BOTTOMLEFT", 0, -8)
+  context:ClearAllPoints()
+  context:SetPoint("TOPLEFT", strong, "BOTTOMLEFT", 0, -26)
+  context:SetPoint("RIGHT", -12, 0)
+  pane:SetScript("OnSizeChanged", function(_, _, h)
+    if type(h) ~= "number" then return end
+    local each = math.max((h - 236) / 2, 36)
+    strong:SetHeight(each)
+    context:SetHeight(each)
+  end)
 
   pane.learned = Text(pane, "GameFontDisableSmall")
-  pane.learned:SetPoint("TOPLEFT", 12, -310)
-  pane.learned:SetWidth(390)
+  pane.learned:SetPoint("TOPLEFT", context, "BOTTOMLEFT", 0, -8)
+  pane.learned:SetPoint("RIGHT", -12, 0)
 
   pane.save = Button(pane, "Save Changes", 110, 24, true)
   pane.save:SetPoint("BOTTOMRIGHT", -8, 2)
@@ -489,11 +503,11 @@ local function RuleRowInit(row, d)
     IdiotSuiteStyle.Row(row)
     row.text = Text(row, "GameFontHighlight")
     row.text:SetPoint("LEFT", 8, 0)
-    row.text:SetWidth(330)
-    row.text:SetWordWrap(false)
     row.info = Text(row, "GameFontNormalSmall")
-    row.info:SetPoint("LEFT", 345, 0)
+    row.info:SetPoint("RIGHT", -86, 0)
     row.info:SetWidth(160)
+    row.text:SetPoint("RIGHT", row.info, "LEFT", -8, 0)
+    row.text:SetWordWrap(false)
     row.act = Button(row, "Remove", 64, 20)
     row.act:SetPoint("RIGHT", -6, 0)
     row.act:SetScript("OnClick", function() if row.d and row.d.fn then row.d.fn(); UI.Refresh() end end)
@@ -511,6 +525,7 @@ local function BuildRules(page)
   page.modes = page.mode.buttons
   page.input = IdiotSuiteStyle.Input(page, 420)
   page.input:SetPoint("TOPLEFT", 10, -40)
+  page.input:SetPoint("RIGHT", -104, 0)
   page.input:SetMaxLetters(200)
   local function add()
     local text = page.input:GetText()
@@ -640,6 +655,12 @@ local function RefreshStats(page)
 end
 
 ---------------------------------------------------------------- the window
+-- where the sizes the player gave the windows are kept
+function ns.WindowSizes()
+  ns.db.windowSizes = ns.db.windowSizes or {}
+  return ns.db.windowSizes
+end
+
 local TABS = { "Review", "Topics", "Rules", "Stats & Undo" }
 local builders = { BuildReview, BuildTopics, BuildRules, BuildStats }
 local refreshers = { RefreshReview, RefreshTopics, RefreshRules, RefreshStats }
@@ -654,7 +675,8 @@ end
 
 local function CreateMainWindow()
   local S = IdiotSuiteStyle
-  local f = S.Window({ name = "IdiotFilterMain", w = 640, h = 500, title = "Idiot Chat - Filter", footer = true, strata = "DIALOG",
+  local f = S.Window({ name = "IdiotFilterMain", w = 640, h = 500, title = "Idiot Chat - Filter", footer = true, min = { 600, 420 },
+    sizes = ns.WindowSizes(),
     moved = function(self)
       local point, _, rel, x, y = self:GetPoint()
       ns.db.windowPos = { point, rel, x, y }

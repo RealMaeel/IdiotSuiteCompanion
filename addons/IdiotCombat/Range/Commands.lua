@@ -19,7 +19,7 @@ local reportFrame
 function ns.ShowReport(lines)
     if not reportFrame then
         local S = IdiotSuiteStyle
-        local f = S.Window({ name = "IdiotCheckRangeReport", w = 620, h = 420, strata = "DIALOG",
+        local f = S.Window({ name = "IdiotCheckRangeReport", w = 620, h = 420, min = { 360, 200 }, sizes = ns.WindowSizes(),
             title = "Range report: click the text, Ctrl+A, Ctrl+C" })
         local area = S.Area(f.body, 600)
         area:SetPoint("TOPLEFT", 10, -10); area:SetPoint("BOTTOMRIGHT", -10, 10)

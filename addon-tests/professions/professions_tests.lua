@@ -496,6 +496,23 @@ WIN.left = 16
 ns.RefreshRecipe()
 ns.guidePanel.swap:_OnClick()
 check("guide: back to the recipe", ns.panel:IsShown() and not ns.guidePanel:IsShown() and PanelText():find("Silk Cloth", 1, true) ~= nil)
+do                                                         -- the first step needs things that must be bought
+  local bags, sent = BAGS, nil
+  BAGS, pim.bags = { [0] = {} }, {}
+  local v1 = Auctionator.API.v1
+  v1.ConvertToSearchString = function(_, t) return t.searchString .. " x" .. t.quantity end
+  v1.CreateShoppingList = function(_, name, list) sent = name .. ": " .. table.concat(list, ", ") end
+  ns.panel.swap:_OnClick()
+  local shop = ns.guidePanel.shop
+  check("guide: says first what to buy", shop:IsShown() and shop.title:GetText():find("^Buy first, for ") ~= nil, shop.title:GetText() .. "\n" .. Plain(shop.body:GetText()))
+  if shop.send:IsShown() then shop.send:_OnClick() end
+  check("guide: and can make an Auctionator list of it", sent ~= nil and sent:find("^Idiot Professions: Weaving: ") ~= nil and shop.send:GetText() == "List made", sent)
+  v1.ConvertToSearchString, v1.CreateShoppingList = nil, nil
+  BAGS, pim.bags = bags, { [1] = 6 }
+  ns.RefreshGuide()
+  check("guide: nothing to buy, no box", not shop:IsShown())
+  ns.guidePanel.swap:_OnClick()
+end
 SlashCmdList.IDIOTSTASH("level")
 check("guide: a window of its own", ns.guide:IsShown() and GuideText(ns.guide):find("^Weaving 280") ~= nil and not ns.guide.swap:IsShown())
 SKILLS[999] = { name = "Weaving", rank = 225, maxRank = 225 }

@@ -3,7 +3,6 @@ local _, ns = ...
 
 local GREEN, AMBER, GRAY, WHITE = "|cff5fd878", "|cffffb84d", "|cff929ca6", "|cffffffff"
 local W, H, LEFT = 720, 500, 200
-local ZONE, LIST = LEFT - 24, W - LEFT - 34    -- widths of the rows on the left and on the right
 local win
 
 local function Money(copper)
@@ -33,7 +32,7 @@ local function Check(parent, label, key, tip, rescan)
     box:SetScript("OnClick", function(self)
         IdiotPrepDB[key] = self:GetChecked() and true or false
         if rescan then ns.Scan() end
-        ns.Refresh()
+        ns.Notify()
     end)
     S.Tip(box, label, tip)
     return box
@@ -63,13 +62,13 @@ end
 local function ZoneRow(parent)
     local S = IdiotSuiteStyle
     local b = S.Row(CreateFrame("Button", nil, parent))
-    b:SetSize(ZONE, S.ROW)
+    b:SetHeight(S.ROW)
     b.name = S.Text(b)
     b.name:SetPoint("LEFT", 10, 0)
-    b.name:SetWidth(ZONE - 76)
     b.name:SetWordWrap(false)
     b.count = S.Text(b)
     b.count:SetPoint("RIGHT", -8, 0)
+    b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
     b:SetScript("OnClick", function(self)
         win.zone = self.zone
         ns.Refresh()
@@ -80,13 +79,13 @@ end
 local function QuestRow(parent)
     local S = IdiotSuiteStyle
     local r = S.Row(CreateFrame("Frame", nil, parent))
-    r:SetSize(LIST, S.ROW)
+    r:SetHeight(S.ROW)
     r:EnableMouse(true)
     r.box = S.Check(r)
     r.box:SetPoint("LEFT", 8, 0)
     r.box:SetScript("OnClick", function(self)
         IdiotPrepDB.off[r.quest] = not self:GetChecked() and true or nil
-        ns.Refresh()
+        ns.Notify()
     end)
     r.icon = S.Icon(r, 20)
     r.icon:SetPoint("LEFT", 32, 0)
@@ -122,7 +121,7 @@ local function FillQuest(r, e)
     r.source:SetText("")
     r.left:ClearAllPoints()
     r.left:SetPoint("LEFT", 32, 0)
-    r.left:SetWidth(LIST - 180)
+    r.left:SetPoint("RIGHT", r.right, "LEFT", -8, 0)
     r.left:SetText(("|cffffd100[%s] %s|r"):format(q.level > 0 and q.level or "?", q.name))
     local tags = {}
     if q.active then tags[#tags + 1] = WHITE .. "In your log|r" end
@@ -149,7 +148,7 @@ local function FillItem(r, it)
     r.icon:SetItem(it.id)
     r.left:ClearAllPoints()
     r.left:SetPoint("LEFT", 60, 0)
-    r.left:SetWidth(LIST - 280)
+    r.left:SetPoint("RIGHT", r.count, "LEFT", -8, 0)
     r.left:SetText(it.name)
     r.count:SetText(("%s%d / %s|r"):format(it.enough and GREEN or AMBER, it.have, it.wanted or "?"))
     local source = it.vendor and (it.drop and "Vendor / Drop" or "Vendor") or it.drop and "Drop" or ""
@@ -180,7 +179,7 @@ local function FillVendor(r, it)
     r.icon:Hide()
     r.left:ClearAllPoints()
     r.left:SetPoint("LEFT", 60, 0)
-    r.left:SetWidth(LIST - 68)
+    r.left:SetPoint("RIGHT", -8, 0)
     local more = #it.vendors - 1
     r.left:SetText(("%sVendor:|r %s, %s%s"):format(GREEN, it.vendors[1].name, Place(it.vendors[1]),
         more > 0 and GRAY .. ("  +%d more|r"):format(more) or ""))
@@ -214,9 +213,33 @@ end
 
 local AHEAD = { 3, 5, 10 }
 
+-- where the sizes the player gave the windows are kept
+function ns.WindowSizes()
+    IdiotPrepDB.windowSizes = IdiotPrepDB.windowSizes or {}
+    return IdiotPrepDB.windowSizes
+end
+
+-- What the quests of a zone still need that you can buy or gather before you go, or nil when nothing is known for it:
+-- { items = { { id, name, missing, vendor, price, unsure }, ... }, quests = how many need them }
+local shop
+function ns.ToBuy(zone)
+    if IdiotPrepDB.shopping == false or not ns.scanned then return nil end
+    if not shop then
+        shop = {}
+        for _, z in ipairs((ns.Zones())) do
+            local n = 0
+            for _, e in ipairs(z.quests) do if e.on and not e.collected then n = n + 1 end end
+            shop[z.id] = { items = ns.Missing({ z }, true), quests = n }
+        end
+    end
+    return shop[zone]
+end
+ns.OnUpdate(function() shop = nil end)
+
 local function Build()
     local S = IdiotSuiteStyle
-    win = S.Window({ name = "IdiotPrepWindow", w = W, h = H, title = "Idiot Leveling", footer = true })
+    win = S.Window({ name = "IdiotPrepWindow", w = W, h = H, title = "Shopping list by zone", footer = true,
+                     min = { 670, 320 }, sizes = ns.WindowSizes() })
     ns.win = win
     local body, foot = win.body, win.footer
 
@@ -257,13 +280,13 @@ local function Build()
     win.list:SetPoint("BOTTOMRIGHT", -13, 1)
     win.empty = S.Text(main, "normal", S.color.dim)
     win.empty:SetPoint("CENTER")
-    win.empty:SetWidth(LIST - 60)
+    win.empty:SetWidth(380)
     win.empty:SetJustifyH("CENTER")
     win.empty:SetSpacing(3)
 
     win.status = S.Text(body)
     win.status:SetPoint("BOTTOMLEFT", 12, 8)
-    win.status:SetWidth(W - 24)
+    win.status:SetPoint("RIGHT", -12, 0)
     win.status:SetWordWrap(false)
     win.vendor = Check(foot, "Skip vendor items", "skipVendor",
         "Leave items a vendor sells off the shopping list, so you don't overpay. They still show above.")
@@ -334,13 +357,14 @@ function ns.Refresh()
         local b = Row(win.zones, i, ZoneRow)
         b.zone = z.id
         b:SetPoint("TOPLEFT", 0, -(i - 1) * IdiotSuiteStyle.ROW)
+        b:SetPoint("RIGHT")
         local items, vendors = ns.Missing({ z })
         local ready = #items + vendors == 0
         b.name:SetText(z.name)
         b.count:SetText(ready and GREEN .. "Ready|r" or GRAY .. #z.quests .. (#z.quests == 1 and " quest|r" or " quests|r"))
     end
     HideFrom(win.zones, #zones + 1)
-    win.zones.child:SetSize(ZONE, math.max(#zones * IdiotSuiteStyle.ROW, 1))
+    win.zones.child:SetHeight(math.max(#zones * IdiotSuiteStyle.ROW, 1))
     local cur = win.current
     for i, z in ipairs(zones) do
         win.zones.rows[i]:Look(i, z == cur)
@@ -357,6 +381,7 @@ function ns.Refresh()
             n = n + 1
             local r = Row(win.list, n, QuestRow)
             r:SetPoint("TOPLEFT", 0, -y)
+            r:SetPoint("RIGHT")
             r:SetHeight(28)
             FillQuest(r, e)
             y = y + 28
@@ -366,6 +391,7 @@ function ns.Refresh()
                     n = n + 1
                     r = Row(win.list, n, QuestRow)
                     r:SetPoint("TOPLEFT", 0, -y)
+                    r:SetPoint("RIGHT")
                     n0 = n0 + 1
                     r:SetHeight(26)
                     r:Look(n0)
@@ -375,6 +401,8 @@ function ns.Refresh()
                         n = n + 1
                         r = Row(win.list, n, QuestRow)
                         r:SetPoint("TOPLEFT", 0, -y)
+                        r:SetPoint("RIGHT")
+                    r:SetPoint("RIGHT")
                         r:SetHeight(18)
                         r:Look(n0)
                         FillVendor(r, it)
@@ -385,7 +413,7 @@ function ns.Refresh()
         end
     end
     HideFrom(win.list, n + 1)
-    win.list.child:SetSize(LIST, math.max(y, 1))
+    win.list.child:SetHeight(math.max(y, 1))
     Button(win.send, "Send Zone", { cur }, canSend)
     Button(win.all, "Send All Zones", zones, canSend)
 end
@@ -400,6 +428,14 @@ SlashCmdList.IDIOTPREP = function(msg)
     if IdiotPrepDB.shopping == false then return IdiotSuiteButton.SayOff("Shopping lists by zone") end
     if not win then Build() end
     win:SetShown(not win:IsShown())
+end
+
+-- The list, open at a zone if one is given
+function ns.OpenShopping(zone)
+    if IdiotPrepDB.shopping == false then return IdiotSuiteButton.SayOff("Shopping lists by zone") end
+    if not win then Build() end
+    win.zone = zone or win.zone
+    if win:IsShown() then win:Raise(); ns.Refresh() else win:Show() end
 end
 
 function ns.TurnOnShopping(on)

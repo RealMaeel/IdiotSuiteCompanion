@@ -13,7 +13,8 @@ local function Levels(stay) return stay.from == stay.to and tostring(stay.from) 
 
 ---------------------------------------------------------------------------------------------- lists of lines
 
--- A line is { text, head = true, dim = true, icon = texture, item = id, spell = id, click = fn, selected = true, side = text }.
+-- A line is { text, head = true, dim = true, icon = texture, item = id, spell = id, click = fn, selected = true, side = text,
+-- button = { label, fn } }.
 -- Rows are made once and reused; each is as high as its text needs.
 local function LineRow(parent)
     local S = IdiotSuiteStyle
@@ -36,8 +37,9 @@ local function LineRow(parent)
     return r
 end
 
-local function Fill(list, lines, width)
+local function Fill(list, lines, guess)
     local S = IdiotSuiteStyle
+    local width = S.Wide(list, guess)
     list.rows = list.rows or {}
     local y = 0
     for i, line in ipairs(lines) do
@@ -63,6 +65,17 @@ local function Fill(list, lines, width)
         local h = math.max((r.text:GetStringHeight() or 12) + (line.head and 14 or 11), icon and 28 or 22)
         r:SetSize(width, h)
         r:SetPoint("TOPLEFT", 0, -y)
+        if line.button and not r.button then
+            r.button = S.Button(r, "", 130, 22, true)
+            r.button:SetPoint("BOTTOMLEFT", 10, 7)
+            r.button:SetScript("OnClick", function() r.line.button[2]() end)
+        end
+        if r.button then r.button:SetShown(line.button and true or false) end
+        if line.button then
+            r.button:SetText(line.button[1])
+            h = h + 30
+            r:SetHeight(h)
+        end
         if line.head then r:LookGroup() else r:Look(1, line.selected) end
         r:EnableMouse((line.click or line.item or line.spell) and true or false)
         r:Show()
@@ -75,12 +88,20 @@ end
 
 ---------------------------------------------------------------------------------------------- the route
 
+-- "3 items", or nil when there is nothing to buy for a zone
+local function Count(buy)
+    local n = buy and #buy.items or 0
+    return n > 0 and n .. (n == 1 and " item" or " items") or nil
+end
+local function StayShop(stay) return stay and not stay.grind and ns.ToBuy(stay.zone) or nil end
+
 local STOP = { finish = "Hand in ", start = "Take ", work = "" }
 
 local function StayLine(stay, key)
     local name = stay.grind and "Kill mobs" or G.ZoneName(stay.zone)
     return { text = name .. "\n" .. IdiotSuiteStyle.text.dim .. (stay.grind and "on the way" or ("%d %s"):format(stay.quests, stay.quests == 1 and "quest" or "quests"))
-                 .. ", about " .. Hours(stay.secs + stay.travel) .. "|r",
+                 .. ", about " .. Hours(stay.secs + stay.travel) .. "|r"
+                 .. (Count(StayShop(stay)) and "\n" .. IdiotSuiteStyle.text.need .. "Buy first: " .. Count(StayShop(stay)) .. "|r" or ""),
              side = Levels(stay), selected = win.chosen == key,
              click = function() win.chosen = key; ns.GuideRefresh() end }
 end
@@ -109,6 +130,25 @@ local function RouteList(plan)
     return lines, by[win.chosen]
 end
 
+-- what to buy before going to a zone, first of all, so that nobody has to know there is a list
+local function ShopLines(plan, stay, Add)
+    local T, buy = IdiotSuiteStyle.text, StayShop(stay)
+    if not buy then return end
+    if #buy.items == 0 then
+        return Add(T.good .. "+|r  You have every item you can bring along for the quests here.")
+    end
+    local there = ns.Route.HereZone(plan) == stay.zone
+    Add(there and "Still to buy for quests here" or "Buy before you go", { head = true, side = "auction house or vendor" })
+    for i, m in ipairs(buy.items) do
+        if i > 5 then break end
+        Add(("%d %s%s"):format(m.missing, m.name, m.unsure and T.dim .. "  check how many|r" or ""), { item = m.id,
+            side = m.vendor and "vendor" or m.price and "~" .. ns.Money(m.price * m.missing) or "no price" })
+    end
+    local more = #buy.items - 5
+    Add(("%sFor %d %s you can hand in with them.|r"):format(more > 0 and "and " .. more .. " more. " or "", buy.quests,
+        buy.quests == 1 and "quest" or "quests"), { dim = true, button = { "Open shopping list", function() ns.OpenShopping(stay.zone) end } })
+end
+
 local function StayDetail(plan, stay)
     local T, out = IdiotSuiteStyle.text, {}
     local function Add(text, more)
@@ -118,6 +158,7 @@ local function StayDetail(plan, stay)
     end
     local first = stay == plan.stays[1]
     Add(("%s, level %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stay.zone), Levels(stay)), { head = true })
+    ShopLines(plan, stay, Add)
     if first or win.chosen:find("^zone") then
         local why, ai = G.Reasons(plan, stay), false
         if first then why, ai = G.Why(plan, stay) end
@@ -206,12 +247,13 @@ local function Message(text, button, fn)
     win.empty:SetText(text)
     win.emptyButton:SetShown(button and true or false)
     if button then win.emptyButton:SetText(button); win.emptyButton:SetScript("OnClick", fn) end
-    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs, win.arrow }) do if f then f:Hide() end end
+    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs, win.arrow, win.shop }) do if f then f:Hide() end end
 end
 
 local function Build()
     local S = IdiotSuiteStyle
-    win = S.Window({ name = "IdiotLevelingGuide", w = W, h = H, title = "Leveling guide", footer = true })
+    win = S.Window({ name = "IdiotLevelingGuide", w = W, h = H, title = "Leveling guide", footer = true,
+                     min = { 640, 320 }, sizes = ns.WindowSizes(), resized = function() ns.GuideRefresh() end })
     win.tabs = S.Picker(win.body, { { "route", "Route" }, { "class", "Talents and spells" } }, function(key)
         win.tab = key
         ns.GuideRefresh()
@@ -228,6 +270,10 @@ local function Build()
         well.list:SetPoint("TOPLEFT", 1, -1)
         well.list:SetPoint("BOTTOMRIGHT", -10, 1)
     end
+    win.shop = S.Button(win.body, "", 150, 22)
+    win.shop:SetPoint("TOPRIGHT", -S.PAD, -8)
+    win.shop:SetScript("OnClick", function() ns.OpenShopping(win.shopZone) end)
+    S.Tip(win.shop, "Shopping list", "Quest items you can buy or gather before you go to a zone.")
     win.empty = S.Text(win.body, "normal", S.color.dim)
     win.empty:SetPoint("CENTER", 0, 20)
     win.empty:SetWidth(460)
@@ -274,6 +320,11 @@ local function ShowRoute()
     local lines, stay = RouteList(plan)
     Fill(win.leftWell.list, lines, LEFT - 12)
     Fill(win.rightWell.list, stay and StayDetail(plan, stay) or {}, W - LEFT - 3 * IdiotSuiteStyle.PAD - 12)
+    local count = Count(StayShop(stay))
+    win.shopZone = stay and stay.zone
+    win.shop:SetShown(IdiotPrepDB.shopping ~= false)
+    win.shop:SetText("Shopping list" .. (count and " (" .. count .. ")" or ""))
+    win.shop:SetPrimary(count ~= nil)
     local mine = G.Mine()
     local zone = stay and not stay.grind and win.chosen ~= "stay1" and stay.zone
     local open = false
@@ -303,6 +354,7 @@ end
 local function ShowClass()
     win.go:Hide()
     win.unskip:Hide()
+    win.shop:Hide()
     win.next:Hide()
     win.arrow:Hide()
     local page, class = G.ClassPage()
@@ -354,6 +406,10 @@ local function BuildBox()
     box.open = S.Button(box.body, "Whole route", 84, 18)
     box.open:SetPoint("RIGHT", box.skip, "LEFT", -6, 0)
     box.open:SetScript("OnClick", function() ns.GuideCommand("guide") end)
+    box.shop = S.Button(box.body, "", 76, 18, true)
+    box.shop:SetPoint("RIGHT", box.open, "LEFT", -6, 0)
+    box.shop:SetScript("OnClick", function() local _, stay = G.NextStop() ns.OpenShopping(stay and stay.zone) end)
+    S.Tip(box.shop, "Shopping list", "Quest items you can buy before you go to this zone.")
     local wait = 0
     box:SetScript("OnUpdate", function(self, elapsed)
         wait = wait - elapsed
@@ -390,6 +446,9 @@ local function ShowBox()
         box.text:SetText(stay and "Kill mobs near your level until new quests open." or not ns.Library() and "Needs the QuestieDB addon." or "")
     end
     box.skip:SetShown(stop and true or false)
+    local buy = StayShop(stay)
+    box.shop:SetShown(Count(buy) ~= nil)
+    box.shop:SetText("To buy: " .. (buy and #buy.items or 0))
     box:SetHeight(IdiotSuiteStyle.TITLE + 48 + (box.head:GetStringHeight() or 14) + (box.text:GetStringHeight() or 12))
     box:Show()
 end
@@ -403,8 +462,15 @@ function G.SetTracker(on)
     ns.GuideRefresh()
 end
 
+-- the shopping hints come from the list's own look through the quests
+local function LookForItems()
+    if IdiotPrepDB.shopping == false or ns.scanning or ns.scanned and not ns.stale then return end
+    if win and win:IsShown() or box and box:IsShown() then ns.Scan() end
+end
+
 function ns.GuideRefresh()
     ShowBox()
+    LookForItems()
     if not win or not win:IsShown() then return end
     win.tabs:Select(win.tab)
     if win.specs then win.specs:Hide() end
@@ -428,6 +494,8 @@ function ns.GuideCommand(cmd)
     win.tab = tab
     if win:IsShown() then ns.GuideRefresh() else win:Show() end
 end
+
+ns.OnUpdate(function() if G.On() then ns.GuideRefresh() end end)
 
 function ns.TurnOnGuide(on)
     IdiotPrepDB.guide = on

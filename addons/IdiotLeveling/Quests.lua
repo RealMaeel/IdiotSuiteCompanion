@@ -392,7 +392,8 @@ end
 
 -- What is still missing for the ticked quests in these zones, each item once. Second return: how many
 -- more only a vendor is needed for. unsure: the game didn't say how many the quest wants, so 1 is counted.
-function ns.Missing(zones)
+-- all: don't leave out what a vendor sells, whatever the player ticked.
+function ns.Missing(zones, all)
     local byItem, list = {}, {}
     for _, z in ipairs(zones) do
         for _, e in ipairs(z.quests) do
@@ -412,7 +413,7 @@ function ns.Missing(zones)
     for _, m in ipairs(list) do
         m.missing = m.wanted - m.have
         if m.missing > 0 then
-            if m.vendor and IdiotPrepDB.skipVendor then vendors = vendors + 1 else out[#out + 1] = m end
+            if m.vendor and IdiotPrepDB.skipVendor and not all then vendors = vendors + 1 else out[#out + 1] = m end
         end
     end
     table.sort(out, function(a, b) return a.name < b.name end)

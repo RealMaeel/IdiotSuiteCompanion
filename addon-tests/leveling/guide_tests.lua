@@ -21,6 +21,31 @@ local r = Row(win.rightWell.list, "Blade 501")
 r.scripts.OnEnter(r)
 check("the reward has its tooltip", T.tip == "item501")
 
+-- what to buy comes first
+check("nothing to buy: no hint, but the list has its button", not right:find("Buy ", 1, true) and win.shop.shown and win.shop.text == "Shopping list")
+do
+  local real = ns.ToBuy
+  ns.ToBuy = function(zone) return zone == 40 and { quests = 2, items = { { id = 7, name = "Silk Cloth", missing = 6, price = 100 }, { id = 8, name = "Red Dye", missing = 1, vendor = true } } } or { quests = 0, items = {} } end
+  ns.GuideRefresh()
+  check("a zone with things to buy says so in the route", Row(win.leftWell.list, "Westhill").text.text:find("Buy first: 2 items", 1, true) and not Row(win.leftWell.list, "Darkwood").text.text:find("Buy", 1, true))
+  check("one without says that you have it all", Texts(win.rightWell.list):find("You have every item", 1, true))
+  Row(win.leftWell.list, "Westhill").scripts.OnClick(Row(win.leftWell.list, "Westhill"))
+  local text = Texts(win.rightWell.list)
+  check("the zone itself starts with the items", text:find("\nBuy before you go\n6 Silk Cloth\n1 Red Dye\n", 1, true) and Row(win.rightWell.list, "Red Dye").side.text == "vendor", text)
+  local opened
+  local open = ns.OpenShopping
+  ns.OpenShopping = function(zone) opened = zone end
+  local last = Row(win.rightWell.list, "For 2 quests")
+  last.button.scripts.OnClick(last.button)
+  check("and a button to the list for that zone", opened == 40 and last.button.shown and win.shop.primary)
+  ns.OpenShopping, ns.ToBuy = open, real
+  IdiotPrepDB.shopping = false
+  ns.GuideRefresh()
+  check("without the shopping part there is no hint and no button", not win.shop.shown and not Texts(win.rightWell.list):find("Buy", 1, true))
+  IdiotPrepDB.shopping = nil
+  ns.GuideRefresh()
+end
+
 -- the player's choice
 r = Row(win.leftWell.list, "Westhill")
 r.scripts.OnClick(r)
