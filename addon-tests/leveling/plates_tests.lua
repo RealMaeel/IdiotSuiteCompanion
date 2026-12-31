@@ -26,7 +26,7 @@ methods = {
   SetTexture = function(s, t) s._tex = t end,
   RegisterEvent = function(s, e) s._events = s._events or {}; s._events[e] = true end,
   GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end, GetFrameLevel = function() return 1 end,
-  CreateFontString = function() local f = Magic(); FONTS[#FONTS + 1] = f; return f end, CreateTexture = function() return Magic() end,
+  CreateFontString = function() local f = Magic(); FONTS[#FONTS + 1] = f; return f end, CreateTexture = function() return Magic() end, SetTexCoord = function() end, SetColorTexture = function() end,
 }
 frames = {}
 FONTS = {}
@@ -109,6 +109,9 @@ local function IconOn(u)
   for _, c in ipairs(PLATES[u]._kids) do if c._plate and c.tex then return c._shown end end
   return false
 end
+local function Sign(u)
+  for _, c in ipairs(PLATES[u]._kids) do if c._plate and c.tex and c._shown then return c.tex._tex:match("[%w_]+$") end end
+end
 local function Obj(text) return { type = 8, leftText = text } end
 local function Tick(n) CLOCK = CLOCK + (n or 0.5); ns.Plates.ticker._OnUpdate(ns.Plates.ticker, 0.5) end
 UnitSelectionColor = function(u) local c = SELECT[u] or { 1, 0, 0 } return c[1], c[2], c[3] end
@@ -147,7 +150,7 @@ PETTHREAT.nameplate2, TARGET = nil, "nameplate2"; Fire("PLAYER_TARGET_CHANGED")
 check("my target shows", Bar(2) == 1)
 TARGET = nil
 INSTANCE = true; Tick()
-check("names are the game's own again inside instances", Name(1) == "1,1,1")
+check("names keep their color where bars show", Name(1) == "1,0,0")
 check("bars are back inside instances", Bar(1) == 1 and Bar(2) == 1)
 INSTANCE = false; Tick()
 SlashCmdList.IDIOTPREP("bars always")
@@ -155,13 +158,25 @@ check("changing to always: everything hidden once", PLATES.nameplate1.UnitFrame.
 SlashCmdList.IDIOTPREP("bars combat")
 check("and back: the name is there, the bar isn't", PLATES.nameplate1.UnitFrame._alpha == 1 and Bar(1) == 0)
 SlashCmdList.IDIOTPREP("bars show")
+check("also with all bars on", Name(1) == "1,0,0")
+PROXIES["IDIOTLEVELING_QUESTICONS"].set(false); Tick()
+check("icons off and bars on: nameplates are the game's own", Name(1) == "1,1,1")
+PROXIES["IDIOTLEVELING_QUESTICONS"].set(true); Tick()
 check("bars still visible", PLATES.nameplate1.UnitFrame._alpha == 1 and Bar(1) == 1)
+check("crossed swords for a kill", Sign("nameplate1") == "Ability_DualWield")
 QUEST.nameplate1[2] = Obj("Boar slain: 8/8")
 Fire("QUEST_LOG_UPDATE"); Tick()
 check("icon gone when that part is done", not IconOn("nameplate1"))
 QUEST.nameplate1[3] = Obj("Tusk: 1/4")
 Fire("QUEST_LOG_UPDATE"); Tick()
 check("...but not while another part still needs it", IconOn("nameplate1"))
+C_QuestLog = { GetNumQuestLogEntries = function() return 1 end, GetInfo = function() return { questID = 5 } end,
+  GetQuestObjectives = function() return { { type = "monster", text = "8/8 Boar slain" }, { type = "item", text = "1/4 Tusk" } } end }
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("a bag for something it drops", Sign("nameplate1") == "INV_Misc_Bag_10")
+QUEST.nameplate1[2] = Obj("Boar slain: 3/8"); Fire("QUEST_LOG_UPDATE"); Tick()
+check("needed for both: the bag", Sign("nameplate1") == "INV_Misc_Bag_10")
+QUEST.nameplate1[2], C_QuestLog = Obj("Boar slain: 8/8"), nil
 QUEST.nameplate1[3] = nil
 Fire("QUEST_LOG_UPDATE"); QUEST.nameplate1[3] = Obj("Tusk: 1/4"); Tick(); QUEST.nameplate1[3] = nil; Tick(2.5)
 check("a tooltip that lags behind the quest log is read again", not IconOn("nameplate1"))
@@ -177,11 +192,12 @@ check("mob hidden from addons: keeps what it knew", IconOn("nameplate1"))
 PLATES.nameplate1._guid = MOB:format(11)
 
 -- Questie: its knowledge as a fallback, its icon out of the way
-Questie = { API = { isReady = true, GetQuestObjectiveIconForUnit = function(g) return g == MOB:format(12) and "icon" or nil end } }
+Questie = { API = { isReady = true, GetQuestObjectiveIconForUnit = function(g) return g == MOB:format(12) and "Interface\\Addons\\Questie\\Icons\\loot.blp" or nil end } }
 local dot = Magic(); dot._shown, dot.Icon, dot.lastIcon = true, Magic(), "icon"
 table.insert(PLATES.nameplate2._kids, dot)
 Fire("QUEST_LOG_UPDATE"); Tick()
 check("Questie is asked when the tooltip says nothing", IconOn("nameplate2") and not IconOn("nameplate1"))
+check("...and says it is loot", Sign("nameplate2") == "INV_Misc_Bag_10")
 check("Questie's own icon is invisible under ours", dot._alpha == 0)
 PROXIES["IDIOTLEVELING_QUESTICONS"].set(false); Tick()
 check("setting off: ours gone, Questie's back", not IconOn("nameplate2") and dot._alpha == 1)
@@ -251,6 +267,7 @@ COMBAT = false; Tick()
 check("...friendly NPC nameplates on after it", CVARS.nameplateShowFriendlyNpcs == "1" and st.raised)
 Friend(11, 501); Friend(12, 502); Friend(13, 503)
 check("the escorted character is marked, other quest givers aren't", IconOn("nameplate11") and not IconOn("nameplate12") and not IconOn("nameplate13"))
+check("with a shield", Sign("nameplate11") == "INV_Shield_06")
 check("their bar shows, bars that are only there for the escort don't", Alpha(11) == 1 and Alpha(12) == 0 and Alpha(13) == 0)
 FAILED[74] = true; Fire("QUEST_LOG_UPDATE"); Tick()
 check("failed: icon gone, game setting put back", not IconOn("nameplate11") and CVARS.nameplateShowFriendlyNpcs == "0" and not st.raised)

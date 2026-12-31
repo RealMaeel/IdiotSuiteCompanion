@@ -66,6 +66,13 @@ ev:SetScript("OnEvent", function(_, event, ...)
 end)
 ns.MarkEvents = ev
 
+-- one picture per kind of work, the same on nameplates and in the guide. No "!" or "?": those are the game's quest givers.
+ns.SIGNS = {
+    kill = "Interface\\Icons\\Ability_DualWield",
+    loot = "Interface\\Icons\\INV_Misc_Bag_10",
+    escort = "Interface\\Icons\\INV_Shield_06",
+}
+
 ns.MARKS = {
     questIcons = true,     -- a small icon on the nameplates of mobs your quests still need
     questIconSize = 20,    -- the game's own raid marks are 22
