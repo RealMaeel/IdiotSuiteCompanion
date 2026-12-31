@@ -179,6 +179,13 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the
   pick again, shows only reasons that are true, and never lets it move the player out of a zone they've started or override their own pick.
   `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box.
+- **Selling tips in the bags** (`IdiotGear/Bags.lua`): an icon per item for sell, auction, send to another character or keep, with the
+  reason in the tooltip. Fixed rules decide in the game, so tips follow each looted item at once; no AI, because every answer can be looked
+  up. Pawn scores the item for this character and, with the scales and gear saved at each character's last login, for the others on the
+  same realm and faction. The auction limit is compared with what auctioning pays on top of the vendor price, after the 5% cut. Before
+  something is called sellable it is checked against QuestieDB's quests (read at run time), item and equipment sets, "Use:" effects and
+  a short list of known secrets; rare soulbound gear new in Forever is kept. In doubt it shows nothing. It never sells or mails.
+  Full bags offer to delete the cheapest item marked for the vendor, below rare quality and only on a click.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
   and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the

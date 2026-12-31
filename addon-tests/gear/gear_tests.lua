@@ -21,6 +21,10 @@ function UnitName() return "Testy Shaman" end
 function UnitClass() return "Shaman", "SHAMAN" end
 function UnitRace() return "Tauren", "Tauren" end
 function UnitLevel() return 22 end
+function UnitGUID() return "P-1" end
+function GetRealmName() return "Testrealm" end
+function UnitFactionGroup() return "Horde" end
+C_Container = { GetContainerNumFreeSlots = function() return 5, 0 end }
 function time() return 1797700000 end
 function date(fmt, t) return "Dec 20 00:00" end
 function strsplit(sep, s)
@@ -120,6 +124,7 @@ load("Pawn.lua")
 check(pawn.providers.IdiotSuite ~= nil, "registers Pawn provider at load")
 load("SetBonus.lua")
 load("Picks.lua")
+load("Bags.lua")
 load("Options.lua")
 check(settingsRegistered and settingsRegistered.GetID() == "Idiot Gear", "options panel registered")
 local panel = settingsRegistered.panel
@@ -210,9 +215,9 @@ panel.scripts.OnShow()
 check(true, "options panel refreshes without errors")
 -- weapon checkboxes: uncheck 2H -> Pawn told to hide 2H upgrades for our scale
 local boxes = {}
-for _, f in ipairs(frames) do if f.scripts.OnClick then boxes[#boxes + 1] = f end end
+for _, f in ipairs(frames) do if f.scripts.OnClick and f ~= ns.Bags.catcher then boxes[#boxes + 1] = f end end
 panel.scripts.OnShow()
-local twoHandBox = boxes[#boxes - 1]
+local twoHandBox = boxes[#boxes - 2]               -- then set bonuses, then the bags-full window
 twoHandBox:SetChecked(false)
 twoHandBox.scripts.OnClick(twoHandBox)
 check(weaponSets[2] == false and weaponSets[1] == true, "2H checkbox sets Pawn's 2H upgrade option only")
