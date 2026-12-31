@@ -132,7 +132,7 @@ Good to know: times are estimates. Quests for a group or a dungeon aren't part o
 
 **On the talent window itself.** Open the game's own talents (N): the talent to take next has a blue border. With points to spend it says "Take" and how many; without, it says at which level. The marks move on as you place points. The button at the bottom left shows which spec is followed; click it for another. You always spend the points yourself. With dual spec, each set of talents remembers its own choice.
 
-**Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. When many mobs are around, their bars are hidden and just the quest icons stay. `/ilevel bars always` hides the bars all the time, and `/ilevel bars show` never. Your target and mobs fighting you always keep their bars. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. A character you escort gets a bigger icon until the quest is done or failed; for that, the addon turns on WoW's friendly NPC nameplates during the escort and off again afterwards. None of this works inside instances.
+**Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. Health bars show only on your target and on mobs fighting you, so they don't block the view; the other mobs keep just their names. `/ilevel bars crowd` hides bars and names when many mobs are around instead, `/ilevel bars always` hides both all the time, and `/ilevel bars show` shows everything. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. A character you escort gets a bigger icon until the quest is done or failed; for that, the addon turns on WoW's friendly NPC nameplates during the escort and off again afterwards. None of this works inside instances.
 
 **Shopping lists.** Press **Shopping list** in the leveling guide, or type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
 
@@ -150,7 +150,7 @@ The lists need the QuestieDB addon, and Auctionator for prices and lists.
 | `/ilevel arrow` | Turn the arrow to the next stop on or off |
 | `/ilevel` | Open the shopping lists |
 | `/ilevel bars` | Hide nameplate bars, or show them again |
-| `/ilevel bars crowd`, `always`, `show` | Hide them in crowds, always, or never |
+| `/ilevel bars combat`, `crowd`, `always`, `show` | Health bars only in combat, bars and names hidden in crowds, always, or never |
 | `/ilevel options` | Open the settings |
 
 ## Idiot Professions

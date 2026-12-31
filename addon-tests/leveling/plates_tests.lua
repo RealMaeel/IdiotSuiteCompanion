@@ -75,7 +75,7 @@ PLATES, QUEST, THREAT = {}, {}, {}
 local function Kids(p) return function() return table.unpack(p._kids) end end
 local function Plate(unit, guid)
   local p, uf = Magic(), Magic()
-  uf.HealthBarsContainer, uf.RaidTargetFrame = Magic(), Magic()
+  uf.HealthBarsContainer, uf.PlayerLevelDiffFrame, uf.LevelFrame, uf.RaidTargetFrame, uf.name = Magic(), Magic(), Magic(), Magic(), Magic()
   uf.RaidTargetFrame.SetIgnoreParentAlpha = function(f, v) f._ignore = v end
   p.UnitFrame, p._guid, p._kids = uf, guid, {}
   p.GetChildren = Kids(p)
@@ -89,7 +89,8 @@ UnitName = function(u) if u == "player" then return "Some", "Body" end return re
 UnitIsPlayer = function(u) if PLATES[u] then return PLATES[u]._player or false end return realPlayer(u) end
 UnitCanAttack = function(_, u) return not PLATES[u]._friend end
 UnitIsUnit = function(u) return u == TARGET end
-UnitThreatSituation = function(_, u) return THREAT[u] end
+UnitThreatSituation = function(who, u) if who == "pet" then return PETTHREAT[u] end return THREAT[u] end
+PETTHREAT = {}
 UnitAffectingCombat = function() return true end
 INSTANCE = false
 IsInInstance = function() return INSTANCE end
@@ -112,13 +113,31 @@ local function Obj(text) return { type = 8, leftText = text } end
 local function Tick(n) CLOCK = CLOCK + (n or 0.5); ns.Plates.ticker._OnUpdate(ns.Plates.ticker, 0.5) end
 Load()
 local st = IdiotPrepDB.marks
-check("bars hide in crowds as it comes", st.hideBars == "crowd" and st.questIcons)
+check("bars only in combat as it comes", st.hideBars == "combat" and st.questIcons)
 
 Plate("nameplate1", MOB:format(11)); QUEST.nameplate1 = { { type = 17, leftText = "Boars" }, Obj("Boar slain: 3/8") }
 Plate("nameplate2", MOB:format(12))
 Fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
 check("icon on a needed mob, not on another", IconOn("nameplate1") and not IconOn("nameplate2"))
-check("bars still visible", PLATES.nameplate1.UnitFrame._alpha == 1)
+local function Bar(i) return PLATES["nameplate" .. i].UnitFrame.HealthBarsContainer._alpha end
+local function Box(i) return PLATES["nameplate" .. i].UnitFrame.PlayerLevelDiffFrame._alpha end
+check("not fighting: no health bar or level box, the rest stays", Bar(1) == 0 and Box(1) == 0 and PLATES.nameplate1.UnitFrame._alpha == 1)
+THREAT.nameplate1 = 1; Fire("PLAYER_REGEN_DISABLED")
+check("a fight starts: that mob's bar shows at once, others stay hidden", Bar(1) == 1 and Box(1) == 1 and Bar(2) == 0)
+THREAT.nameplate1, PETTHREAT.nameplate2 = nil, 1; Tick()
+check("fight over: hidden again; a mob on my pet shows", Bar(1) == 0 and Bar(2) == 1)
+PETTHREAT.nameplate2, TARGET = nil, "nameplate2"; Fire("PLAYER_TARGET_CHANGED")
+check("my target shows", Bar(2) == 1)
+TARGET = nil
+INSTANCE = true; Tick()
+check("bars are back inside instances", Bar(1) == 1 and Bar(2) == 1)
+INSTANCE = false; Tick()
+SlashCmdList.IDIOTPREP("bars always")
+check("changing to always: everything hidden once", PLATES.nameplate1.UnitFrame._alpha == 0 and Bar(1) == 1)
+SlashCmdList.IDIOTPREP("bars combat")
+check("and back: the name is there, the bar isn't", PLATES.nameplate1.UnitFrame._alpha == 1 and Bar(1) == 0)
+SlashCmdList.IDIOTPREP("bars show")
+check("bars still visible", PLATES.nameplate1.UnitFrame._alpha == 1 and Bar(1) == 1)
 QUEST.nameplate1[2] = Obj("Boar slain: 8/8")
 Fire("QUEST_LOG_UPDATE"); Tick()
 check("icon gone when that part is done", not IconOn("nameplate1"))
@@ -243,7 +262,7 @@ Load()
 check("Mob Stats was off: no icons, bars shown", IdiotPrepDB.marks.questIcons == false and IdiotPrepDB.marks.hideBars == "show")
 IdiotPrepDB, IdiotCheckMobStatsDB = { marks = { questIcons = true, hideBars = "show", questIconSize = 14 } }, nil
 Load()
-check("never tried hiding bars: gets the new start", IdiotPrepDB.marks.hideBars == "crowd" and IdiotPrepDB.marks.questIconSize == 20)
+check("never tried hiding bars: gets the new start", IdiotPrepDB.marks.hideBars == "combat" and IdiotPrepDB.marks.questIconSize == 20)
 ns.Plates.SetBars("show"); IdiotPrepDB.marks.questIconSize = 14; Load()
 check("a size of 14 chosen later sticks", IdiotPrepDB.marks.questIconSize == 14)
 check("...but a choice for showing them sticks", IdiotPrepDB.marks.hideBars == "show")

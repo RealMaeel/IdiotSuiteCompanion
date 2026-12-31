@@ -69,7 +69,7 @@ ns.MarkEvents = ev
 ns.MARKS = {
     questIcons = true,     -- a small icon on the nameplates of mobs your quests still need
     questIconSize = 20,    -- the game's own raid marks are 22
-    hideBars = "crowd",    -- nameplate bars: "show", "crowd" (hide in a crowd) or "always" (hide)
+    hideBars = "combat",   -- nameplate bars: "combat" (only on mobs you fight, names stay), "crowd" (hide in a crowd), "always" (hide) or "show"
     crowdSize = 6,         -- this many mobs in view is a crowd
 }
 

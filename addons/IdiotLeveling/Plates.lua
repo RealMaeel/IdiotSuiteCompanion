@@ -1,7 +1,7 @@
 -- Idiot Leveling: nameplates
 --   * a small icon on mobs your quests still need, gone once that part of the quest is done
 --   * the same icon on a friendly character you escort, until that quest is done or failed
---   * hide the bars of the other mobs, only in a crowd (as it comes) or always, so they don't block the view
+--   * show health bars only on mobs you fight (as it comes; names stay), or hide bars and names in a crowd or always, so they don't block the view
 -- Bars are made invisible (alpha 0), nothing else about them changes, so they come straight back. The one game setting it
 -- touches is friendly NPC nameplates: on during an escort, back off after it, with the other friendly bars hidden.
 -- The icon sits on the nameplate itself, not on the bars, so it stays when they go. Kept visible: your
@@ -173,7 +173,7 @@ local function ShowIcon(st)
   local size = s.questIconSize * (st.escort and 1.5 or 1) -- one to keep in sight, not one of many
   f:SetSize(size, size)
   f:ClearAllPoints()
-  local bar = not st.hidden and st.uf and st.uf.HealthBarsContainer
+  local bar = st.hidden ~= "all" and st.uf and st.uf.HealthBarsContainer
   -- above the name: beside the bar are the level box, raid marks and the elite dragon
   if bar then f:SetPoint("BOTTOM", st.uf.name or bar, "TOP", 0, 2) else f:SetPoint("CENTER", st.plate, "CENTER") end
   f:Show()
@@ -181,14 +181,21 @@ local function ShowIcon(st)
 end
 
 ---------------------------------------------------------------- the bars
+-- hide: false, "bar" (health bar and level box, the name stays) or "all"
+local BAR = { "HealthBarsContainer", "PlayerLevelDiffFrame", "LevelFrame" }
 local function SetHidden(st, hide)
   local uf = st.uf
   if not uf or not (hide or st.hidden) then return end
-  pcall(uf.SetAlpha, uf, hide and 0 or 1) -- again on every pass: the game sets it back now and then
+  -- again on every pass: the game sets it back now and then
+  pcall(uf.SetAlpha, uf, hide == "all" and 0 or 1)
+  for _, key in ipairs(BAR) do
+    local part = uf[key]
+    if part then pcall(part.SetAlpha, part, hide == "bar" and 0 or 1) end
+  end
   if st.hidden == hide then return end
   st.hidden = hide
   local mark = uf.RaidTargetFrame
-  if mark and mark.SetIgnoreParentAlpha then pcall(mark.SetIgnoreParentAlpha, mark, hide) end
+  if mark and mark.SetIgnoreParentAlpha then pcall(mark.SetIgnoreParentAlpha, mark, hide == "all") end
 end
 
 local function IsMob(unit)
@@ -202,8 +209,12 @@ local function IsTarget(unit, st)
 end
 
 local function FightsMe(unit)
-  local ok, threat = pcall(UnitThreatSituation, "player", unit)
-  if ok and not ns.issecret(threat) then return threat ~= nil end
+  local known = true
+  for _, who in ipairs({ "player", "pet" }) do
+    local ok, threat = pcall(UnitThreatSituation, who, unit)
+    if not ok or ns.issecret(threat) then known = false elseif threat ~= nil then return true end
+  end
+  if known then return false end
   return ns.Read(UnitAffectingCombat, unit) and true or false -- can't tell who it fights: keep its bar
 end
 
@@ -222,7 +233,8 @@ function P.Refresh()
   for unit in pairs(units) do if IsMob(unit) then mobs = mobs + 1 end end
   -- leaves the crowd 2 mobs lower than it enters it, so bars don't flicker at the edge
   crowded = mobs >= (crowded and math.max(1, s.crowdSize - 2) or s.crowdSize)
-  local hiding = not InInstance() and (s.hideBars == "always" or (s.hideBars == "crowd" and crowded))
+  local mode = not InInstance() and s.hideBars
+  local hiding = mode == "combat" and "bar" or (mode == "always" or (mode == "crowd" and crowded)) and "all"
 
   for unit, st in pairs(units) do
     local mob = IsMob(unit)
@@ -233,8 +245,8 @@ function P.Refresh()
       st.extra = npc and s.raised and not st.escort -- only there because of the escort
     elseif s.questIcons and (scan or st.need == nil) then Scan(unit, st) end
     if mob then st.escort, st.extra = false, false end
-    local hide = st.extra or (hiding and mob and not FightsMe(unit))
-    SetHidden(st, (hide and not IsTarget(unit, st)) and true or false)
+    local hide = st.extra and "all" or (mob and hiding and not FightsMe(unit) and hiding)
+    SetHidden(st, hide and not IsTarget(unit, st) and hide or false)
     ShowIcon(st)
   end
 end
@@ -258,17 +270,18 @@ local function Added(unit)
   P.Refresh()
 end
 
--- /ilevel bars [show|crowd|always]; without a word it switches between showing them and the last way of hiding them
+-- /ilevel bars [combat|crowd|always|show]; without a word it switches between showing them and the last way of hiding them
 function P.Command(word)
   local s = IdiotPrepDB.marks
   if word == "hide" then word = "always" elseif word == "off" then word = "show" end
-  if word == "" then word = s.hideBars == "show" and (s.lastHide or "crowd") or "show" end
-  if word ~= "show" and word ~= "crowd" and word ~= "always" then
-    ns.Print("/ilevel bars - switch;  /ilevel bars crowd | always | show")
+  if word == "" then word = s.hideBars == "show" and (s.lastHide or "combat") or "show" end
+  if word ~= "show" and word ~= "combat" and word ~= "crowd" and word ~= "always" then
+    ns.Print("/ilevel bars - switch;  /ilevel bars combat | crowd | always | show")
     return
   end
   P.SetBars(word)
   ns.Print(word == "show" and "nameplate bars: shown." or word == "always" and "nameplate bars: hidden."
+    or word == "combat" and "nameplate bars: only on your target and mobs fighting you."
     or format("nameplate bars: hidden when %d or more mobs are in view.", s.crowdSize))
 end
 
@@ -284,6 +297,7 @@ function P.Init()
   ns.On("NAME_PLATE_UNIT_ADDED", Added)
   ns.On("NAME_PLATE_UNIT_REMOVED", Removed)
   ns.On("PLAYER_TARGET_CHANGED", P.Refresh)
+  ns.On("PLAYER_REGEN_DISABLED", P.Refresh) -- a fight starts: show that bar at once
   for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
     ns.On(e, function() pending = true end)
   end
