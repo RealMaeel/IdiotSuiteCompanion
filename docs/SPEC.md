@@ -55,11 +55,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Mob Stats, one set of numbers:** Idiot Combat's HP and mana numbers win on the target frame. The game's and other
   addons' numbers on those bars are made invisible while ours show; no game setting is changed.
 - **Quest icons on nameplates** (Idiot Leveling, `Plates.lua`): a small icon on mobs the player's quests still need, removed when
-  that part is done. The game's own unit tooltip says so; Questie's public API is asked where it says nothing. The game's
+  that part is done: crossed swords to kill, a bag to loot, a shield for an escort (`ns.SIGNS`, shared with the guide). Never "!" or
+  "?", which mean quest givers. The game's own unit tooltip says so; Questie's public API is asked where it says nothing. The game's
   raid marks aren't used: addons can't place them on their own, and there are only 8. Questie's nameplate icon is made
   invisible while ours shows. Health bars show only on mobs the player fights (default; names stay), or bars and names are
   hidden in crowds, always or never, by making them invisible: the target, mobs fighting the player, players and raid marks stay, and nothing is hidden inside instances.
-  With only-in-combat, mob names are colored like the game's floating names (hostile red, neutral yellow, tagged grey), because
+  Mob names are colored like the game's floating names (hostile red, neutral yellow, tagged grey), because
   the game writes them white on a nameplate and leaves the color to the bar.
   The guide window has one tick for it. When nameplates are off and a quest needs mobs, the addon asks once per login whether to
   turn them on, and the guide window shows a button for it; nothing changes without a click.

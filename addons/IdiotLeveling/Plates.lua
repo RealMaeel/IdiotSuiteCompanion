@@ -1,5 +1,5 @@
 -- Idiot Leveling: nameplates
---   * a small icon on mobs your quests still need, gone once that part of the quest is done
+--   * a small sign on mobs your quests still need: swords to kill, a bag to loot; gone once that part is done
 --   * the same icon on a friendly character you escort, until that quest is done or failed
 --   * show health bars only on mobs you fight (as it comes; names stay), or hide bars and names in a crowd or always, so they don't block the view
 -- Bars are made invisible (alpha 0), nothing else about them changes, so they come straight back. The one game setting it
@@ -10,7 +10,7 @@ local _, ns = ...
 local P = {}
 ns.Plates = P
 
-local units = {}  -- nameplate unit -> { plate, uf = its bars, need = a quest needs it, hidden, muted = Questie icon }
+local units = {}  -- nameplate unit -> { plate, uf = its bars, need = "kill", "loot", "escort" or false, hidden, muted = Questie icon }
 local icons = setmetatable({}, { __mode = "k" }) -- plate -> our icon
 local crowded = false
 local pending, lateScan = false, nil
@@ -26,7 +26,29 @@ local function Unfinished(text)
   return not pct or tonumber(pct) < 100
 end
 
--- the game's own tooltip lists the quest parts a mob counts for. nil: no quest lines, or the game won't say
+-- "Boar slain: 3/8" and "3/8 Boar slain" are the same part
+local function Bare(text)
+  return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%d+%s*/%s*%d+", ""):gsub("^[%s%-:]+", ""):gsub("[%s:]+$", ""))
+end
+
+-- quest part -> "loot", for the parts that are about an item; the tooltip only gives the text
+local loot = {}
+local function ReadLoot()
+  loot = {}
+  local L = C_QuestLog
+  if not (L and L.GetNumQuestLogEntries and L.GetInfo and L.GetQuestObjectives) then return end
+  for i = 1, ns.Read(L.GetNumQuestLogEntries) or 0 do
+    local info = ns.Read(L.GetInfo, i)
+    if info and not info.isHeader and info.questID then
+      for _, o in ipairs(ns.Read(L.GetQuestObjectives, info.questID) or {}) do
+        if o.type == "item" and type(o.text) == "string" then loot[Bare(o.text)] = true end
+      end
+    end
+  end
+end
+
+-- the game's own tooltip lists the quest parts a mob counts for: "kill" or "loot" (loot says more: it takes a kill too),
+-- false when all are done. nil: no quest lines, or the game won't say
 local function FromTooltip(unit)
   local T = Enum and Enum.TooltipDataLineType
   if not (T and C_TooltipInfo and C_TooltipInfo.GetUnit) then return nil end
@@ -42,8 +64,9 @@ local function FromTooltip(unit)
     if kind == T.QuestTitle then mine = true
     elseif kind == T.QuestPlayer then mine = text == first or text == full -- in a group: whose progress follows
     elseif kind == T.QuestObjective and mine and type(text) == "string" then
-      if Unfinished(text) then return true end
-      found = false
+      if not Unfinished(text) then found = found or false
+      elseif loot[Bare(text)] then return "loot"
+      else found = "kill" end
     end
   end
   return found
@@ -53,7 +76,8 @@ end
 local function FromQuestie(guid)
   local api = type(Questie) == "table" and Questie.API
   if type(api) ~= "table" or not api.isReady or not api.GetQuestObjectiveIconForUnit then return false end
-  return ns.Read(api.GetQuestObjectiveIconForUnit, guid) ~= nil
+  local icon = ns.Read(api.GetQuestObjectiveIconForUnit, guid)
+  return icon ~= nil and (tostring(icon):lower():find("loot", 1, true) and "loot" or "kill")
 end
 
 local function Scan(unit, st)
@@ -139,9 +163,13 @@ local function Icon(plate)
     f = CreateFrame("Frame", nil, plate)
     f:SetFrameStrata("HIGH")
     f:EnableMouse(false)
+    local edge = f:CreateTexture(nil, "BACKGROUND")
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0, 0, 0, 1)
     f.tex = f:CreateTexture(nil, "OVERLAY")
     f.tex:SetAllPoints()
-    if not pcall(f.tex.SetAtlas, f.tex, "QuestNormal") then f.tex:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon") end
+    f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     icons[plate] = f
   end
   return f
@@ -172,6 +200,7 @@ local function ShowIcon(st)
   local f = Icon(st.plate)
   local size = s.questIconSize * (st.escort and 1.5 or 1) -- one to keep in sight, not one of many
   f:SetSize(size, size)
+  f.tex:SetTexture(ns.SIGNS[st.need])
   f:ClearAllPoints()
   local bar = st.hidden ~= "all" and st.uf and st.uf.HealthBarsContainer
   -- above the name: beside the bar are the level box, raid marks and the elite dragon
@@ -203,7 +232,7 @@ local function IsMob(unit)
 end
 
 -- The game's floating names say red, yellow or grey; on a nameplate it writes them white and leaves that to the bar.
--- With the bar gone the name has to say it, and keeps doing so in a fight, so names don't change color back and forth.
+-- Here it keeps the floating name's color, with or without a bar, so names don't change color back and forth.
 local plateOf = setmetatable({}, { __mode = "k" }) -- the bars' frame -> unit, while we color that name
 local function Paint(unit, name)
   if ns.Read(UnitIsTapDenied, unit) or ns.Read(UnitIsDead, unit) then return pcall(name.SetVertexColor, name, 0.5, 0.5, 0.5) end
@@ -320,7 +349,7 @@ function P.Refresh()
   local scan = pending or (lateScan and now >= lateScan)
   if pending then lateScan = now + 2 elseif scan then lateScan = nil end -- once more: tooltips can lag behind the quest log
   pending = false
-  if scan then ReadEscorts(); P.ready = true end
+  if scan then ReadEscorts(); ReadLoot(); P.ready = true end
   if P.ready then FriendlyPlates(s) end -- not before the quest log is there
 
   local mobs = 0
@@ -335,13 +364,13 @@ function P.Refresh()
     if not mob then
       local npc = not ns.Read(UnitIsPlayer, unit) and ns.NpcIdFromGUID(ns.Read(UnitGUID, unit))
       st.escort = npc and escorts[npc] or false
-      st.need = st.escort
+      st.need = st.escort and "escort" or false
       st.extra = npc and s.raised and not st.escort -- only there because of the escort
     elseif s.questIcons and (scan or st.need == nil) then Scan(unit, st) end
     if mob then st.escort, st.extra = false, false end
     local hide = st.extra and "all" or (mob and hiding and not FightsMe(unit) and hiding)
     SetHidden(st, hide and not IsTarget(unit, st) and hide or false)
-    ColorName(unit, st, mode == "combat" and mob)
+    ColorName(unit, st, mob and (s.questIcons or s.hideBars ~= "show"))
     ShowIcon(st)
   end
 end
