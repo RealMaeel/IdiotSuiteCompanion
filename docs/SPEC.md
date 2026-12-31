@@ -20,6 +20,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Idiot Leveling (quest shopping lists, quest icons and nameplate bars) and Idiot Professions (materials, plans, profession
   leveling). They replace seven whose names didn't say what they were for. An addon made of two parts keeps each in a
   folder and a Lua table of its own (`Filter/`, `Notes/`, `Range/`, `MobStats/`). Saved variables and old commands kept their names.
+- **Choosing addons and parts:** setup and the Addons tab have a tick per addon. Unticking one takes its folder out (WoW closed)
+  into the companion's backup; the game keeps its saved data, and installing it again brings back what the companion had written.
+  Automatic updates never install an addon the player doesn't have. In the game, one page (Options > AddOns > Idiot Suite) has a
+  switch for each addon's main parts, all on by default. Kept simple on purpose: two to four switches per addon, no switch for a
+  detail; those stay in each part's own options. An addon lists its parts in `Parts.lua` with `IdiotSuiteButton.AddPart`. A part
+  that is off shows nothing, does no work and keeps its saved data; its command says how to turn it on (`IdiotSuiteButton.SayOff`).
 - **Moving from the seven** (`core/regroup.py`): with WoW closed, the companion backs up, puts the old saved data together under
   the new addons' names, brings over what it learned, and takes the old folders out, because old and new must never load
   together. If a step fails the old addons go back. A half the player didn't have starts turned off, so nobody gets chat

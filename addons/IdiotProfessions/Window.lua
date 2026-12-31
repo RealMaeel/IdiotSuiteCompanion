@@ -178,6 +178,7 @@ function ns.RefreshWindow()
     win.status:SetText(all > #found and ("%d items, first %d shown"):format(all, #found)
         or all == 1 and "1 item" or all .. " items")
     win.chars:SetText(ns.CharacterText())
+    win.plan:SetShown(IdiotStashDB.shopPlan ~= false)
     for _, box in ipairs(win.checks) do box:SetChecked(IdiotStashDB[box.key]) end
 end
 ns.OnUpdate(function()

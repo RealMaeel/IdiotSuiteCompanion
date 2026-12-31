@@ -246,7 +246,7 @@ function Draw(win)
     win.scroll.child:SetHeight(math.max(y, 10))
     win.scroll:Fit()
     win.swap:SetShown(win == docked or #ns.MyProfessions() > 1)
-    win.plan:SetShown(win.now ~= nil)
+    win.plan:SetShown(win.now ~= nil and IdiotStashDB.shopPlan ~= false)
     win.plan:SetText(win.now and ns.PlanFor(win.now.step.id) and "Show plan" or "Plan this step")
 end
 
@@ -364,8 +364,7 @@ end
 
 function ns.ToggleGuide()
     if not ns.GuideOn() then
-        if IdiotSuiteButton and IdiotSuiteButton.SayOff then return IdiotSuiteButton.SayOff("Profession leveling guide") end
-        return ns.Print("the profession leveling guide is turned off.")
+        return IdiotSuiteButton.SayOff("The profession leveling guide")
     end
     free = free or Build()
     ns.guide = free

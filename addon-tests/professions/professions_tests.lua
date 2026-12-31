@@ -180,6 +180,8 @@ ns.SkillData[999] = { [901] = "51 1 260 270 280 50:2", [902] = "60 1 300 310 320
   [904] = "62 1 300 310 320 2:1", [905] = "63 1 300 310 320 2:1" }
 ns.Tiers[999] = { { name = "Artisan", skill = 200, level = 35, spell = 3909, cost = 50000, max = 300 } }
 local ev = frames[1]
+local saidOff
+IdiotSuiteButton = { SayOff = function(n) saidOff = n end }
 local function Fire(e, a) ev:_OnEvent(e, a) end
 local function Login(who, bags)
   WHO, BAGS, ns.bankOpen = who, bags, false
@@ -527,10 +529,15 @@ ns.NotifySoon(); Settle()
 check("guide off: both close and the recipe is back", not ns.guide:IsShown() and not ns.guidePanel:IsShown() and ns.panel:IsShown())
 check("guide off: no button on the recipe panel", not ns.panel.swap:IsShown())
 SlashCmdList.IDIOTSTASH("level")
-check("guide off: the command opens nothing, and nothing is worked out", not ns.guide:IsShown() and worked == 0)
+check("guide off: the command says so, and nothing is worked out", not ns.guide:IsShown() and worked == 0 and saidOff == "The profession leveling guide")
 SlashCmdList.IDIOTSTASH("silk")
 check("guide off: no button in the window", ns.win:IsShown() and not ns.win.level:IsShown())
-IdiotStashDB.guide, ns.Route = nil, route
+IdiotStashDB.guide, IdiotStashDB.shopPlan, ns.Route = nil, false, route
+ns.RefreshRecipe()
+ns.panel.swap:_OnClick()
+check("plan off: no plan button in the guide", ns.guidePanel:IsShown() and not ns.guidePanel.plan:IsShown())
+IdiotStashDB.shopPlan = nil
+ns.guidePanel.swap:_OnClick()
 ns.NotifySoon(); Settle()
 check("guide on again: the buttons are back", ns.panel.swap:IsShown() and ns.win.level:IsShown())
 ns.win:Hide()
@@ -696,6 +703,19 @@ ns.TogglePlan(true)
 for _, r in ipairs(ns.planWin.rows) do if r:IsShown() and r.plan then r.done:_OnClick(); break end end
 check("plan: End ends it", #IdiotStashDB.plans == 0)
 table.insert(IdiotStashDB.plans, { guid = "P-2", recipe = 1, name = "x", want = 1, made = 0, mats = {} })
+
+-- the shopping plan turned off: nothing pops up, and it's all there once it's back on
+local off
+IdiotSuiteButton = { SayOff = function(n) off = n end }
+ns.StartPlan(200, 1, "Widget"); ns.TogglePlan(true); Settle()
+ns.TurnOnPlan(false); Settle()
+check("plan off: its window closes", not ns.planWin:IsShown())
+SlashCmdList.IDIOTSTASH("plan"); Mail("MAIL_SHOW")
+check("plan off: no window at the mailbox or by command", not ns.planWin:IsShown() and off == "The shopping plan", off)
+check("plan off: no button at recipes", ns.panel.plan:IsShown() == false)
+Mail("MAIL_CLOSED"); ns.TurnOnPlan(true); Settle(); ns.TogglePlan(true)
+Has("plan on again: still there", "1 x Widget")
+ns.EndPlan(ns.PlanFor(200)); Settle()
 
 SlashCmdList.IDIOTSTASH("forget Pim Vale"); Settle()
 check("a forgotten character's plans go too", #IdiotStashDB.plans == 0)

@@ -246,7 +246,7 @@ function ns.RefreshRecipe()
     if not panel then Build(form:GetParent()) end
     panel.count:SetText("To make " .. times)
     panel.less:SetEnabled(times > 1)
-    panel.plan:SetShown(#needs > 0)
+    panel.plan:SetShown(#needs > 0 and IdiotStashDB.shopPlan ~= false)
     panel.swap:SetShown(ns.GuideOn())
     panel.plan:SetText(not p and "Start plan" or left ~= times and "Update plan" or "Show plan")
     local y = 60

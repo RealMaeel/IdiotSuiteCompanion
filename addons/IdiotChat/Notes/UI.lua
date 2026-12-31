@@ -473,6 +473,12 @@ function UI.Refresh()
   win.sources:SetShown(next(ns.db.imported) ~= nil)
 end
 
+function UI.TurnOn(on)
+  ns.db.parts = { notes = on and true or false }
+  if not on and win then win:Hide() end
+  ns.Hooks.RefreshPlates()
+end
+
 function UI.Toggle()
   if not win then
     local ok, err = pcall(CreateWindow)
@@ -534,6 +540,7 @@ end
 local function Slash(input)
   local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
+  if ns.IsOff() then return IdiotSuiteButton.SayOff("Player notes") end
   if cmd == "" then
     UI.Toggle()
   elseif cmd == "add" then
