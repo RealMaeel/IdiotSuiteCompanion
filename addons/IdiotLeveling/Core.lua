@@ -71,6 +71,9 @@ ns.SIGNS = {
     kill = "Interface\\Icons\\Ability_DualWield",
     loot = "Interface\\Icons\\INV_Misc_Bag_10",
     escort = "Interface\\Icons\\INV_Shield_06",
+    gather = "Interface\\Icons\\INV_Box_01",          -- pick up from the ground or an object
+    use = "Interface\\Icons\\INV_Misc_Gear_01",
+    go = "Interface\\Icons\\Ability_Tracking",       -- a place to go to
 }
 
 ns.MARKS = {

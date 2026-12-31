@@ -262,11 +262,9 @@ local function Progress(q, i)
     return ("%d/%d"):format(math.min(o.finished and want or o.numFulfilled or 0, want), want)
 end
 
--- what kind of work it is, at a glance. The words say it as well.
+-- what kind of work it is, at a glance: the same signs as on nameplates. The words say it as well.
 local ICONS = {}
-for kind, file in pairs({ kill = "INV_Sword_04", loot = "INV_Misc_Bag_08", gather = "INV_Crate_01", use = "INV_Misc_Gear_01", go = "Ability_Tracking" }) do
-    ICONS[kind] = "|TInterface\\Icons\\" .. file .. ":14:14:0:0:64:64:5:59:5:59|t "
-end
+for kind, file in pairs(ns.SIGNS) do ICONS[kind] = "|T" .. file .. ":14:14:0:0:64:64:5:59:5:59|t " end
 
 -- What to do at a stop: { { kind = "finish" | "start" | "work", text, count = "1/3", icon } }
 -- counting: with a count, the text leaves out how many ("1/3" already says it)
@@ -294,7 +292,7 @@ function G.StopLines(stop, counting)
         elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
         if a.at.learned then text = text .. " (where you found it before)" end
-        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind] }
+        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind == "go" and w.slow and "escort" or w.kind] }
     end
     return out
 end

@@ -145,6 +145,8 @@ T.lib = {
 -- loads the addon the way its .toc lists it, but only the guide's files, on top of a small Core
 function T.Load()
   local ns, on = {}, {}
+  ns.SIGNS = {}
+  for _, k in ipairs({ "kill", "loot", "gather", "use", "go", "escort" }) do ns.SIGNS[k] = k end
   IdiotPrepDB = IdiotPrepDB or { ahead = 5, off = {}, instantOnly = true, chains = true, skipVendor = true }
   ns.listeners = {}
   ns.OnUpdate = function(fn) table.insert(ns.listeners, fn) end
