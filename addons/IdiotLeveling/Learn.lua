@@ -106,13 +106,13 @@ local function Killed(plan, q, i)
     if #list > PACE_KEEP then table.remove(list, 1) end
 end
 
--- how long a kill takes this character next to what is usual for the class; nil until enough was seen
+-- How long a kill takes this character next to what is usual for the class; nil until enough was seen. The average, not the middle:
+-- mobs that die together make many short times and a long one after them.
 function L.Pace()
-    local list = {}
-    for _, v in ipairs(L.Tally().pace) do list[#list + 1] = v end
+    local list, sum = L.Tally().pace, 0
     if #list < PACE_MIN then return nil end
-    table.sort(list)
-    return math.min(math.max(list[math.ceil(#list / 2)], 0.6), 1.7)
+    for _, v in ipairs(list) do sum = sum + math.min(v, 3) end           -- one long search doesn't say much
+    return math.min(math.max(sum / #list, 0.6), 1.7)
 end
 
 local function Count()
@@ -127,6 +127,10 @@ local function Count()
                 local n = o and (o.finished and math.max(o.numRequired or 1, 1) or o.numFulfilled) or 0
                 if not first and n > (counts[id][i] or 0) and not (UnitOnTaxi and UnitOnTaxi("player")) then
                     Tick("moved")
+                    local rec = L.Mine()[id]
+                    if rec and rec.out == "group" then
+                        if IsInGroup and IsInGroup() then rec.helped = true else rec.alone = true end
+                    end
                     if q.work[i].kind == "kill" and not q.work[i].itemName and n == (counts[id][i] or 0) + 1 then Killed(plan, q, i) end
                     Moved(plan, q, i, (o.numRequired or 1) <= 1)
                 end
@@ -138,18 +142,22 @@ local function Count()
     end
 end
 
+-- not in the route, but not left out either: what just opened, or is only on its way to being handed in
+local USUAL = { after = true, handin = true, later = true }
+
 local function Accepted(...)
     local n, plan = select("#", ...), Plan()
     local id = n > 0 and select(n, ...)                                  -- some clients put the place in the log first
     local q = plan and plan.quests and plan.quests[id]
     if not q then return end
     local why = LeftOut(plan, id)
+    if USUAL[why] then why = nil end
     Tick("took")
     if why then Tick("left") end
     local rec = L.Mine()[id]
     if why or rec then
         rec = rec or Note(q)
-        rec.out, rec.at, rec.dropped, rec.done = why, time(), nil, nil
+        rec.out, rec.at, rec.dropped, rec.done, rec.alone, rec.helped = why, time(), nil, nil, nil, nil
     end
     counts[id] = nil
     Count()
@@ -265,7 +273,7 @@ end
 
 -- Changes what was read from the quest data. Every correction has to fit that data, or it isn't used.
 function L.Apply(plan)
-    local did, left, slow, long, hard = {}, {}, 0, {}, {}
+    local did, left, slow, long, hard, alone = {}, {}, 0, {}, {}, {}
     for _, q in pairs(plan.quests) do q.aside, q.did, q.buff, q.back = nil, nil, nil, nil end
     plan.buffed = nil
     local me = UnitGUID("player") or "?"
@@ -278,6 +286,8 @@ function L.Apply(plan)
                 if (rec.pays or 0) > 0 and (rec.xp or 0) >= 0.6 * rec.pays * rec.done then did[id] = did[id] + 1 end
                 if guid == me then slow = slow + 1 end
             end
+            -- the guide thought it takes a group, and it was done without one: so can your others from that level on
+            if rec.out == "group" and rec.done and rec.alone and not rec.helped and UnitLevel("player") >= (rec.level or 99) then alone[id] = true end
             if rec.dropped then left[id] = (left[id] or 0) + 1 end
             if q then
                 -- what the player said about it
@@ -304,6 +314,11 @@ function L.Apply(plan)
         for _, ids in ipairs({ q.single or {}, q.all or {}, { q.from }, { q.parent } }) do for _, id in ipairs(ids) do before[math.abs(id)] = true end end
     end
     for id, q in pairs(plan.quests) do
+        if q.group and alone[id] then
+            local inside = false
+            for _, w in ipairs(q.work) do inside = inside or w.inside end
+            if not inside then q.group = nil end
+        end
         q.keep = (did[id] or 0) >= 2 or nil
         q.leave = not q.keep and not before[id] and ((left[id] or 0) >= 2 or left[id] and AiLeaves(id)) or nil
         -- a quest that opens others is only left out for the character that said so
