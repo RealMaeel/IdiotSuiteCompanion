@@ -111,6 +111,12 @@ local function IconOn(u)
 end
 local function Obj(text) return { type = 8, leftText = text } end
 local function Tick(n) CLOCK = CLOCK + (n or 0.5); ns.Plates.ticker._OnUpdate(ns.Plates.ticker, 0.5) end
+UnitSelectionColor = function(u) local c = SELECT[u] or { 1, 0, 0 } return c[1], c[2], c[3] end
+SELECT, TAPPED = {}, {}
+UnitIsTapDenied = function(u) return TAPPED[u] or false end
+methods.SetVertexColor = function(s, r, g, b) s._color = r .. "," .. g .. "," .. b end
+CompactUnitFrame_UpdateName = function(uf) uf.name:SetVertexColor(1, 1, 1) end
+hooksecurefunc = function(k, fn) local old = _G[k]; _G[k] = function(...) old(...); fn(...) end end
 Load()
 local st = IdiotPrepDB.marks
 check("bars only in combat as it comes", st.hideBars == "combat" and st.questIcons)
@@ -122,7 +128,18 @@ check("icon on a needed mob, not on another", IconOn("nameplate1") and not IconO
 local function Bar(i) return PLATES["nameplate" .. i].UnitFrame.HealthBarsContainer._alpha end
 local function Box(i) return PLATES["nameplate" .. i].UnitFrame.PlayerLevelDiffFrame._alpha end
 check("not fighting: no health bar or level box, the rest stays", Bar(1) == 0 and Box(1) == 0 and PLATES.nameplate1.UnitFrame._alpha == 1)
+local function Name(i) return PLATES["nameplate" .. i].UnitFrame.name._color end
+SELECT.nameplate2 = { 1, 1, 0 }; TAPPED.nameplate1 = true; Tick()
+check("names say how a mob feels about you: grey when tagged by others, yellow when neutral", Name(1) == "0.5,0.5,0.5" and Name(2) == "1,1,0")
+TAPPED.nameplate1 = nil; Tick()
+CompactUnitFrame_UpdateName(PLATES.nameplate1.UnitFrame)
+check("hostile is red, also right after the game wrote it white", Name(1) == "1,0,0")
+local other = { name = Magic() }
+CompactUnitFrame_UpdateName(other)
+check("a frame the game keeps secret does no harm", pcall(CompactUnitFrame_UpdateName, setmetatable(SECRET, { __index = { name = Magic() } })))
+check("other frames' names are left alone", other.name._color == "1,1,1")
 THREAT.nameplate1 = 1; Fire("PLAYER_REGEN_DISABLED")
+check("and stays red in the fight", Name(1) == "1,0,0")
 check("a fight starts: that mob's bar shows at once, others stay hidden", Bar(1) == 1 and Box(1) == 1 and Bar(2) == 0)
 THREAT.nameplate1, PETTHREAT.nameplate2 = nil, 1; Tick()
 check("fight over: hidden again; a mob on my pet shows", Bar(1) == 0 and Bar(2) == 1)
@@ -130,6 +147,7 @@ PETTHREAT.nameplate2, TARGET = nil, "nameplate2"; Fire("PLAYER_TARGET_CHANGED")
 check("my target shows", Bar(2) == 1)
 TARGET = nil
 INSTANCE = true; Tick()
+check("names are the game's own again inside instances", Name(1) == "1,1,1")
 check("bars are back inside instances", Bar(1) == 1 and Bar(2) == 1)
 INSTANCE = false; Tick()
 SlashCmdList.IDIOTPREP("bars always")

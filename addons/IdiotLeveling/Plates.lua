@@ -202,6 +202,25 @@ local function IsMob(unit)
   return ns.Read(UnitCanAttack, "player", unit) and not ns.Read(UnitIsPlayer, unit)
 end
 
+-- The game's floating names say red, yellow or grey; on a nameplate it writes them white and leaves that to the bar.
+-- With the bar gone the name has to say it, and keeps doing so in a fight, so names don't change color back and forth.
+local plateOf = setmetatable({}, { __mode = "k" }) -- the bars' frame -> unit, while we color that name
+local function Paint(unit, name)
+  if ns.Read(UnitIsTapDenied, unit) or ns.Read(UnitIsDead, unit) then return pcall(name.SetVertexColor, name, 0.5, 0.5, 0.5) end
+  pcall(function() name:SetVertexColor(UnitSelectionColor(unit)) end) -- may be secret: only handed on
+end
+local function ColorName(unit, st, on)
+  local uf = st.uf
+  if not (uf and uf.name and UnitSelectionColor) then return end
+  if on then
+    plateOf[uf] = unit
+    Paint(unit, uf.name)
+  elseif plateOf[uf] then
+    plateOf[uf] = nil
+    pcall(uf.name.SetVertexColor, uf.name, 1, 1, 1)
+  end
+end
+
 local function IsTarget(unit, st)
   local same = ns.Read(UnitIsUnit, unit, "target")
   if same ~= nil then return same end
@@ -322,6 +341,7 @@ function P.Refresh()
     if mob then st.escort, st.extra = false, false end
     local hide = st.extra and "all" or (mob and hiding and not FightsMe(unit) and hiding)
     SetHidden(st, hide and not IsTarget(unit, st) and hide or false)
+    ColorName(unit, st, mode == "combat" and mob)
     ShowIcon(st)
   end
 end
@@ -331,6 +351,7 @@ local function Removed(unit)
   if not st then return end
   units[unit] = nil
   SetHidden(st, false) -- the game hands these bars to another mob next
+  ColorName(unit, st, false)
   Unmute(st)
   if icons[st.plate] then icons[st.plate]:Hide() end
 end
@@ -370,6 +391,13 @@ end
 
 function P.Init()
   if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
+  if hooksecurefunc and CompactUnitFrame_UpdateName then
+    -- the game has just written the name white again: put the color back before it is drawn
+    hooksecurefunc("CompactUnitFrame_UpdateName", function(uf)
+      local unit = uf and not ns.issecret(uf) and plateOf[uf]
+      if unit then Paint(unit, uf.name) end
+    end)
+  end
   ns.On("NAME_PLATE_UNIT_ADDED", Added)
   ns.On("NAME_PLATE_UNIT_REMOVED", Removed)
   ns.On("PLAYER_TARGET_CHANGED", P.Refresh)

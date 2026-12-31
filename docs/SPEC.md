@@ -59,6 +59,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   raid marks aren't used: addons can't place them on their own, and there are only 8. Questie's nameplate icon is made
   invisible while ours shows. Health bars show only on mobs the player fights (default; names stay), or bars and names are
   hidden in crowds, always or never, by making them invisible: the target, mobs fighting the player, players and raid marks stay, and nothing is hidden inside instances.
+  With only-in-combat, mob names are colored like the game's floating names (hostile red, neutral yellow, tagged grey), because
+  the game writes them white on a nameplate and leaves the color to the bar.
   The guide window has one tick for it. When nameplates are off and a quest needs mobs, the addon asks once per login whether to
   turn them on, and the guide window shows a button for it; nothing changes without a click.
   The icon sits above the name, because the level box, raid marks and elite mark are beside the bar. An escorted character gets a
