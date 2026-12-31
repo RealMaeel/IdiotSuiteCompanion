@@ -24,6 +24,53 @@ local NOT = { [3358] = true, [2597] = true, [3277] = true, [2257] = true, [2917]
 O.KINDS = { { "class", "Class quests" }, { "mount", "Mounts" }, { "key", "Keys and access" } }
 O.WORDS = { class = "class quest", mount = "mount", key = "opens a place" }
 
+-- Spells these quests teach. The game says so itself once it has loaded a quest; this is for when it doesn't.
+-- { spells, quests }. Only what is known to be the same in Forever.
+O.TEACHES = {}
+for _, row in ipairs({
+    { { 71 }, { 1498, 1665, 1678, 1683 } },                             -- Defensive Stance
+    { { 2458 }, { 1719 } },                                             -- Berserker Stance
+    { { 7328 }, { 1785, 1788, 94441 } },                                -- Redemption
+    { { 13819 }, { 1661, 94971 } },                                     -- Summon Warhorse
+    { { 23214 }, { 7647 } },                                            -- Summon Charger
+    { { 1515, 5149 }, { 6081, 6086, 6089, 6103, 94050, 94793 } },       -- Tame Beast, Beast Training
+    { { 2842 }, { 2359, 2478 } },                                       -- Poisons
+    { { 10140 }, { 7463 } },                                            -- Conjure Water, the best rank
+    { { 28272 }, { 9364, 90789 } },                                     -- Polymorph: Pig
+    { { 688 }, { 1598, 1599, 1485 } },                                  -- Summon Imp
+    { { 697 }, { 1471, 1504, 1689 } },                                  -- Summon Voidwalker
+    { { 712 }, { 1474, 1513, 1739 } },                                  -- Summon Succubus
+    { { 691 }, { 1795 } },                                              -- Summon Felhunter
+    { { 5784 }, { 4490 } },                                             -- Summon Felsteed
+    { { 1122 }, { 7603 } },                                             -- Inferno
+    { { 18540 }, { 7583 } },                                            -- Ritual of Doom
+    { { 23161 }, { 7631 } },                                            -- Summon Dreadsteed
+    { { 5487 }, { 6001, 6002 } },                                       -- Bear Form
+    { { 8946 }, { 6125, 6130 } },                                       -- Cure Poison
+    { { 1066 }, { 31, 5061 } },                                         -- Aquatic Form
+    { { 768 }, { 98362, 98397 } },                                      -- Cat Form
+}) do
+    for _, id in ipairs(row[2]) do O.TEACHES[id] = row[1] end
+end
+-- a priest's race quests have the name of the spell they teach: from, to
+local NAMED = { { 5634, 5647 }, { 5652, 5658 }, { 5660, 5663 }, { 5672, 5680 }, { 94773, 94779 }, { 94817, 94826 } }
+-- What else a quest gives, where QuestieDB doesn't have it or it comes with the very last hand-in
+O.ITEMS = {
+    [78092] = 277205, [82135] = 221518, [81944] = 220169, [84332] = 227935, [99187] = 286408,   -- paladin
+    [78261] = 277210, [78676] = 277246, [80454] = 219343,               -- rogue
+    [82084] = 221344,                                                   -- mage
+}
+-- Quests that only send you to where it starts, or are one step of several: { spell = ID } or { item = ID }
+O.LEADS = {
+    [1505] = { spell = 71 }, [1638] = { spell = 71 }, [1679] = { spell = 71 }, [1684] = { spell = 71 },
+    [1478] = { spell = 697 }, [1506] = { spell = 697 }, [1715] = { spell = 697 }, [1717] = { spell = 712 },
+    [96243] = { item = 5175 }, [94449] = { item = 5176 },               -- Earth Totem, Fire Totem
+    [2260] = { item = 7907 }, [2298] = { item = 7907 }, [2300] = { item = 7907 }, [2378] = { item = 7676 }, [2380] = { item = 7676 },
+    [78088] = { item = 277205 }, [78089] = { item = 277205 }, [79939] = { item = 277236 }, [79940] = { item = 277236 },
+    [84319] = { item = 227935 }, [84414] = { item = 227935 }, [7621] = { item = 18659 },
+    [97174] = { spell = 23214 }, [97176] = { spell = 23214 }, [97180] = { spell = 23214 }, [97184] = { spell = 23214 }, [97186] = { spell = 23214 },
+}
+
 local function Done(id) return C_QuestLog.IsQuestFlaggedCompleted(math.abs(id)) and true or false end
 local function On(id) return C_QuestLog.IsOnQuest(math.abs(id)) and true or false end
 
@@ -209,7 +256,7 @@ function O.Before(plan, q)
 end
 
 -- Goes through all quests once: plan.goals = { class = { target, ... }, mount, key, dungeons = { dungeon, ... }, marks = { [questID] = kind } }
--- target: { q = the last quest of a chain, kind, done, opens }. dungeon: { id, name, at, quests = { q, ... }, done, from, to }
+-- target: { q = the last quest of a chain, kind, done, opens, before = what comes first }. dungeon: { id, name, at, quests = { q, ... }, done, from, to }
 function O.Collect(plan, breathe)
     if plan.goals then return plan.goals end
     local lib, gone = ns.lib, ns.NotInGame()
@@ -263,7 +310,8 @@ function O.Collect(plan, breathe)
     for id, t in pairs(found) do
         if not inner[id] then
             breathe()
-            t.steps = t.done and 0 or #(O.Before(plan, t.q) or { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }) + 1
+            t.before = not t.done and O.Before(plan, t.q) or nil
+            t.steps = t.done and 0 or #(t.before or { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }) + 1
             t.new = not t.done and id > 90000 and not xp[id] or nil      -- one of Forever's own that nobody was seen handing in yet
             local key = t.kind .. t.q.name .. t.q.need
             local other = same[key]
@@ -276,8 +324,15 @@ function O.Collect(plan, breathe)
     end
     for _, kind in ipairs({ "mount", "key" }) do                         -- what leads to a mount or a key matters as much as its last quest
         for _, t in ipairs(goals[kind]) do
-            for _, p in ipairs(not t.done and O.Before(plan, t.q) or {}) do goals.marks[p.id] = goals.marks[p.id] or kind end
+            for _, p in ipairs(t.before or {}) do goals.marks[p.id] = goals.marks[p.id] or kind end
         end
+    end
+    goals.serves = {}                                                   -- questID -> the target it is, or is a step to
+    for _, kind in ipairs({ "class", "mount", "key" }) do
+        for _, t in ipairs(goals[kind]) do
+            for _, p in ipairs(t.before or {}) do goals.serves[p.id] = goals.serves[p.id] or t end
+        end
+        for _, t in ipairs(goals[kind]) do goals.serves[t.q.id] = t end
     end
     for _, d in ipairs(goals.dungeons) do
         table.sort(d.quests, function(a, b) if a.level ~= b.level then return a.level < b.level end return a.id < b.id end)
@@ -333,6 +388,129 @@ function O.First(plan)
         plan.first = kept
     end
     return kept
+end
+
+---------------------------------------------------------------------------------------------- what it is for
+
+local function SpellName(id) return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id) or nil end
+local function Known(id)
+    local f = C_SpellBook and C_SpellBook.IsSpellKnown or IsPlayerSpell
+    local ok, known = pcall(f or function() end, id)
+    return ok and known and true or false
+end
+
+-- What the game itself says a quest teaches and gives. It has to load the quest first: asked once, and the guide redrawn when it's there.
+local asked, redraw = {}, false
+local function FromGame(id)
+    local spells, items = {}, {}
+    if not asked[id] then
+        asked[id] = true
+        if C_QuestLog.RequestLoadQuestByID then
+            pcall(C_QuestLog.RequestLoadQuestByID, id)
+            if not redraw and C_Timer then
+                redraw = true
+                C_Timer.After(2, function()
+                    redraw = false
+                    if ns.Guide.plan then ns.Guide.plan.gives = nil end
+                    if ns.GuideRefresh then ns.GuideRefresh() end
+                end)
+            end
+        end
+    end
+    local I = C_QuestInfoSystem
+    local ok, list = pcall(I and I.GetQuestRewardSpells or function() end, id)
+    for _, spell in ipairs(ok and type(list) == "table" and list or {}) do
+        local fine, info = pcall(I.GetQuestRewardSpellInfo, id, spell)
+        if fine and info and (info.isSpellLearned or info.isTradeskill) and not info.hideSpellLearnText and (info.name or "") ~= "" then
+            spells[#spells + 1] = { id = spell, name = info.name }
+        end
+    end
+    local yes, n = pcall(GetNumQuestLogRewards or function() end, id)
+    for i = 1, yes and tonumber(n) or 0 do
+        local fine, name = pcall(GetQuestLogRewardInfo, i, id)
+        if fine and type(name) == "string" and name ~= "" then items[#items + 1] = name end
+    end
+    return spells, items
+end
+
+local function Spells(q)
+    local out = FromGame(q.id)
+    if #out == 0 then
+        for _, id in ipairs(O.TEACHES[q.id] or {}) do out[#out + 1] = { id = id, name = SpellName(id) } end
+    end
+    if #out == 0 then
+        for _, r in ipairs(NAMED) do if q.id >= r[1] and q.id <= r[2] then out[1] = { name = q.name } end end
+    end
+    return out
+end
+
+local function List(names, most)
+    if #names > most then return table.concat(names, ", ", 1, most) .. (" and %d more"):format(#names - most) end
+    return table.concat(names, ", ")
+end
+
+-- What a target gives: { spells = { name, ... }, items = { name, ... }, opens, leads = true when this quest itself only leads there,
+-- text = "teaches Redemption", noun = "Redemption" }. text is nil when nothing is known. Spells the character has aren't named.
+function O.Gives(plan, t)
+    plan.gives = plan.gives or {}
+    local kept = plan.gives[t.q.id]
+    if kept and GetTime() - kept.at < 10 then return kept end
+    local g = { at = GetTime(), spells = {}, items = {}, opens = t.opens }
+    local had = {}
+    local function Teach(q)
+        for _, s in ipairs(Spells(q)) do
+            if s.name and not had[s.name] and not (s.id and Known(s.id)) then had[s.name] = true; g.spells[#g.spells + 1] = s.name end
+        end
+    end
+    if not Done(t.q.id) then
+        for _, p in ipairs(t.before or {}) do if not Done(p.id) then Teach(p) end end
+    end
+    Teach(t.q)
+    local W, id = ns.Rewards, t.q.id
+    for _, list in ipairs({ W.byQuest and W.byQuest[id] or {}, W.others and W.others[id] or {}, { O.ITEMS[id] } }) do
+        for _, item in ipairs(list) do g.items[#g.items + 1] = ns.ItemName(item) end
+    end
+    if #g.items == 0 then
+        local _, items = FromGame(id)
+        g.items = items
+    end
+    local lead = O.LEADS[id]
+    if #g.spells + #g.items == 0 and lead then
+        g.leads = true
+        if lead.item then g.items[1] = ns.ItemName(lead.item) else g.spells[1] = SpellName(lead.spell) end
+    end
+    local parts = {}
+    if t.kind == "mount" then
+        g.noun = t.q.need >= 60 and "faster mounts" or "your first mount"
+        parts[1] = "riding skill for " .. g.noun
+    else
+        if #g.spells > 0 then parts[1] = (g.leads and "leads to " or "teaches ") .. List(g.spells, 2) end
+        if #g.items > 0 then parts[#parts + 1] = (g.leads and "leads to " or "gives ") .. List(g.items, 1) end
+        if g.opens then parts[#parts + 1] = "opens " .. g.opens end
+        g.noun = g.opens or g.spells[1] or g.items[1]
+    end
+    g.text = #parts > 0 and table.concat(parts, ", ") or nil
+    plan.gives[id] = g
+    return g
+end
+
+-- The same in a few words for a list: "class quest: teaches Redemption"
+function O.What(plan, t)
+    local text = O.Gives(plan, t).text
+    if t.kind == "class" then return O.WORDS.class .. (text and ": " .. text or "") end
+    return text or O.WORDS[t.kind]
+end
+
+-- And for one quest on the route, which may be the target or a step to it
+function O.About(plan, q)
+    local t = plan.goals and plan.goals.serves and plan.goals.serves[q.id]
+    if not t then return O.WORDS[q.must] end
+    if t.q.id == q.id then return O.What(plan, t) end
+    local own = {}
+    for _, s in ipairs(Spells(q)) do if s.name and not (s.id and Known(s.id)) then own[#own + 1] = s.name end end
+    if #own > 0 then return "teaches " .. List(own, 2) end
+    local noun = O.Gives(plan, t).noun
+    return noun and "leads to " .. noun or O.WORDS[q.must]
 end
 
 ---------------------------------------------------------------------------------------------- the way there

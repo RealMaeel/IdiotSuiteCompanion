@@ -104,20 +104,21 @@ function W.Worn(worth)
     return out, total
 end
 
--- questID -> { itemID, ... }: every weapon and piece of armor quests give. Built once, a bit at a time.
+-- questID -> { itemID, ... }: every weapon and piece of armor quests give, and in W.others everything else they give (keys, totems...).
+-- Built once, a bit at a time.
 function W.Index(lib, breathe)
     if W.byQuest then return W.byQuest end
-    local out, I = {}, lib.Item
+    local out, others, I = {}, {}, lib.Item
     for _, item in ipairs(I.GetAllIds()) do
         breathe()
         local class = I.class(item)
-        if class == 2 or class == 4 then
-            for _, quest in ipairs(I.questRewards(item) or {}) do
-                out[quest] = out[quest] or {}
-                table.insert(out[quest], item)
-            end
+        local to = (class == 2 or class == 4) and out or others
+        for _, quest in ipairs(I.questRewards(item) or {}) do
+            to[quest] = to[quest] or {}
+            table.insert(to[quest], item)
         end
     end
+    W.others = others
     W.byQuest = out
     return out
 end
