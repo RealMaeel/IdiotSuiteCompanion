@@ -201,7 +201,20 @@ end
 local pin          -- the point the arrow is on: { key, tomtom = waypoint, own = true, lost = true }
 
 -- Keeps the route with you: worked out anew once you've gone some way, and in another zone also which zone comes next
-local MOVED = 150
+local MOVED = 100
+-- Is something ready to be handed in closer by now than the next stop?
+local function Passing(stay, here)
+    local next = stay.stops[1]
+    if not next or next.trip or next.c ~= here.c then return false end
+    local far = ns.Route.Closer(ns.Route.Dist(here, next))
+    for i, stop in ipairs(stay.stops) do
+        if i > 1 and not stop.trip and stop.c == here.c and ns.Route.Dist(here, stop) < far then
+            for _, a in ipairs(stop.finish) do if stay.ready and stay.ready[a.q.id] then return true end end
+        end
+    end
+    return false
+end
+
 function G.Follow()
     local plan = G.plan
     if not plan or not plan.stays[1] or G.busy or not G.On() then return end
@@ -210,7 +223,8 @@ function G.Follow()
     if not here then return end
     if zone ~= G.inside and zone ~= plan.stays[1].zone and not G.OnTrip(zone) then G.Replan() return end
     if pin and (pin.lost or pin.key ~= G.PinKey(G.Target())) then G.Point() end
-    if zone ~= G.inside or not G.from or G.from.c ~= here.c or ns.Route.Dist(G.from, here) >= MOVED then G.Update() end
+    if zone ~= G.inside or not G.from or G.from.c ~= here.c or ns.Route.Dist(G.from, here) >= MOVED
+        or ns.Route.Dist(G.from, here) >= 15 and Passing(plan.stays[1], here) then G.Update() end
 end
 
 -- Is this a zone the route only goes to for handing something in?
@@ -233,7 +247,7 @@ end
 
 -- Leaves out every quest of the next stop from now on, for one that can't be done or isn't wanted
 function G.Skip()
-    local stop = G.NextStop()
+    local stop = G.Target()
     if not stop then return end
     local mine = G.Mine()
     mine.skip = mine.skip or {}
@@ -374,7 +388,7 @@ end
 -- What the box says about a stop. Asked again twice a second, so the counts move as you loot and kill.
 local notes = {}
 function G.BoxText(stop, stay)
-    local T, after = IdiotSuiteStyle.text, stay.stops[2]
+    local T, after = IdiotSuiteStyle.text, stay.stops[1] == stop and stay.stops[2] or stay.stops[1]
     local lines, out, _, way = G.StopLines(stop, true), {}, G.Way(stop)
     if notes.stay ~= stay or GetTime() - notes.at > 5 then
         notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = G.Later(stop, stay) }
@@ -449,12 +463,21 @@ end
 
 function G.HasTomTom() return TomTom and TomTom.AddWaypoint and true or false end
 
--- the stop the arrow points to: the one that was clicked, as long as there is something to do there, else the next one
+-- The stop the box and the arrow show: the one that was clicked, as long as there is something to do there and you don't walk
+-- away from it, else the next one
+local AWAY = 150
 function G.Target()
     local stop, stay = G.NextStop()
-    for _, s in ipairs(aim and stay and stay.stops or {}) do if Key(s) == aim then return s end end
+    for _, s in ipairs(aim and stay and stay.stops or {}) do
+        if Key(s) == aim.key then
+            local here = ns.Route.Here()
+            local far = here and here.c == s.c and ns.Route.Dist(here, s)
+            if far then aim.near = math.min(aim.near or far, far) end
+            if not far or far <= aim.near + AWAY or s == stop then return s, stay end
+        end
+    end
     aim = nil
-    return stop
+    return stop, stay
 end
 
 function G.SetArrow(on)
@@ -466,7 +489,7 @@ function G.SetArrow(on)
 end
 
 function G.PointTo(stop)
-    aim = Key(stop)
+    aim = { key = Key(stop) }
     G.SetArrow(true)
 end
 

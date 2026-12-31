@@ -193,6 +193,29 @@ do
   local s0 = ns2.Route.Start(plan2)
   ns2.Route.BestStay(plan2, s0, 10, Now)
   check("trying several routes leaves the log as it is", not next(s0.log[1].done) and not next(s0.log[2].done) and s0.log[3] ~= nil)
+  -- two turn-ins ready: the closest, whichever way you go
+  T.quests, T.done, T.progress = {}, {}, { 1, 1 }
+  Who(401, 10, 30, 50) Who(402, 10, 60, 50)
+  Q(1, 10, { set = { finishedBy = { { 401 } } } }) Q(2, 10, { set = { finishedBy = { { 402 } } } })
+  T.log = { [1] = true, [2] = true }
+  T.me.map, T.me.x, T.me.y = 1, 0.35, 0.5
+  plan2, ns2 = Plan(10, true)
+  local g = ns2.Guide
+  g.plan, g.from, g.inside = plan2, ns2.Route.Here(), 10
+  local settle, went, last = T.Settle, {}, nil
+  for x = 35, 56 do
+    T.me.x = x / 100
+    g.Follow(); settle()
+    local id = g.NextStop().finish[1].q.id
+    if id ~= last then went[#went + 1] = id .. "@" .. x; last = id end
+  end
+  for x = 56, 34, -1 do
+    T.me.x = x / 100
+    g.Follow(); settle()
+    local id = g.NextStop().finish[1].q.id
+    if id ~= last then went[#went + 1] = id .. "@" .. x; last = id end
+  end
+  check("the closest turn-in is next, and it changes once each way", #went == 3 and went[1] == "1@35" and went[2]:find("^2@4[678]") and went[3]:find("^1@4[234]"), table.concat(went, " "))
   -- what kind of work it is
   local function Line(w) local q = { id = 1, name = "Q", work = { w } }; return ns2.Guide.StopLines({ finish = {}, start = {}, work = { { q = q, i = 1, at = {} } } })[1] end
   check("kill, loot, pick up and use read apart",

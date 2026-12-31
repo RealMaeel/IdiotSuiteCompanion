@@ -197,6 +197,13 @@ do
   for i, s in ipairs(stops) do if s == far then line = Row(win.rightWell.list, i .. ".|r") end end
   line.scripts.OnClick(line)
   check("a click on a stop points there", G.Target() == far and T.arrow == G.StopTitle(far))
+  local map, mx, my = T.me.map, T.me.x, T.me.y
+  T.me.map, T.me.x, T.me.y = far.area == 10 and 1 or 2, far.mx / 100, far.my / 100
+  G.Target()
+  T.me.x = T.me.x > 0.5 and 0.05 or 0.95
+  check("walking away from it goes back to the route", G.Target() == G.NextStop() and G.Target() ~= far)
+  T.me.map, T.me.x, T.me.y = map, mx, my
+  G.PointTo(far)
   G.Update(); T.Settle()
   check("and still does after an update", G.Target().mx == far.mx and G.Target() ~= G.NextStop())
   TomTom.IsValidWaypoint = function() return valid end

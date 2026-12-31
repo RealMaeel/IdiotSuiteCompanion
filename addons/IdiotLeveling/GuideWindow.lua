@@ -445,7 +445,7 @@ local function BuildBox()
         wait = wait - elapsed
         if wait > 0 then return end
         wait = 0.5
-        local stop, stay = G.NextStop()
+        local stop, stay = G.Target()
         local yards = stop and G.Yards(stop)
         if stop then box.text:SetText(G.BoxText(stop, stay)) end
         self.far:SetText(yards and ("%.0f yd"):format(yards) or "")
@@ -459,7 +459,7 @@ local function ShowBox()
         return
     end
     if not box then BuildBox() end
-    local stop, stay = G.NextStop()
+    local stop, stay = G.Target()
     box:SetTitle(stay and ("%s, %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stop and stop.zone or stay.zone), Levels(stay)) or "Leveling guide")
     if stop then
         box.head:SetText(G.BoxHead(stop))

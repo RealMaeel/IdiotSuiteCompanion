@@ -629,6 +629,7 @@ end
 R.WAYS = { { batch = 1, pull = 0.6, detour = 0.15 }, { batch = 0, pull = 0.6, detour = 0.15 }, { batch = 0.5, pull = 0.6, detour = 0.15 },
            { batch = 2, pull = 0.6, detour = 0.15 }, { batch = 1, pull = 0.3, detour = 0.3 }, { batch = 1, pull = 1, detour = 0.15 },
            { batch = 2, pull = 0.3, detour = 0.15 }, { batch = 0.5, pull = 1, detour = 0.3 } }
+function R.Closer(far) return far * 0.85 - 10 end
 function R.Stay(plan, s, zone, breathe, way)
     way = way or R.WAYS[1]
     local stay = { zone = zone, from = s.level, fromXp = s.xp, stops = {}, quests = 0, xp = 0, secs = 0, walk = 0, rewards = {},
@@ -641,11 +642,15 @@ function R.Stay(plan, s, zone, breathe, way)
         local q = plan.quests[id]
         for i in ipairs(q and q.work or {}) do if not (st.done and st.done[i]) then todo[id][i] = true end end
     end
+    stay.ready = {}                                                     -- what can be handed in right now
     local mine, logged = {}, s.other or 0
     for id in pairs(s.log) do
         logged = logged + 1
         local q = plan.quests[id]
-        if q and Suits(plan, s, q, zone) then mine[id] = true end
+        if q and Suits(plan, s, q, zone) then
+            mine[id] = true
+            if Ready(q, s.log[id]) then stay.ready[id] = true end
+        end
     end
     -- Quests that are ready to be handed in elsewhere: the trip, when it earns at least as much as staying, or when the zone
     -- is done, a bit less. Being there already, always.
@@ -757,9 +762,18 @@ function R.Stay(plan, s, zone, breathe, way)
                 end
                 if back and near < 1e6 then d = d + way.batch * math.max(d + Dist(a.at, back) - near, 0) end
             end
+            a.far = d
             local v = (d + 70) / (cells[a.cell] ^ way.pull) * (a.kind == "work" and 0.8 or 1)
             if s.aim and s.aim.c == a.at.c and Dist(s.aim, a.at) <= HERE then v = v * 0.7 end    -- no going back and forth
             if not best or v < score or (v == score and a.q.id < best.q.id) then best, score = a, v end
+        end
+        -- something to hand in that is closer goes first. A clear bit closer, so it doesn't jump back and forth halfway.
+        if s.pos then
+            local far, near = Dist(s.pos, best.at), nil
+            for _, a in ipairs(acts) do
+                if a.kind == "finish" and a.far < R.Closer(far) and (not near or a.far < near.far) then near = a end
+            end
+            best = near or best
         end
         -- what lies on the way there comes first
         if s.pos and s.pos.c == best.at.c then
@@ -874,7 +888,8 @@ function R.BestStay(plan, s, zone, breathe, travel)
         local stay = R.Stay(plan, try, zone, breathe, way)
         if stay then
             stay.travel, stay.after = travel or 0, try
-            local v = stay.xp / math.max(stay.secs, 60)
+            local v, stop = stay.xp / math.max(stay.secs, 60), stay.stops[1]
+            if s.aim and stop.c == s.aim.c and Dist(stop, s.aim) <= HERE then v = v * 1.01 end   -- no change of plan for next to nothing
             if not best or v > value * 1.001 then best, value = stay, v end
         end
     end
