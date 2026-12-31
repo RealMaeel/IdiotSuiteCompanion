@@ -68,6 +68,41 @@ do
   T.me.map, T.me.x, T.quests = 1, 0.5, keep
 end
 
+-- escorts, errands to another zone, and quests that start from an item
+do
+  local keep = T.quests
+  T.quests = {}
+  for id = 71, 73 do Q(id, 10) end
+  Q(74, 10, { set = { objectives = {}, specialFlags = 2, objectivesText = { "Escort Bob through the wolves." }, triggerEnd = { "Bob is safe", { [10] = { { 50, 50 } } } } } })
+  Q(75, 10, { set = { objectives = {}, specialFlags = 3 } })
+  Q(76, 10, { set = { objectives = {}, objectivesText = { "Talk to Giver 77." }, finishedBy = { { 77 } }, xp = 40 } })
+  Q(77, 40)
+  T.npcs[76].at = T.npcs[71].at
+  Q(78, 10, { set = { startedBy = { [3] = { 900 } } } })
+  Q(79, 10, { set = { objectives = {}, objectivesText = { "This quest is no longer available within the game." } } })
+  Q(80, 10, { set = { objectives = {}, objectivesText = { "Speak with Giver 80." }, xp = 5 } })
+  Q(81, 10, { set = { objectives = {}, objectivesText = { "Fight." }, specialFlags = 2 } })
+  Q(82, 10, { set = { objectives = { { { 1071 } } }, objectivesText = { "Punish 5 guards." } } })
+  local p, n = Plan(10, true)
+  local s = p.stays[1]
+  check("an escort is part of the route", Has(s, 74, "start") and Has(s, 74, "work") and Has(s, 74, "finish") and p.quests[74].work[1].each > 100)
+  check("a repeatable quest isn't", not Has(s, 75, "start"))
+  local at = Has(s, 76, "start")
+  local a
+  for _, x in ipairs(at and s.stops[at].start or {}) do if x.q.id == 76 then a = x end end
+  check("an errand to another zone is taken along where you are anyway", at == Has(s, 71, "start") and a.to == 40)
+  check("and handed in there", p.stays[2] and p.stays[2].zone == 40 and Has(p.stays[2], 76, "finish"))
+  check("a quest no longer in the game isn't listed", not p.quests[79])
+  check("talking to someone is never too slow", Has(s, 80, "finish"))
+  check("nor is what the data can't describe left out", Has(s, 81, "finish"))
+  check("the only number in the text is the count", p.quests[82].work[1].count == 5, p.quests[82].work[1].count)
+  check("one that starts from an item is listed", Ids(n.Route.LeftOut(p, s).item) == "78")
+  T.log[71], T.quests[71].finishedBy = true, { { 77 } }
+  s = Plan(10, true).stays[1]
+  check("one in the log is worked on here, though it's handed in elsewhere", Has(s, 71, "work") and not Has(s, 71, "finish"))
+  T.log[71], T.quests = nil, keep
+end
+
 -- what is already done or in the log
 T.done[2], T.log[3], T.progress[3], T.log[4], T.progress[4] = true, true, 1, true, 0.5
 plan = Plan()

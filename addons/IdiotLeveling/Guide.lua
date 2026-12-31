@@ -197,6 +197,8 @@ function G.UpdateSoon()
     end)
 end
 
+local pin          -- the point the arrow is on: { key, tomtom = waypoint, own = true, lost = true }
+
 -- Keeps the route with you: worked out anew once you've gone some way, and in another zone also which zone comes next
 local MOVED = 150
 function G.Follow()
@@ -206,6 +208,7 @@ function G.Follow()
     local here, zone = ns.Route.Here(), ns.Route.HereZone(plan)
     if not here then return end
     if zone ~= G.inside and zone ~= plan.stays[1].zone then G.Replan() return end
+    if pin and pin.lost then G.Point() end
     if zone ~= G.inside or not G.from or G.from.c ~= here.c or ns.Route.Dist(G.from, here) >= MOVED then G.Update() end
 end
 
@@ -247,14 +250,16 @@ end
 function G.StopLines(stop)
     local out = {}
     for _, a in ipairs(stop.finish) do out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
-    for _, a in ipairs(stop.start) do out[#out + 1] = { kind = "start", text = a.q.name, who = a.at.who } end
+    for _, a in ipairs(stop.start) do
+        out[#out + 1] = { kind = "start", text = a.q.name .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or ""), who = a.at.who }
+    end
     for _, a in ipairs(stop.work) do
         local w, text = a.q.work[a.i], nil
         local n = w.count and w.count > 1 and w.count .. " " or ""
         if w.kind == "kill" then
             text = w.itemName and ("%s%s from %s"):format(n, w.itemName, w.name) or "Kill " .. n .. w.name
         elseif w.kind == "gather" then text = "Collect " .. n .. (w.itemName or "?")
-        elseif w.kind == "go" then text = "Go here for " .. a.q.name
+        elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
         out[#out + 1] = { kind = "work", text = text, quest = a.q.name }
     end
@@ -264,7 +269,7 @@ end
 -- Why quests of a zone aren't in the route: { { text, { quest, ... } }, ... }
 local OUT = { { "skipped", "You skipped" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
               { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
-              { "odd", "Need something the guide can't plan" }, { "group", "Only with a group" } }
+              { "item", "Start from an item a mob may drop" }, { "odd", "Need things to buy, make or find" }, { "group", "Only with a group" } }
 function G.LeftOut(plan, stay)
     local by, out = ns.Route.LeftOut(plan, stay), {}
     for _, o in ipairs(OUT) do
@@ -293,8 +298,32 @@ function G.Yards(stop)
 end
 
 -- The arrow: TomTom's when it is installed, otherwise the game's own map pin. It has its own option, apart from the box.
-local pin, aim
+local aim
 local function Key(stop) return ("%d:%.1f:%.1f"):format(stop.area, stop.mx, stop.my) end
+
+-- Another addon that keeps taking TomTom's arrow. It has its own switch, so the player decides.
+function G.Rival()
+    local a = G.HasTomTom() and G.Mine().arrow and QuestieAutomaticArrow
+    return a and a.SetAutoEnabled and type(QuestieAutomaticArrowDB) == "table" and QuestieAutomaticArrowDB.enabled and "Questie Automatic Arrow" or nil
+end
+function G.StopRival()
+    if G.Rival() then pcall(QuestieAutomaticArrow.SetAutoEnabled, QuestieAutomaticArrow, false, "Idiot Leveling") end
+    if pin then pin.lost = true end
+    G.Point()
+    if ns.GuideRefresh then ns.GuideRefresh() end
+end
+
+-- When the arrow jumped elsewhere by itself (TomTom goes on to the closest point it knows), it is fetched back. A point that the
+-- player or another addon set is left alone until the next stop changes.
+local watching
+local function Watch()
+    if watching or not TomTom.RegisterCallback then return end
+    watching = pcall(TomTom.RegisterCallback, G, "ArrowTargetChanged", function(_, uid)
+        if not pin or not pin.tomtom then return end
+        local from = type(uid) == "table" and uid.from
+        pin.lost = uid ~= pin.tomtom and (not uid or from == "TomTom/poi") or nil
+    end)
+end
 
 function G.HasTomTom() return TomTom and TomTom.AddWaypoint and true or false end
 
@@ -325,7 +354,7 @@ function G.Point()
     if pin and pin.key == key then
         -- TomTom takes a waypoint away on arrival: put it back once you've wandered off with work left there
         local gone = pin.tomtom and TomTom.IsValidWaypoint and not TomTom:IsValidWaypoint(pin.tomtom)
-        if not gone or (G.Yards(stop) or 0) < 100 then return end
+        if gone and (G.Yards(stop) or 0) < 100 or not gone and not pin.lost then return end
     end
     if pin then
         if pin.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, pin.tomtom) end
@@ -336,6 +365,7 @@ function G.Point()
     if not map then return false end
     pin = { key = key }
     if G.HasTomTom() then
+        Watch()
         local ok, id = pcall(TomTom.AddWaypoint, TomTom, map, stop.mx / 100, stop.my / 100,
             { title = G.StopTitle(stop), from = "Idiot Leveling", persistent = false, minimap = true, world = true, crazy = true })
         pin.tomtom = ok and id or nil

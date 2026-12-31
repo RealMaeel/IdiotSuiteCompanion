@@ -118,13 +118,13 @@ More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 The route starts from where you stand and follows you: quests you come past on the way are done first, and when you walk somewhere else the next stop changes with you. If you start questing in another good zone, the guide goes on there.
 
-**Not in this route, and why**, under a zone's stops, names the quests the guide left out and the reason: too low, too high for now, slower than killing mobs, only with a group, and so on. Click a line that ends in "and 4 more" to see all of them.
+**Not in this route, and why**, under a zone's stops, names the quests the guide left out and the reason: too low, too high for now, slower than killing mobs, only with a group, starts from an item a mob may drop, and so on. Errands to another zone are taken along when you're next to the quest giver. Click a line that ends in "and 4 more" to see all of them.
 
 **What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
 
 **Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. The box follows your quest log. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
 
-**TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used.
+**TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used. If the addon Questie Automatic Arrow is on, it keeps taking the arrow; the guide says so, and a click turns it off.
 
 Good to know: times are estimates. Quests for a group or a dungeon aren't part of the route, but the guide lists them with the others it left out. The route needs the QuestieDB addon.
 

@@ -174,6 +174,10 @@ local function StayDetail(plan, stay)
         end
     end
     if #stay.stops > 0 then
+        if first and G.Rival() then
+            Add(T.need .. "!|r  " .. G.Rival() .. " moves the arrow too. Click here to turn it off for this character. |cffffffff/qaa on|r brings it back.",
+                { click = G.StopRival })
+        end
         Add("Stops, in order", { head = true, side = first and "click one to point the arrow at it" or nil })
         for i, stop in ipairs(stay.stops) do
             if i > 12 and win.more ~= stay.zone then

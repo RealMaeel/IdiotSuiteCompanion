@@ -179,7 +179,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   where the player stands, takes what lies on the way first, and is worked out again after 150 yards, on entering a zone (never during a flight or
   a fight). The place the player is heading for is kept unless another is much better, so it doesn't swing back and forth. Coming from more than
   5000 yards away, a zone starts where most is to do. Questing in another good zone makes that the current one. Group, elite and dungeon quests
-  are not routed; every quest of a zone that is left out is listed with its reason (`R.LeftOut`). All times are estimates, only
+  are not routed; every quest of a zone that is left out is listed with its reason (`R.LeftOut`). Escorts are part of the route; repeatable quests, those of the other faction, of events, and those that need a
+  profession or standing the player lacks are not listed. All times are estimates, only
   meant to compare zones. Quests come from the player's QuestieDB at run time, never bundled. `Classes.lua` holds talent order and
   spell advice per class in the project's own words; trees and level 60 builds are WoWSims Forever's (MIT), and a test
   checks that every point can be taken when it's its turn. The local LLM will only pick, and is switched off (`READY` in

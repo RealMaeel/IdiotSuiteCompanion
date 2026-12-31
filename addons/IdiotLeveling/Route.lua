@@ -252,6 +252,8 @@ local function Read(lib, me, id)
     local Q = lib.Quest
     local sort = Q.zoneOrSort(id) or 0
     if EVENT_SORTS[sort] then return nil end
+    local text = table.concat(Q.objectivesText(id) or {}, " ")
+    if text:find("no longer available", 1, true) then return nil end
     local q = { id = id, name = Q.name(id) or ("Quest " .. id), level = Q.questLevel(id) or 0, need = Q.requiredLevel(id) or 0,
                 active = C_QuestLog.IsOnQuest(id) and true or false, work = {} }
     local home = sort > 0 and ns.ParentZone(sort) or nil
@@ -277,13 +279,16 @@ local function Read(lib, me, id)
     q.start, q.finish = People(Q.startedBy(id), side), People(Q.finishedBy(id), side)
     if #q.finish == 0 or (#q.start == 0 and not q.active) then return nil end
     home = home or q.finish[1].zone
-    local text = table.concat(Q.objectivesText(id) or {}, " ")
     local o = Q.objectives(id) or {}
+    -- "Punish 5 Deathguards": the only number in the text belongs to the only thing to do
+    local only = #(o[1] or {}) + #(o[2] or {}) + #(o[3] or {}) + #(o[5] or {}) == 1 and select(2, text:gsub("%d+", "")) == 1
+        and tonumber(text:match("%d+")) or nil
+    if only and (only < 1 or only > 40) then only = nil end
     for _, e in ipairs(o[1] or {}) do
-        q.work[#q.work + 1] = KillWork(lib, me, { e[1] }, CountIn(text, lib.Npc.name(e[1])), home)
+        q.work[#q.work + 1] = KillWork(lib, me, { e[1] }, CountIn(text, lib.Npc.name(e[1])) or only, home)
     end
     for _, e in ipairs(o[5] or {}) do
-        q.work[#q.work + 1] = KillWork(lib, me, e[1], CountIn(text, e[3]) or CountIn(text, lib.Npc.name(e[2])), home)
+        q.work[#q.work + 1] = KillWork(lib, me, e[1], CountIn(text, e[3]) or CountIn(text, lib.Npc.name(e[2])) or only, home)
     end
     for _, e in ipairs(o[2] or {}) do
         local spots, inside = Spots(lib.Object, { e[1] }, home)
@@ -293,7 +298,7 @@ local function Read(lib, me, id)
     for _, e in ipairs(o[3] or {}) do
         local item, w = e[1], nil
         local name = lib.Item.name(item) or "?"
-        local count = CountIn(text, name) or 1
+        local count = CountIn(text, name) or only or 1
         local mobs, things = lib.Item.npcDrops(item), lib.Item.objectDrops(item)
         if things then
             local spots, inside = Spots(lib.Object, things, home)
@@ -301,20 +306,23 @@ local function Read(lib, me, id)
         end
         if not w and mobs then
             -- the best of the mobs in the quest's own zone
-            local best, rate, any = nil, 0, nil
+            local best, rate, any, much = nil, 0, nil, 0
+            local function Normal(npc) local rank = lib.Npc.rank(npc) or 0 return rank == 0 or rank == 4 end
             for i, npc in ipairs(mobs) do
-                if i > 40 then break end
+                if i > 60 then break end
                 local r = DropRate(item, npc) or 0.35
                 local at = lib.Npc.zoneID(npc)
-                any = any or npc
-                if at and ns.ParentZone(at) == home and r > rate then best, rate = npc, r end
+                local v = r + (Normal(npc) and r >= 0.1 and 1 or 0)         -- an elite only when nothing else has it
+                if not any or v > much then any, much = npc, v end
+                if at and ns.ParentZone(at) == home and v > rate then best, rate = npc, v end
             end
+            rate = best and DropRate(item, best) or 0.35
             local use, same = best or any, {}
             rate = best and rate or DropRate(item, use) or 0.35
             for i, npc in ipairs(mobs) do
-                if i > 40 then break end
+                if i > 60 then break end
                 local at = lib.Npc.zoneID(npc)
-                if npc ~= use and at and ns.ParentZone(at) == home and (DropRate(item, npc) or 0.35) >= rate * 0.6 then
+                if npc ~= use and Normal(npc) == Normal(use) and at and ns.ParentZone(at) == home and (DropRate(item, npc) or 0.35) >= rate * 0.6 then
                     same[#same + 1] = npc
                 end
             end
@@ -324,10 +332,12 @@ local function Read(lib, me, id)
         if w then
             w.item, w.itemName, w.count = item, name, count
             q.work[#q.work + 1] = w
-        elseif item ~= (Q.sourceItemId(id) or 0) then
+        elseif item ~= (Q.sourceItemId(id) or 0) and not (C_Item.GetItemCount and (C_Item.GetItemCount(item, true) or 0) >= count) then
             q.odd = true                                                -- bought, crafted or from another quest
         end
     end
+    -- walking with someone, or fighting off waves, takes its time
+    local slow = text:find("[Ee]scort") or text:find("[Pp]rotect") or text:find("[Dd]efend") or text:find("safe")
     local trigger = Q.triggerEnd(id)
     if trigger and type(trigger[2]) == "table" then
         local spots = {}
@@ -335,7 +345,11 @@ local function Read(lib, me, id)
             local p = Place(area, list[1])
             if p then p.n = 1; spots[#spots + 1] = p end
         end
-        q.work[#q.work + 1] = { kind = "go", name = trigger[1], spots = spots, inside = #spots == 0, each = 20, count = 1 }
+        q.work[#q.work + 1] = { kind = "go", name = trigger[1], spots = spots, inside = #spots == 0,
+                                each = slow and 150 or 20, count = 1, slow = slow and true }
+    elseif #q.work == 0 and (Q.specialFlags(id) or 0) % 4 >= 2 then
+        -- something has to happen that the data doesn't describe: the quest text does
+        q.work[1] = { kind = "go", name = q.name, spots = #q.start > 0 and q.start or q.finish, each = 150, count = 1, slow = true }
     end
     for _, w in ipairs(q.work) do
         q.group = q.group or w.elite or w.inside
@@ -413,18 +427,27 @@ end
 local function Suits(plan, s, q, zone)
     if q.odd or q.group or plan.skip and plan.skip[q.id] then return false end
     if not s.log[q.id] and not InZone(q.start, zone) then return false end
-    if not InZone(q.finish, zone) then return false end
-    local secs, kills = 0, 0
+    -- one in the log can be worked on here and handed in later
+    if not InZone(q.finish, zone) and not (s.log[q.id] and #q.work > 0) then return false end
+    local secs, kills, left = 0, 0, 0
     local st = s.log[q.id]
     for i, w in ipairs(q.work) do
         local done = st and st.done and st.done[i]
         if not done and not InZone(w.spots, zone) then return false end
+        left = left + (done and 0 or 1)
         secs = secs + (done and 0 or Seconds(plan, s, w))
         kills = kills + (w.kind == "kill" and w.kills or 0)
     end
+    if left == 0 then return InZone(q.finish, zone) end                 -- only talking or handing in: quick, and it often opens more
     -- slower than just killing mobs: leave it
     local xp = R.QuestXp(q, s.level) + kills * KillXp(s.level)
     return xp / (secs + 40) >= 0.6 * R.GrindRate(plan.me, s.level)
+end
+
+-- The other zone a quest is all about, when it can be taken here and is only an errand there
+local function Errand(q, zone)
+    if q.odd or q.group or #q.work > 0 or not InZone(q.start, zone) or InZone(q.finish, zone) then return nil end
+    return q.finish[1].zone
 end
 
 local function Nearest(spots, zone, pos)
@@ -567,6 +590,18 @@ function R.Stay(plan, s, zone, limit, breathe)
                 end
             end
         end
+        -- errands to other zones are taken along where you are anyway
+        for _, q in ipairs(list) do
+            if logged < LOG_SIZE - 5 and Errand(q, zone) and not (plan.skip and plan.skip[q.id]) and Open(plan, s, q) then
+                local from = Nearest(q.start, zone, at)
+                if from and Dist(at, from) <= HERE then
+                    stop.secs = stop.secs + 8
+                    stop.start[#stop.start + 1] = { kind = "start", q = q, at = from, to = Errand(q, zone) }
+                    s.log[q.id], todo[q.id] = {}, {}
+                    logged = logged + 1
+                end
+            end
+        end
         stop.level = s.level
         stay.secs, stay.walk = stay.secs + stop.secs, stay.walk + d
         s.time = s.time + stop.secs
@@ -593,7 +628,7 @@ function R.Options(plan, s, breathe, last)
         for _, q in ipairs(plan.byZone[zone]) do if Open(plan, s, q) then open = open + 1 end end
         for id in pairs(s.log) do
             local q = plan.quests[id]
-            if q and q.home == zone then open = open + 1 end
+            if q and (q.home == zone or InZone(q.finish, zone)) then open = open + 1 end
         end
         if open >= 2 then
             local try = Copy(s)
@@ -648,15 +683,26 @@ function R.LeftOut(plan, stay)
         end
     end
     -- those too low for the character aren't in the plan at all: read them when they are asked for
-    plan.lowRead = plan.lowRead or {}
+    plan.lowRead, plan.itemRead = plan.lowRead or {}, plan.itemRead or {}
     if not plan.lowRead[zone] then
-        local list = {}
+        local list, found = {}, {}
+        for _, id in ipairs(plan.items or {}) do
+            local sort = ns.lib.Quest.zoneOrSort(id) or 0
+            if sort > 0 and ns.ParentZone(sort) == zone then
+                local need = ns.lib.Quest.requiredLevel(id) or 0
+                found[#found + 1] = { id = id, name = ns.lib.Quest.name(id) or "?", level = ns.lib.Quest.questLevel(id) or 0, need = need }
+            end
+        end
+        plan.itemRead[zone] = found
         for _, id in ipairs(plan.low or {}) do
             local sort = ns.lib.Quest.zoneOrSort(id) or 0
             local q = sort > 0 and ns.ParentZone(sort) == zone and Read(ns.lib, plan.me, id)
             if q and InZone(q.start, zone) then list[#list + 1] = q end
         end
         plan.lowRead[zone] = list
+    end
+    for _, q in ipairs(plan.itemRead[zone]) do
+        if q.need <= s.level and not s.done[q.id] and not s.log[q.id] and not inside[q.id] then Add("item", q) end
     end
     for _, q in ipairs(plan.lowRead[zone]) do if not s.done[q.id] and not s.log[q.id] then Add("low", q) end end
     for _, list in pairs(out) do
@@ -749,7 +795,7 @@ function R.Gather(lib, breathe)
     local need, base = UnitXPMax("player"), XP_TO_LEVEL[me.level]
     R.xpScale = need and need > 0 and base and need / base or 1
     ns.Rewards.Index(lib, breathe)
-    local plan = { me = me, quests = {}, byZone = {}, waiting = 0, low = {} }
+    local plan = { me = me, quests = {}, byZone = {}, waiting = 0, low = {}, items = {} }
     local low = setmetatable({ trivial = 99 }, { __index = me })
     local xp = lib.Support.Get("QuestXP")
     xp = xp and xp.db or {}
@@ -767,6 +813,17 @@ function R.Gather(lib, breathe)
             if level > 0 and level < me.level - me.trivial and ns.Fits(lib, id, low, R.AHEAD) then plan.low[#plan.low + 1] = id end
         end
         local q = fits and not note and Read(lib, me, id)
+        if fits and not note and not q then
+            -- one that starts from an item some mob drops can't be planned, but is worth knowing about
+            local by, to = lib.Quest.startedBy(id), lib.Quest.finishedBy(id)
+            local level = lib.Quest.questLevel(id) or 0
+            local ours = false
+            for _, npc in ipairs(to and to[1] or {}) do
+                local friends = lib.Npc.friendlyToFaction(npc)
+                ours = ours or not friends or friends:find((UnitFactionGroup("player") or ""):sub(1, 1), 1, true)
+            end
+            if by and by[3] and by[3][1] and ours and level <= me.level + me.above then plan.items[#plan.items + 1] = id end
+        end
         if q then
             local row = xp[id]
             q.xp = row and row[2] or (count[q.level] and sum[q.level] / count[q.level] * 0.7) or 50 * math.max(q.level, 1)

@@ -107,6 +107,7 @@ function T.Quest(id, zone, o)
   T.quests[id] = { name = "Quest " .. id, questLevel = o.level or 14, requiredLevel = o.need or 10, zoneOrSort = zone,
     startedBy = { { id } }, finishedBy = { { id } }, objectives = { { { id + 1000 } } }, objectivesText = { "Kill 8 " .. (o.mob or "Beast " .. id) .. "." },
     preQuestSingle = o.after and { o.after }, xp = o.xp or 1200, reward = o.reward }
+  for k, v in pairs(o.set or {}) do T.quests[id][k] = v end
 end
 C_QuestLog = {
   IsQuestFlaggedCompleted = function(id) return T.done[id] or false end, IsOnQuest = function(id) return T.log[id] or false end,

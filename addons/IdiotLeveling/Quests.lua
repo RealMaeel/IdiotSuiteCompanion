@@ -94,7 +94,7 @@ function ns.Fits(lib, id, me, ahead)
     if most > 0 and most < me.level then return false end
     if Done(id) then return false end
     if not InMask(Q.requiredRaces(id), me.race) or not InMask(Q.requiredClasses(id), me.class) then return false end
-    if (Q.specialFlags(id) or 0) % 4 ~= 0 then return false end            -- 1 repeatable, 2 needs a world event
+    if (Q.specialFlags(id) or 0) % 2 ~= 0 then return false end            -- repeatable. 2 is fine: an escort, or a place to go to
     for _, other in ipairs(Q.exclusiveTo(id) or {}) do
         if Done(other) or Active(other) then return false end
     end

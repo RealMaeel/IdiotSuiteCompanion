@@ -160,6 +160,22 @@ do
   T.me.x = T.me.x > 0.5 and 0.1 or 0.9; G.Point()
   check("it comes back when you've wandered off", adds == 1)
   T.me.x, T.me.y = x, y
+  local jumped
+  TomTom.RegisterCallback = function(_, _, fn) jumped = fn end
+  G.SetArrow(false); G.SetArrow(true)
+  G.Follow(); T.Settle()
+  adds = 0
+  jumped("ArrowTargetChanged", { from = "Someone" }); G.Follow(); T.Settle()
+  check("an arrow set by someone else is left alone", adds == 0)
+  jumped("ArrowTargetChanged", { from = "TomTom/poi" }); G.Follow(); T.Settle()
+  check("one that jumped away by itself is fetched back", adds == 1)
+  QuestieAutomaticArrowDB = { enabled = true }
+  QuestieAutomaticArrow = { SetAutoEnabled = function(_, on) QuestieAutomaticArrowDB.enabled = on end }
+  ns.GuideRefresh()
+  local rival = Row(win.rightWell.list, "Questie Automatic Arrow")
+  check("another addon that moves the arrow is named", rival)
+  rival.scripts.OnClick(rival)
+  check("and can be turned off there", QuestieAutomaticArrowDB.enabled == false and not Row(win.rightWell.list, "Questie Automatic Arrow"))
   G.SetArrow(false); G.SetArrow(true)
   check("off and on again: back to the next stop", G.Target() == G.NextStop())
 end
