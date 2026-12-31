@@ -309,7 +309,46 @@ ContainerFrameCombinedBags:UpdateItems()
 local n = 0
 for _, f in ipairs(frames) do if f.picture and f._shown and f._parent and f._parent.GetBagID and f._parent:GetBagID() == 0 then n = n + 1 end end
 check(n == 2, "the game's bags: two of three have an icon", n)
-local before = refreshed; Fire("BAG_UPDATE_DELAYED"); check(refreshed == before + 1, "looting something redraws, once")
+
+-- Baganator is never asked to redraw: that blinks every item. Our icons follow by themselves.
+do
+    local button = Obj(); button.cornerPlugins = {}
+    local mine, other = widget.init(button), Obj()
+    button.cornerPlugins = { mine = mine, other = other }
+    for _, p in pairs(button.cornerPlugins) do p.GetPoint = function() return "BOTTOMLEFT" end end
+    BAG = { { 40, false, 20 } }
+    USE, PRICE[40] = {}, 12
+    IdiotSuiteButton = { materials = { listeners = {}, For = function(id) return USE[id] end } }
+    USE[40] = { mine = 20, why = "x", others = {}, seen = {} }
+    B.Reset(); Settle()
+    button.BGR = { itemID = 40, itemLocation = { bagID = 0, slotIndex = 1 } }
+    mine:SetShown(widget.update(mine, button.BGR)); other:Hide()
+    check(mine:IsShown() and mine.look == B.ICONS.keep, "Baganator: a key")
+    local was, painted = refreshed, 0
+    mine.picture.SetTexture = function(s, t) painted = painted + 1; s._texture = t end
+    for _ = 1, 20 do Fire("BAG_UPDATE_DELAYED") end
+    check(refreshed == was and painted == 0 and mine:IsShown(), "20 crafts: nothing is redrawn", painted)
+    USE[40].mine = 0; Fire("BAG_UPDATE_DELAYED")
+    check(mine.look == B.ICONS.sell and painted == 1 and refreshed == was, "a changed tip: only its own icon")
+
+    -- not worked out yet: the old one stays, and Baganator hears no "wait"
+    local judge = B.Judge
+    B.Judge = function() return nil end
+    check(widget.update(mine, button.BGR) == true and mine.look == B.ICONS.sell, "until the answer is there, the old icon stays")
+    BAG[1][1] = 12; check(widget.update(mine, button.BGR) == false, "but not for another item"); BAG[1][1] = 40
+    B.Judge = judge
+
+    USE[40].unsure = "x"; Fire("BAG_UPDATE_DELAYED"); check(not mine:IsShown(), "no tip any more: gone")
+    widget.update(mine, button.BGR); other:Show()
+    USE[40].unsure = nil; Fire("BAG_UPDATE_DELAYED")
+    check(mine:IsShown() and not other:IsShown(), "another icon in that corner makes room")
+    USE[40].unsure = "x"; Fire("BAG_UPDATE_DELAYED")
+    check(other:IsShown() and not mine:IsShown(), "and comes back")
+    USE[40].unsure, button.BGR = nil, { itemID = 12 }; Fire("BAG_UPDATE_DELAYED")
+    check(not mine:IsShown(), "a button that shows something else by now is left alone")
+    IdiotSuiteButton, USE = nil, {}
+    BAG = { { 12, true }, { 2 }, { 17, true } }; B.Reset(); Settle()
+end
 
 -- tooltip, and marking with Alt+right-click
 GameTooltip:SetOwner(buttons[1]); GameTooltip:SetBagItem(0, 1)
