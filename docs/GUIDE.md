@@ -114,12 +114,15 @@ The same lines show in every item's tooltip, so it also works for quest items. T
 
 To fill it, log in to each character once and open its bank once. After that it keeps itself up to date. It leaves out soulbound items, and characters of another realm or faction, because those can't be mailed.
 
-Vendors come from the QuestieDB addon. Without it, everything else still works.
+Leveling a profession? Press **For leveling** in the `/istash` window. It lists what your other characters have that your leveling route still needs, and how many you are short. The route itself, with the cheapest recipes at auction prices, is in the ItemTree addon's Professions tab.
+
+Vendors come from the QuestieDB addon, and the leveling route from ItemTree. Without them, everything else still works.
 
 | Command | What it does |
 |---|---|
 | `/istash` | Open the window |
 | `/istash silk` | Search for something |
+| `/istash level` | Materials on your other characters for leveling professions |
 | `/istash forget Name` | Forget a character you deleted or moved |
 
 ## How the companion works

@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local W, H, ROW, MOST = 480, 440, 20, 200
-local GRAY = "|cff9a9a9a"
+local GRAY, AMBER = "|cff9a9a9a", "|cffffb040"
 local win
 
 -- Everything on this character and the ones it can trade mail with: { { id, name, total, who }, ... } by name.
@@ -93,6 +93,7 @@ local function Row(i)
         r:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(self.item)
+            if self.why then GameTooltip:AddLine(self.why, 1, 0.7, 0.25, true) end
             GameTooltip:Show()
         end)
         r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -121,12 +122,30 @@ local function Build()
     title:SetPoint("TOP", 0, -5)
     title:SetText("Idiot Stash")
     win.search = CreateFrame("EditBox", nil, win, "SearchBoxTemplate")
-    win.search:SetSize(200, 20)
+    win.search:SetSize(170, 20)
     win.search:SetPoint("TOPLEFT", 18, -32)
     win.search:SetAutoFocus(false)
     win.search:HookScript("OnTextChanged", function() ns.RefreshWindow() end)
     win.status = Text(win)
-    win.status:SetPoint("LEFT", win.search, "RIGHT", 12, 0)
+    win.status:SetPoint("LEFT", win.search, "RIGHT", 10, 0)
+    win.level = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    win.level:SetSize(110, 22)
+    win.level:SetPoint("TOPRIGHT", -12, -31)
+    win.level:SetScript("OnClick", function()
+        ns.leveling = not ns.leveling
+        ns.RefreshWindow()
+    end)
+    win.level:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("For leveling")
+        GameTooltip:AddLine("Materials your other characters have that your professions' leveling route still needs. "
+            .. "The route comes from the ItemTree addon.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    win.level:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    win.hint = Text(win)
+    win.hint:SetPoint("TOPLEFT", 24, -70)
+    win.hint:SetWidth(W - 70)
     local scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -60)
     scroll:SetPoint("BOTTOMRIGHT", -32, 84)
@@ -144,13 +163,27 @@ end
 
 function ns.RefreshWindow()
     if not win or not win:IsShown() then return end
-    local found, all = ns.Search(win.search:GetText() or "")
+    local text, found, all, hint = win.search:GetText() or "", nil, nil, nil
+    if ns.leveling then
+        found, hint = ns.ForLeveling(text)
+        if found and #found == 0 and text == "" then
+            hint = "Your other characters have nothing your leveling route still needs."
+        end
+        found = found or {}
+        all = #found
+    else
+        found, all = ns.Search(text)
+    end
+    win.hint:SetText(hint or "")
+    win.level:SetText(ns.leveling and "Show all" or "For leveling")
     for i, it in ipairs(found) do
         local r = Row(i)
         r.item = it.id
         r.icon:SetTexture(C_Item.GetItemIconByID(it.id) or 134400)
         r.name:SetText(("%s  %sx%d|r"):format(it.name, GRAY, it.total))
-        r.who:SetText(it.who)
+        r.who:SetText(it.need and ("%sneed %d:|r %s"):format(AMBER, it.need, it.who) or it.who)
+        r.why = it.profession and (it.need and ("%s: %d more to get for your leveling route"):format(it.profession, it.need)
+            or it.profession .. ": needed for your leveling route")
     end
     for i = #found + 1, #win.rows do win.rows[i]:Hide() end
     win.child:SetHeight(math.max(#found * ROW, 10))
@@ -182,7 +215,12 @@ SlashCmdList.IDIOTSTASH = function(msg)
     local name = msg:match("^forget%s+(.+)$")
     if name then return Forget(name) end
     if not win then Build() end
-    if msg ~= "" then
+    ns.leveling = msg == "level"
+    if ns.leveling then
+        win:Show()
+        win.search:SetText("")
+        ns.RefreshWindow()
+    elseif msg ~= "" then
         win:Show()
         win.search:SetText(msg)
     else

@@ -122,7 +122,7 @@ local post
 TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end }
 
 local ns = {}
-for _, file in ipairs({ "Core", "Vendors", "Recipe", "Window" }) do
+for _, file in ipairs({ "Core", "Vendors", "Recipe", "Leveling", "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotStash", ns)
 end
 local ev = frames[1]
@@ -266,6 +266,39 @@ SlashCmdList.IDIOTSTASH("rare")
 check("found in another bank", Rows() == "Rare Dust  x5 = Pim Vale 5", Rows())
 check("says whose bank is missing", ns.CharacterText():find("Mira Vale|cff9a9a9a (bank not seen yet)", 1, true) ~= nil
   and not ns.CharacterText():find("Grum"), ns.CharacterText())
+
+-- for leveling: ItemTree's route against what the others hold
+local function Hint() return ns.win.hint:GetText() end
+SlashCmdList.IDIOTSTASH("level")
+check("leveling: says it needs ItemTree", Rows() == "" and Hint():find("ItemTree addon") ~= nil, Hint())
+local ready, tab, changed, held = false, false, nil, { [1] = 7 }
+local ROUTE = { [1] = { needed = true, need = 40, profession = "Tailoring" }, [4] = { needed = true, profession = "Enchanting" } }
+ItemTreeAPI = {
+  version = 1, IsReady = function() return ready end, RequestData = function() return ready end,
+  RegisterReadyCallback = function() return true end, RegisterChangeCallback = function(fn) changed = fn; return true end,
+  GetHeldCounts = function(id) return held[id] or 0, 0, 0 end,
+  GetItemFacts = function(id) return { route = tab and (ROUTE[id] or { needed = false }) or nil } end,
+}
+ns.RefreshWindow()
+check("leveling: waits for ItemTree's data", Hint():find("still loading") ~= nil, Hint())
+ready = true
+changed(); Settle()
+check("leveling: says the tab is off", Hint():find("Professions tab") ~= nil, Hint())
+tab = true
+changed(); Settle()
+check("leveling: what you're short of, and who has it",
+  Rows() == "Rare Dust  x5 = Pim Vale 5; Silk Cloth  x24 = |cffffb040need 33:|r Pim Vale 24" and Hint() == "", Rows())
+check("leveling: why, in the tooltip", ns.win.rows[2].why == "Tailoring: 33 more to get for your leveling route", ns.win.rows[2].why)
+held[1] = 40
+ns.RefreshWindow()
+check("leveling: what you have enough of is left out", Rows() == "Rare Dust  x5 = Pim Vale 5", Rows())
+ROUTE[4] = nil
+ns.RefreshWindow()
+check("leveling: nothing to send", Rows() == "" and Hint():find("nothing your leveling route") ~= nil, Hint())
+ns.win.level:_OnClick()
+check("leveling: back to everything", Rows():find("Silk Cloth  x26 = You 2, Pim Vale 24", 1, true) ~= nil
+  and Hint() == "" and ns.win.rows[1].why == nil, Rows())
+
 form:Init({ recipeID = 100 })
 ns.win.checks[3]._checked = true
 ns.win.checks[3]:Click(); Settle()

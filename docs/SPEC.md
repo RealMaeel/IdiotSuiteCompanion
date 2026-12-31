@@ -151,7 +151,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   bank when it is opened; counts older than a day say how old they are. Only what can be mailed is shown: nothing soulbound, and only
   characters of the same realm and faction, as Forever's mail works. Vendors come from QuestieDB at run time, never
   bundled. It doesn't send mail. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
-  no account bank yet, so none is read.
+  no account bank yet, so none is read. "For leveling" (`/istash level`) lists what the other characters hold that the
+  professions' leveling route still needs. The route is ItemTree's, read at run time through its public API and never copied; ItemTree
+  already picks the cheapest recipes at auction prices, but doesn't count other characters.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
   same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: for
   example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved
