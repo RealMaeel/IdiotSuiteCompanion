@@ -1,0 +1,1 @@
+-- Written by the Idiot Suite companion when its local AI has picked a zone. Empty: the guide decides by its own calculation.

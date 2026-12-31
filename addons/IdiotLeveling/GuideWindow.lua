@@ -1,0 +1,417 @@
+-- Leveling guide: the window with the route and the class page, and the small box with the next stop. What they show is
+-- worked out in Guide.lua.
+local _, ns = ...
+local G = ns.Guide
+local W, H, LEFT = 720, 500, 230
+local win, box
+
+local function Hours(secs)
+    local m = math.floor(secs / 60 + 0.5)
+    return m < 60 and m .. " min" or ("%.1f h"):format(m / 60)
+end
+local function Levels(stay) return stay.from == stay.to and tostring(stay.from) or stay.from .. "\226\128\147" .. stay.to end
+
+---------------------------------------------------------------------------------------------- lists of lines
+
+-- A line is { text, head = true, dim = true, icon = texture, item = id, spell = id, click = fn, selected = true, side = text }.
+-- Rows are made once and reused; each is as high as its text needs.
+local function LineRow(parent)
+    local S = IdiotSuiteStyle
+    local r = S.Row(CreateFrame("Button", nil, parent))
+    r.icon = S.Icon(r, 20)
+    r.icon:SetPoint("TOPLEFT", 8, -4)
+    r.side = S.Text(r, "small", S.color.dim)
+    r.side:SetPoint("TOPRIGHT", -8, -7)
+    r.text = S.Text(r)
+    r.text:SetWordWrap(true)
+    r:SetScript("OnEnter", function(self)
+        if self.line.click then self:Hover(true) end
+        if not (self.line.item or self.line.spell) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.line.item then GameTooltip:SetItemByID(self.line.item) else GameTooltip:SetSpellByID(self.line.spell) end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function(self) self:Hover(false) GameTooltip:Hide() end)
+    r:SetScript("OnClick", function(self) if self.line.click then self.line.click() end end)
+    return r
+end
+
+local function Fill(list, lines, width)
+    local S = IdiotSuiteStyle
+    list.rows = list.rows or {}
+    local y = 0
+    for i, line in ipairs(lines) do
+        local r = list.rows[i]
+        if not r then
+            r = LineRow(list.child)
+            list.rows[i] = r
+        end
+        r.line = line
+        local icon = line.icon or line.item or line.spell
+        r.icon:SetShown(icon and true or false)
+        if line.item then r.icon:SetItem(line.item) elseif icon then
+            r.icon:SetIcon(line.icon or C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(line.spell))
+        end
+        r.side:SetText(line.side or "")
+        local left = icon and 36 or 10
+        r.text:ClearAllPoints()
+        r.text:SetPoint("TOPLEFT", left, -7)
+        r.text:SetWidth(width - left - (line.side and (r.side:GetStringWidth() or 40) + 16 or 10))
+        local c = line.head and S.color.white or line.dim and S.color.dim or S.color.text
+        r.text:SetTextColor(c[1], c[2], c[3], 1)
+        r.text:SetText(line.text)
+        local h = math.max((r.text:GetStringHeight() or 12) + 14, icon and 28 or 24)
+        r:SetSize(width, h)
+        r:SetPoint("TOPLEFT", 0, -y)
+        if line.head then r:LookGroup() else r:Look(1, line.selected) end
+        r:EnableMouse((line.click or line.item or line.spell) and true or false)
+        r:Show()
+        y = y + h
+    end
+    for i = #lines + 1, #list.rows do list.rows[i]:Hide() end
+    list.child:SetSize(width, math.max(y, 1))
+    list:Fit()
+end
+
+---------------------------------------------------------------------------------------------- the route
+
+local STOP = { finish = "Hand in ", start = "Take ", work = "" }
+
+local function StayLine(stay, key)
+    local name = stay.grind and "Kill mobs" or G.ZoneName(stay.zone)
+    return { text = name .. "\n" .. IdiotSuiteStyle.text.dim .. (stay.grind and "on the way" or ("%d %s"):format(stay.quests, stay.quests == 1 and "quest" or "quests"))
+                 .. ", about " .. Hours(stay.secs + stay.travel) .. "|r",
+             side = Levels(stay), selected = win.chosen == key,
+             click = function() win.chosen = key; ns.GuideRefresh() end }
+end
+
+-- the zones on the left, and the one that is chosen
+local function RouteList(plan)
+    local lines, shown, by = { { text = "Your route", head = true } }, {}, {}
+    if not win.chosen then win.chosen = "stay1" end
+    for i, stay in ipairs(plan.stays) do
+        lines[#lines + 1] = StayLine(stay, "stay" .. i)
+        by["stay" .. i] = stay
+    end
+    local n = 0
+    for _, o in ipairs(plan.options or {}) do
+        if not (plan.stays[1] and o.zone == plan.stays[1].zone) and n < 4 and o.score >= plan.options[1].score * 0.5 then
+            if n == 0 then lines[#lines + 1] = { text = "Also good now", head = true } end
+            n = n + 1
+            lines[#lines + 1] = StayLine(o, "zone" .. o.zone)
+            by["zone" .. o.zone] = o
+        end
+    end
+    if not by[win.chosen] then
+        win.chosen = "stay1"
+        for _, l in ipairs(lines) do if l.click then l.selected = true break end end
+    end
+    return lines, by[win.chosen]
+end
+
+local function StayDetail(plan, stay)
+    local T, out = IdiotSuiteStyle.text, {}
+    local function Add(text, more)
+        more = more or {}
+        more.text = text
+        out[#out + 1] = more
+    end
+    local first = stay == plan.stays[1]
+    Add(("%s, level %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stay.zone), Levels(stay)), { head = true })
+    if first or win.chosen:find("^zone") then
+        local why, ai = G.Reasons(plan, stay), false
+        if first then why, ai = G.Why(plan, stay) end
+        if first and G.Mine().picked == stay.zone then Add("You chose this zone.", { dim = true })
+        elseif ai then Add("Picked by your local AI from the best zones, because:", { dim = true }) end
+        for _, r in ipairs(why) do Add((r.good and T.good .. "+|r  " or T.need .. "-|r  ") .. r.text) end
+    end
+    for _, text in ipairs(G.Warnings(plan, stay)) do Add(T.need .. "!|r  " .. text) end
+    if #stay.rewards > 0 then
+        Add("Quest rewards you'd wear", { head = true })
+        for _, r in ipairs(stay.rewards) do
+            Add(("%s\n%s%s, from \"%s\"|r"):format(r.name, T.dim, ns.Rewards.SLOT_NAMES[r.slot] or "?", r.quest.name), { item = r.item })
+        end
+    end
+    if #stay.stops > 0 then
+        Add("Stops, in order", { head = true })
+        for i, stop in ipairs(stay.stops) do
+            if i > 12 then Add(("and %d more after these"):format(#stay.stops - 12), { dim = true }) break end
+            local parts = {}
+            for _, l in ipairs(G.StopLines(stop)) do parts[#parts + 1] = STOP[l.kind] .. l.text end
+            Add(("%s%d.|r %s"):format(T.accent, i, table.concat(parts, "; ")), { side = ("%.0f, %.0f"):format(stop.mx, stop.my) })
+        end
+    end
+    if first and not stay.grind then
+        local group = ns.Route.GroupQuests(plan, ns.Route.Start(plan), stay.zone)
+        if #group > 0 then
+            local names = {}
+            for i, q in ipairs(group) do if i <= 5 then names[i] = q.name end end
+            Add("Only with a group", { head = true })
+            Add(table.concat(names, ", ") .. (#group > 5 and (" and %d more"):format(#group - 5) or "")
+                .. ". Not part of the route, but good XP if you find people.", { dim = true })
+        end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------------------------- the class page
+
+local function TalentLines(page)
+    local out, last = { { text = "Your next talents", head = true } }, nil
+    for _, p in ipairs(page.talents) do
+        if last and last.talent == p.talent and last.to + 1 == p.level then
+            last.to, last.rank = p.level, p.rank
+        else
+            last = { talent = p.talent, from = p.level, to = p.level, rank = p.rank }
+            out[#out + 1] = last
+        end
+    end
+    for i = 2, #out do
+        local t = out[i]
+        local info = C_Traits and C_Traits.GetDefinitionInfo and C_Traits.GetDefinitionInfo(t.talent[1])
+        t.spell = info and (info.spellID or info.overriddenSpellID)
+        t.text = ("%s %d/%d"):format(t.talent[6], t.rank, t.talent[2])
+        t.side = t.to <= page.level and "now" or t.from == t.to and "level " .. t.from
+            or ("level %d\226\128\147%d"):format(math.max(t.from, page.level), t.to)
+    end
+    if #out == 1 then out[2] = { text = "All points are spent.", dim = true } end
+    if not page.ranks then out[#out + 1] = { text = "The game didn't say which talents you have, so this is the order from the start.", dim = true } end
+    return out
+end
+
+local function SpellLines(page)
+    local T, out = IdiotSuiteStyle.text, { { text = page.spec.about } }
+    local function Group(title, list, most)
+        if #list == 0 then return end
+        out[#out + 1] = { text = title, head = true }
+        for i, e in ipairs(list) do
+            if i > (most or 99) then break end
+            out[#out + 1] = { spell = e[1], text = ("%s%s|r%s\n%s"):format(T.white, G.SpellName(e), e.talent and T.dim .. "  talent|r" or "", e[3]),
+                              side = most and "level " .. e[2] or nil }
+        end
+    end
+    Group("Before a fight", page.before)
+    Group("In a fight, first things first", page.now)
+    Group("When you need it", page.always)
+    for _, n in ipairs(page.notes) do out[#out + 1] = { text = n } end
+    Group("Coming up", page.later, 5)
+    return out
+end
+
+---------------------------------------------------------------------------------------------- the window
+
+local function Message(text, button, fn)
+    win.empty:SetText(text)
+    win.emptyButton:SetShown(button and true or false)
+    if button then win.emptyButton:SetText(button); win.emptyButton:SetScript("OnClick", fn) end
+    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs }) do if f then f:Hide() end end
+end
+
+local function Build()
+    local S = IdiotSuiteStyle
+    win = S.Window({ name = "IdiotLevelingGuide", w = W, h = H, title = "Leveling guide", footer = true })
+    win.tabs = S.Picker(win.body, { { "route", "Route" }, { "class", "Talents and spells" } }, function(key)
+        win.tab = key
+        ns.GuideRefresh()
+    end, "tabs")
+    win.tabs:SetPoint("TOPLEFT", S.PAD, -4)
+    win.leftWell, win.rightWell = S.Well(win.body), S.Well(win.body)
+    win.leftWell:SetPoint("TOPLEFT", S.PAD, -38)
+    win.leftWell:SetPoint("BOTTOMLEFT", S.PAD, S.PAD)
+    win.leftWell:SetWidth(LEFT)
+    win.rightWell:SetPoint("TOPLEFT", win.leftWell, "TOPRIGHT", S.PAD, 0)
+    win.rightWell:SetPoint("BOTTOMRIGHT", -S.PAD, S.PAD)
+    for _, well in ipairs({ win.leftWell, win.rightWell }) do
+        well.list = S.Scroll(well)
+        well.list:SetPoint("TOPLEFT", 1, -1)
+        well.list:SetPoint("BOTTOMRIGHT", -10, 1)
+    end
+    win.empty = S.Text(win.body, "normal", S.color.dim)
+    win.empty:SetPoint("CENTER", 0, 20)
+    win.empty:SetWidth(460)
+    win.empty:SetJustifyH("CENTER")
+    win.emptyButton = S.Button(win.body, "", 160, 24, true)
+    win.emptyButton:SetPoint("TOP", win.empty, "BOTTOM", 0, -14)
+
+    win.next = S.Button(win.footer, "", 150, 24, true)
+    win.next:SetPoint("RIGHT", -8, 0)
+    win.next:SetScript("OnClick", function() G.SetTracker(not G.Mine().tracker) end)
+    S.Tip(win.next, "Next stop", "A small box with what to do next, and an arrow to it (TomTom's if you have it, otherwise the map pin).")
+    win.go = S.Button(win.footer, "", 170, 24)
+    win.go:SetPoint("RIGHT", win.next, "LEFT", -8, 0)
+    win.unskip = S.Button(win.footer, "", 150, 24)
+    win.unskip:SetPoint("LEFT", 8, 0)
+    win.unskip:SetScript("OnClick", G.Unskip)
+    S.Tip(win.unskip, "Skipped quests", "Puts the quests you skipped back into the route.")
+    win.tab = "route"
+    win:SetScript("OnShow", function()
+        if G.On() and not G.plan and not G.busy then G.Replan() end
+        ns.GuideRefresh()
+    end)
+end
+
+local function ShowRoute()
+    local lib, why = ns.Library()
+    if not lib then
+        return Message(why == "old" and "Update QuestieDB, then restart the game. The route needs a newer version of it."
+            or "The route is worked out from the free QuestieDB addon. Install and enable QuestieDB, then restart the game.")
+    end
+    if UnitLevel("player") >= ns.Route.MAX then return Message("You're at the highest level. Well done!") end
+    local plan = G.plan
+    if not plan then
+        if G.busy or not G.err then return Message("Working out your route...") end
+        return Message("The route couldn't be worked out.", "Try again", function() G.Replan() end)
+    end
+    local lines, stay = RouteList(plan)
+    Fill(win.leftWell.list, lines, LEFT - 12)
+    Fill(win.rightWell.list, stay and StayDetail(plan, stay) or {}, W - LEFT - 3 * IdiotSuiteStyle.PAD - 12)
+    local mine = G.Mine()
+    local zone = stay and not stay.grind and win.chosen ~= "stay1" and stay.zone
+    local open = false
+    for _, o in ipairs(plan.options or {}) do open = open or o.zone == zone end
+    win.go:SetShown(open or mine.picked ~= nil)
+    if open then
+        win.go:SetText("Go here first")
+        win.go:SetScript("OnClick", function() win.chosen = nil; G.Replan(zone) end)
+    else
+        win.go:SetText("Back to suggestion")
+        win.go:SetScript("OnClick", function()
+            mine.picked, mine.zone, mine.started, win.chosen = nil, nil, nil, nil
+            G.Replan()
+        end)
+    end
+    local n = 0
+    for _ in pairs(mine.skip or {}) do n = n + 1 end
+    win.unskip:SetShown(n > 0)
+    win.unskip:SetText(("Bring back %d skipped"):format(n))
+    win.next:Show()
+    win.next:SetText(mine.tracker and "Hide next stop" or "Show next stop")
+end
+
+local function ShowClass()
+    win.go:Hide()
+    win.unskip:Hide()
+    win.next:Hide()
+    local page, class = G.ClassPage()
+    if not page then
+        return Message(("There is no page for %ss yet. Paladins are first, the other classes follow."):format(
+            (UnitClass("player") or class or "?"):lower()))
+    end
+    if not win.specs then
+        local list = {}
+        for i, key in ipairs(page.class.order) do list[i] = { key, page.class[key].name } end
+        win.specs = IdiotSuiteStyle.Picker(win.body, list, function(key)
+            G.Mine().page = key
+            ns.GuideRefresh()
+        end, "switch")
+        win.specs:SetPoint("TOPRIGHT", -IdiotSuiteStyle.PAD, -8)
+    end
+    win.specs:Show()
+    win.specs:Select(page.key)
+    Fill(win.leftWell.list, TalentLines(page), LEFT - 12)
+    Fill(win.rightWell.list, SpellLines(page), W - LEFT - 3 * IdiotSuiteStyle.PAD - 12)
+end
+
+---------------------------------------------------------------------------------------------- the next stop
+
+local function BuildBox()
+    local S = IdiotSuiteStyle
+    box = S.Window({ w = 260, h = 120, title = "", strata = "MEDIUM", moved = function(f)
+        local mine = G.Mine()
+        mine.x, mine.y = f:GetLeft(), f:GetTop()
+    end })
+    box:ClearAllPoints()
+    local mine = G.Mine()
+    if mine.x and mine.y then box:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", mine.x, mine.y)
+    else box:SetPoint("RIGHT", UIParent, "RIGHT", -260, 60) end
+    box.close:SetScript("OnClick", function() G.SetTracker(false) end)
+    box.far = S.Text(box.body, "normal", S.color.accent)
+    box.far:SetPoint("TOPRIGHT", -10, -8)
+    box.head = S.Text(box.body, "normal", S.color.white)
+    box.head:SetPoint("TOPLEFT", 10, -8)
+    box.head:SetWidth(180)
+    box.text = S.Text(box.body)
+    box.text:SetPoint("TOPLEFT", box.head, "BOTTOMLEFT", 0, -5)
+    box.text:SetWidth(240)
+    box.text:SetSpacing(3)
+    box.skip = S.Button(box.body, "Skip", 60, 18)
+    box.skip:SetPoint("BOTTOMRIGHT", -8, 7)
+    box.skip:SetScript("OnClick", G.Skip)
+    S.Tip(box.skip, "Skip", "Leaves the quests of this stop out of your route. The guide window can bring them back.")
+    box.open = S.Button(box.body, "Whole route", 84, 18)
+    box.open:SetPoint("RIGHT", box.skip, "LEFT", -6, 0)
+    box.open:SetScript("OnClick", function() ns.GuideCommand("guide") end)
+    local wait = 0
+    box:SetScript("OnUpdate", function(self, elapsed)
+        wait = wait - elapsed
+        if wait > 0 then return end
+        wait = 0.5
+        local stop = G.NextStop()
+        local yards = stop and G.Yards(stop)
+        self.far:SetText(yards and ("%d yd"):format(yards) or "")
+    end)
+end
+
+local function ShowBox()
+    local on = G.On() and G.Mine().tracker
+    if not on then
+        if box then box:Hide() end
+        return
+    end
+    if not box then BuildBox() end
+    local T = IdiotSuiteStyle.text
+    local stop, stay = G.NextStop()
+    box:SetTitle(stay and ("%s, %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stay.zone), Levels(stay)) or "Leveling guide")
+    if stop then
+        box.head:SetText(G.StopTitle(stop))
+        local lines, out = G.StopLines(stop), {}
+        for i, l in ipairs(lines) do
+            if i > 6 then out[#out + 1] = T.dim .. ("and %d more|r"):format(#lines - 6) break end
+            out[#out + 1] = (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "") .. l.text
+        end
+        local after = stay.stops[2]
+        if after then out[#out + 1] = T.dim .. "Then: " .. G.StopTitle(after) .. "|r" end
+        box.text:SetText(table.concat(out, "\n"))
+    else
+        box.head:SetText(stay and "Between quests" or G.busy and "Working..." or "No route")
+        box.text:SetText(stay and "Kill mobs near your level until new quests open." or not ns.Library() and "Needs the QuestieDB addon." or "")
+    end
+    box.skip:SetShown(stop and true or false)
+    box:SetHeight(IdiotSuiteStyle.TITLE + 48 + (box.head:GetStringHeight() or 14) + (box.text:GetStringHeight() or 12))
+    box:Show()
+end
+
+function G.SetTracker(on)
+    G.Mine().tracker = on and true or nil
+    if on and G.On() and not G.plan and not G.busy then G.Replan() end
+    G.Point()
+    ns.GuideRefresh()
+end
+
+function ns.GuideRefresh()
+    ShowBox()
+    if not win or not win:IsShown() then return end
+    win.tabs:Select(win.tab)
+    if win.specs then win.specs:Hide() end
+    if not G.On() then
+        return Message("The leveling guide is turned off.", "Turn it on", function() G.Set(true) if not G.plan then G.Replan() end end)
+    end
+    win.empty:SetText("")
+    win.emptyButton:Hide()
+    win.leftWell:Show()
+    win.rightWell:Show()
+    if win.tab == "class" then ShowClass() else ShowRoute() end
+end
+
+-- /ilevel guide, /ilevel class, /ilevel next
+function ns.GuideCommand(cmd)
+    if cmd == "next" then
+        if not G.On() then G.Set(true) end
+        return G.SetTracker(not G.Mine().tracker)
+    end
+    if not win then Build() end
+    local tab = cmd == "class" and "class" or "route"
+    if win:IsShown() and win.tab == tab then win:Hide() return end
+    win.tab = tab
+    if win:IsShown() then ns.GuideRefresh() else win:Show() end
+end

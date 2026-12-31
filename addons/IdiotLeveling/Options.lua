@@ -1,4 +1,4 @@
--- Options > AddOns > Idiot Leveling: quest icons and nameplate bars. The shopping list has its own ticks in the window.
+-- Options > AddOns > Idiot Leveling: the leveling guide, quest icons and nameplate bars. The shopping list has its own ticks in the window.
 local _, ns = ...
 
 local function Register()
@@ -22,6 +22,8 @@ local function Register()
         end
         Settings.CreateSlider(category, setting, opts, tip)
     end
+    local guide = Settings.RegisterProxySetting(category, "IDIOTLEVELING_GUIDE", BOOL, "Leveling Guide", true, ns.Guide.On, ns.Guide.Set)
+    Settings.CreateCheckbox(category, guide, "Where to quest next, the next stop on your screen, and talents and spells for your class. Open it with /ilevel guide.")
     Check("questIcons", "Quest Icons on Nameplates",
         "A small icon on mobs your quests still need, for the kill or for something they drop. It goes away once that part of the quest is done. Questie's nameplate icon is hidden while this one shows. Needs enemy nameplates (V), and doesn't work inside instances.")
     Slider("questIconSize", "Quest Icon Size", "The game's skull and cross marks are 22.", 8, 32, 1)
