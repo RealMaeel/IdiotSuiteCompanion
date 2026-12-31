@@ -1,6 +1,6 @@
 """Score an installed Ollama model on made-up leveling choices, the way the leveling guide asks it. Not part of the
-test suite. Zones that are clearly worse are taken out first, as in the guide. Every case is
-asked once per order of its zones, so a model that just likes the first one shows.
+test suite. Zones that are clearly worse are taken out first, as in the guide. The model is
+asked once with each zone first, and only counts when its answer stays the same (guide.decide).
 
   python tests/try_guide_llm.py [model ...]        (default: phi4-mini)
 """
@@ -55,6 +55,14 @@ CASES = [
     ("close", "priest", 53, "Winterspring", [Z("Western Plaguelands", 100, 12, 7, 2), Z("Winterspring", 97, 2, 7, 2, "Snow Mantle (shoulder, 7%)"), Z("Felwood", 91, 16, 9, 1.2)]),
     ("close", "paladin", 31, "Arathi Highlands", [Z("Thousand Needles", 99, 5, 13, 1.4), Z("Arathi Highlands", 100, 5, 4, 2.2, "Stout Shield (shield, 5%)")]),
     ("close", "mage", 58, "Silithus", [Z("Silithus", 98, 1, 6, 2, "Sand Orb (off hand, 6%)"), Z("Winterspring", 100, 17, 6, 2)]),
+    ("new", "rogue", 26, "Duskwood", [Z("Duskwood", 99, 5, 4, 2, "Quick Knife (weapon, 8%)"), Z("Wetlands", 100, 5, 4, 2)]),
+    ("new", "hunter", 19, "Darkshore", [Z("Westfall", 100, 0, 9, 1.6), Z("Darkshore", 97, 0, 2, 2.2)]),
+    ("new", "warlock", 36, "Desolace", [Z("Badlands", 100, 14, 6, 2), Z("Desolace", 98, 0, 6, 2, "Dark Sash (waist, 5%)"), Z("Arathi Highlands", 94, 8, 9, 1.4)]),
+    ("new", "druid", 23, "Ashenvale", [Z("Ashenvale", 98, 2, 3, 2.3, "Root Staff (weapon, 8%)"), Z("Hillsbrad", 100, 2, 12, 2)]),
+    ("new", "warrior", 50, "Felwood", [Z("Azshara", 96, 6, 14, 1.1), Z("Felwood", 100, 6, 3, 2.4)]),
+    ("new", "priest", 28, "Hillsbrad", [Z("Duskwood", 100, 16, 5, 2), Z("Hillsbrad", 99, 1, 5, 2, "Calm Wand (ranged, 9%)")]),
+    ("new", "shaman", 40, "Stranglethorn Vale", [Z("Stranglethorn Vale", 100, 3, 5, 2.5, "Storm Axe (weapon, 6%)"), Z("Dustwallow Marsh", 95, 3, 8, 1.3), Z("Desolace", 92, 9, 12, 1)]),
+    ("new", "paladin", 56, "Western Plaguelands", [Z("Winterspring", 100, 3, 13, 2), Z("Western Plaguelands", 100, 3, 2, 2)]),
 ]
 
 
@@ -64,27 +72,15 @@ def main():
     for model in sys.argv[1:] or ["phi4-mini"]:
         llm = {"model": model, "url": URL, "keep_alive": "5m"}
         G.ask(llm, dict(zip(("class", "level", "style", "school", "zones"), ("mage", 20, "caster", "fire", CASES[1][4]))))
-        right, asked, first, said, true, lost, start = {}, {}, 0, 0, 0, 0, time.time()
+        score, start = {}, time.time()
         for kind, cls, level, good, zones in cases:
-            for turn in range(len(zones)):
-                order = zones[turn:] + zones[:turn]
-                style, school = STYLE.get(cls, ("melee", "physical"))
-                try:
-                    at, why = G.ask(llm, {"class": cls, "level": level, "style": style, "school": school, "zones": order})
-                except ValueError as ex:
-                    print("  no answer:", ex)
-                    at, why = 0, []
-                asked[kind] = asked.get(kind, 0) + 1
-                right[kind] = right.get(kind, 0) + (order[at]["name"] == good)
-                first += at == 0
-                said, true = said + len(why), true + len(G.true_reasons(order[at], why))
-                lost += 100 - order[at]["xp"] / 200
-                if order[at]["name"] != good:
-                    print(f"  {kind}, {cls} {level}: wanted {good}, got {order[at]['name']} (position {at + 1} of {len(order)})")
-        n = sum(asked.values())
-        print(f"{model}: {sum(right.values())}/{n} right (" + ", ".join(f"{k} {right[k]}/{asked[k]}" for k in asked) + "), "
-              f"{true}/{said} reasons true, first zone taken {first}/{n}, {lost / n:.1f}% XP given up on average, "
-              f"{(time.time() - start) / n:.1f}s each")
+            style, school = STYLE.get(cls, ("melee", "physical"))
+            sure = G.decide(llm, {"class": cls, "level": level, "style": style, "school": school, "zones": zones})
+            result = "unsure" if not sure else "right" if sure[0]["name"] == good else "wrong"
+            score.setdefault(kind, []).append(result)
+            print(f"  {kind}, {cls} {level}: {result}" + (f" ({sure[0]['name']}: {', '.join(sure[1])})" if sure else f" (wanted {good})"))
+        print(f"{model}: " + "; ".join(f"{k}: " + ", ".join(f"{v.count(r)} {r}" for r in ("right", "wrong", "unsure")) for k, v in score.items())
+              + f"; {(time.time() - start) / len(cases):.1f}s per choice. Unsure means the guide's own calculation decides.")
 
 
 if __name__ == "__main__":

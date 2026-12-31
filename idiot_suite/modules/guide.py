@@ -2,8 +2,8 @@
 
 The addon does the arithmetic (quests, trips, mobs, gear) and saves up to five zones that are all good for the
 character, with plain facts about each. Zones that are clearly worse are taken out here too (close_calls), so the LLM
-only decides what is close, and a poor answer costs little. It only chooses: a zone from that list, and which of the listed reasons
-speak for it. It can't name a zone, an item or a reason of its own, and the addon checks the pick against its own
+only decides what is close, and only when it gives the same answer whichever zone it reads first. It chooses a zone
+from that list, and which of the listed reasons speak for it. It can't name a zone, an item or a reason of its own, and the addon checks the pick against its own
 calculation again before using it. Without the LLM the guide uses the calculation alone.
 
 Input: IdiotLeveling's saved data. Output: IdiotLeveling\\GuidePicks.lua.
@@ -104,11 +104,27 @@ def true_reasons(zone, why):
     return [w for w in why if w in zone["reasons"]]
 
 
+def decide(llm, c):
+    """(zone, its true reasons), or None when the model isn't sure. A small model leans towards what it reads first, so
+    it is asked once with each zone first, and only a zone it picks every time counts."""
+    zones, chosen, why = c["zones"], None, []
+    for turn in range(len(zones)):
+        order = zones[turn:] + zones[:turn]
+        at, said = ask(llm, {**c, "zones": order})
+        if chosen is not None and order[at]["zone"] != chosen["zone"]:
+            return None
+        chosen = order[at]
+        why += true_reasons(chosen, said)
+    return chosen, sorted(dict.fromkeys(why), key=lambda w: -why.count(w))[:2]
+
+
 def picks_lua(picks):
     lines = ["-- Written by the Idiot Suite Companion: the zone the local AI picked for each character, out of the ones",
              "-- Idiot Leveling worked out. Read at login or /reload.",
              f"IdiotLeveling_Picks = {{ format = 1, generated = {int(time.time())}, chars = {{"]
     for guid, p in sorted(picks.items()):
+        if not p["zone"]:
+            continue
         body = {"level": p["level"], "zone": p["zone"], "why": p["why"]}
         lines.append(f"  [{choices.lua(guid)}] = {choices.lua(body)},")
     return "\n".join(lines + ["} }", ""])
@@ -154,12 +170,11 @@ class Guide(Module):
                 picks[guid] = old[guid]
                 continue
             try:
-                at, why = ask(ctx.settings.llm, c)
+                sure = decide(ctx.settings.llm, c)
             except (OSError, ValueError) as ex:   # try again next time; the guide goes on with its own calculation
                 return RunResult(False, f"The local LLM didn't pick a zone ({ex}). The guide uses its own calculation.")
-            zone = c["zones"][at]
-            picks[guid] = {"facts": facts, "level": c["level"], "zone": zone["zone"], "why": true_reasons(zone, why)}
-            asked += 1
+            picks[guid] = {"facts": facts, "level": c["level"], "zone": sure[0]["zone"] if sure else 0, "why": sure[1] if sure else []}
+            asked += bool(sure)
         if picks != old:
             with addons.LOCK:
                 atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), OUT), picks_lua(picks))
@@ -167,4 +182,4 @@ class Guide(Module):
         st.set("signature", sig)
         if asked:
             say(f"Picked the next zone for {asked} character{'' if asked == 1 else 's'}. It shows in the leveling guide at your next login or /reload.")
-        return RunResult(True, f"Picked a zone for {len(picks)} character(s)." if picks else "Nothing to choose between.")
+        return RunResult(True, f"Picked a zone for {sum(bool(p['zone']) for p in picks.values())} character(s)." if picks else "Nothing to choose between.")

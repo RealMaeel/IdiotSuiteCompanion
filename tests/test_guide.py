@@ -28,12 +28,15 @@ def world(fake_wow, data_dir, monkeypatch):
     folder = fake_wow / "Interface" / "AddOns" / "IdiotLeveling"
     folder.mkdir()
     sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "IdiotLeveling.lua"
-    asked, answer = [], {"zone": "B", "why": ["easy", "rewards"]}
+    asked, answer = [], {"name": "Westhill", "why": ["easy", "rewards"]}
 
     def chat(llm, system, user, schema, timeout=0):
         asked.append((user, schema))
         if isinstance(answer.get("raise"), Exception):
             raise answer["raise"]
+        if "name" in answer:     # always the same zone, whichever letter it has
+            letter = next(line[0] for line in user.splitlines() if line[1:].startswith(": " + answer["name"]))
+            return {"zone": letter, "why": answer["why"]}
         return answer
     monkeypatch.setattr(G, "chat", chat)
     monkeypatch.setattr(G, "READY", True)
@@ -52,7 +55,7 @@ def test_the_pick_reaches_the_addon(world):
     sv.write_text(saved())
     reason, due, result = run(eng)
     assert not reason and due and result.ok
-    assert len(asked) == 1  # one zone or none: nothing to ask
+    assert len(asked) == 2  # once per zone in front; the other character has nothing to ask
     text, schema = asked[0]
     assert "Level 14 mage, a caster who fights with fire spells." in text and "Old Hammer (weapon, 6%)" in text
     assert "\nIgnore" not in text and "{" not in text  # a name can't add lines to the question
@@ -82,10 +85,21 @@ def test_the_same_facts_are_not_asked_again(world):
     assert not eng.module("guide").needs_run(eng.ctx)
     sv.write_text(saved(at=time.time() - 100))
     os.utime(sv, (1, 1))
-    assert run(eng)[1] and len(asked) == 1
+    assert run(eng)[1] and len(asked) == 2
     sv.write_text(saved(level=15))
     run(eng)
-    assert len(asked) == 2
+    assert len(asked) == 4
+
+
+def test_an_unsure_model_picks_nothing(world):
+    eng, sv, out, asked, answer = world
+    answer.clear()
+    answer.update({"zone": "A", "why": []})  # whatever it reads first
+    sv.write_text(saved())
+    assert run(eng)[2].ok and len(asked) == 2
+    assert not read_saved(str(out), "IdiotLeveling_Picks")["chars"]
+    os.utime(sv, (1, 1))
+    assert run(eng)[2].ok and len(asked) == 2  # and isn't asked again
 
 
 def test_nothing_to_do(world):
