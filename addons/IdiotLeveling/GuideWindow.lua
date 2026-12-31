@@ -76,6 +76,15 @@ local function Fill(list, lines, guess)
             h = h + 30
             r:SetHeight(h)
         end
+        if line.part and not r.bar then
+            r.bar = r:CreateTexture(nil, "ARTWORK")
+            r.bar:SetColorTexture(S.color.accent[1], S.color.accent[2], S.color.accent[3], 1)
+            r.bar:SetPoint("BOTTOMLEFT", 10, 3)
+        end
+        if r.bar then
+            r.bar:SetShown((line.part or 0) > 0)
+            r.bar:SetSize(math.max((width - 20) * (line.part or 0), 1), 3)
+        end
         if line.head then r:LookGroup() else r:Look(1, line.selected) end
         r:EnableMouse((line.click or line.item or line.spell) and true or false)
         r:Show()
@@ -95,12 +104,21 @@ local function Count(buy)
 end
 local function StayShop(stay) return stay and not stay.grind and ns.ToBuy(stay.zone) or nil end
 
+-- how much of a zone is done: 0 to 1, handed in, all; nil when there is nothing to count
+local function Part(plan, stay)
+    if stay.grind then return nil end
+    local done, all = ns.Route.Progress(plan, stay.zone)
+    if all > 0 then return done / all, done, all end
+end
+local function Percent(part) return math.floor(part * 100 + (part < 1 and 0 or 0.5)) .. "%" end
+
 local STOP = { finish = "Hand in ", start = "Take ", work = "" }
 
-local function StayLine(stay, key)
+local function StayLine(plan, stay, key)
+    local part = Part(plan, stay)
     local name = stay.grind and "Kill mobs" or G.ZoneName(stay.zone)
     return { text = name .. "\n" .. IdiotSuiteStyle.text.dim .. (stay.grind and "on the way" or ("%d %s"):format(stay.quests, stay.quests == 1 and "quest" or "quests"))
-                 .. ", about " .. Hours(stay.secs + stay.travel) .. "|r"
+                 .. ", about " .. Hours(stay.secs + stay.travel) .. (part and part > 0 and ", " .. Percent(part) .. " done" or "") .. "|r"
                  .. (Count(StayShop(stay)) and "\n" .. IdiotSuiteStyle.text.need .. "Buy first: " .. Count(StayShop(stay)) .. "|r" or ""),
              side = Levels(stay), selected = win.chosen == key,
              click = function() win.chosen = key; ns.GuideRefresh() end }
@@ -111,7 +129,7 @@ local function RouteList(plan)
     local lines, shown, by = { { text = "Your route", head = true } }, {}, {}
     if not win.chosen then win.chosen = "stay1" end
     for i, stay in ipairs(plan.stays) do
-        lines[#lines + 1] = StayLine(stay, "stay" .. i)
+        lines[#lines + 1] = StayLine(plan, stay, "stay" .. i)
         by["stay" .. i] = stay
     end
     local n = 0
@@ -119,7 +137,7 @@ local function RouteList(plan)
         if not (plan.stays[1] and o.zone == plan.stays[1].zone) and n < 4 and o.score >= plan.options[1].score * 0.5 then
             if n == 0 then lines[#lines + 1] = { text = "Also good now", head = true } end
             n = n + 1
-            lines[#lines + 1] = StayLine(o, "zone" .. o.zone)
+            lines[#lines + 1] = StayLine(plan, o, "zone" .. o.zone)
             by["zone" .. o.zone] = o
         end
     end
@@ -158,6 +176,8 @@ local function StayDetail(plan, stay)
     end
     local first = stay == plan.stays[1]
     Add(("%s, level %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stay.zone), Levels(stay)), { head = true })
+    local part, done, all = Part(plan, stay)
+    if part then Add(("%s%s|r of this zone done"):format(T.accent, Percent(part)), { part = part, side = ("%d of %d quests"):format(done, all) }) end
     ShopLines(plan, stay, Add)
     if first or win.chosen:find("^zone") then
         local why, ai = G.Reasons(plan, stay), false

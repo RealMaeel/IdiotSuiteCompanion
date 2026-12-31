@@ -17,6 +17,13 @@ T.Settle()
 check("the window shows the route", win.empty.text == "" and Row(win.leftWell.list, "Darkwood") and Row(win.leftWell.list, "Westhill"))
 local right = Texts(win.rightWell.list)
 check("with reasons, the reward and the stops", right:find("You're already there", 1, true) and right:find("Blade 501", 1, true) and right:find("Take Quest", 1, true))
+do
+  local row = Row(win.rightWell.list, "of this zone done")
+  check("how much of the zone is done", row and row.text.text:find("0%", 1, true) and row.side.text:find("^0 of %d+ quests") and row.bar and not row.bar.shown, row and row.side.text)
+  T.done[1] = true; ns.GuideRefresh()
+  check("and it counts up, with a bar", row.side.text:find("^1 of ") and row.bar.shown and row.bar.w > 1 and Row(win.leftWell.list, "Darkwood").text.text:find("% done", 1, true), row.side.text)
+  T.done[1] = nil; ns.GuideRefresh()
+end
 local r = Row(win.rightWell.list, "Blade 501")
 r.scripts.OnEnter(r)
 check("the reward has its tooltip", T.tip == "item501")
@@ -327,6 +334,24 @@ for class, c in pairs(ns.CLASSES) do
   end
 end
 check("every class has something to cast and talents to take at every level", not thin, thin)
+-- how much of a zone is done
+do
+  local done = {}
+  for k, v in pairs(T.done) do done[k] = v end
+  local a, all = ns.Route.Progress(G.plan, 10)
+  T.done[1] = true
+  Q(9, 10, { rank = 1 })                                                 -- a group quest doesn't count
+  T.done[9] = true
+  G.plan.sorted = nil
+  local b, all2 = ns.Route.Progress(G.plan, 10)
+  check("a quest handed in counts for its zone, a group quest doesn't", b == a + (done[1] and 0 or 1) and all2 == all and all >= 5, b .. " of " .. all2)
+  G.plan.skip = { [2] = true }
+  check("a skipped quest doesn't hold the zone back", select(2, ns.Route.Progress(G.plan, 10)) == all - (T.done[2] and 0 or 1))
+  G.plan.skip = nil
+  T.done, T.quests[9] = done, nil
+  G.plan.sorted = nil
+end
+
 -- kills are spread over a place: an area on the minimap, no dot; people keep a small dot
 do
   local made, make, mm = {}, CreateFrame, CreateFrame("Frame")

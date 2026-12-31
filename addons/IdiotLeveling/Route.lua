@@ -1048,6 +1048,43 @@ function R.LeftOut(plan, stay)
     return out
 end
 
+-- How much of a zone this character has done: quests handed in, and how many there are. Only those the guide would send you to at some
+-- level, so a dungeon or a skipped quest doesn't keep it from getting full.
+function R.Progress(plan, zone)
+    local Q, wide = ns.lib.Quest, setmetatable({ trivial = 99 }, { __index = plan.me })
+    if not plan.sorted then
+        plan.sorted = {}
+        local gone = ns.NotInGame()
+        for _, id in ipairs(Q.GetAllIds()) do
+            local sort = Q.zoneOrSort(id) or 0
+            local home = sort > 0 and (Q.specialFlags(id) or 0) % 2 == 0 and not gone(id) and ns.ParentZone(sort)
+            if home then plan.sorted[home] = plan.sorted[home] or {}; table.insert(plan.sorted[home], id) end
+        end
+    end
+    local ours = plan.sorted[zone] or {}
+    if not ours.read then
+        local list = { read = true }
+        for _, id in ipairs(ours) do
+            local fits, note = true, nil
+            if not C_QuestLog.IsQuestFlaggedCompleted(id) then fits, note = ns.Fits(ns.lib, id, wide, R.MAX) end
+            local q = fits and not note and (plan.quests[id] or Read(ns.lib, plan.me, id))
+            if q and not q.group and not q.odd and InZone(q.start, zone) then list[#list + 1] = q end
+        end
+        ours = list
+        plan.sorted[zone] = ours
+    end
+    local done, all = 0, 0
+    for _, q in ipairs(ours) do
+        if C_QuestLog.IsQuestFlaggedCompleted(q.id) then done, all = done + 1, all + 1
+        elseif not (plan.skip and plan.skip[q.id] or q.leave) then
+            local other = false                                          -- the other choice was taken
+            for _, x in ipairs(q.exclusive or {}) do other = other or C_QuestLog.IsQuestFlaggedCompleted(x) end
+            if not other then all = all + 1 end
+        end
+    end
+    return done, all
+end
+
 -- Quests in the log that only have to be handed in, in another zone than this one
 function R.Later(plan, zone)
     local out, s = {}, R.Start(plan, true)
