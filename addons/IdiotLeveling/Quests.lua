@@ -85,6 +85,7 @@ end
 -- Fits the character? Returns true and an optional note, or false.
 function ns.Fits(lib, id, me, ahead)
     local Q = lib.Quest
+    if Active(id) and not Done(id) then return true end                                     -- in the log is in the log, however it got there
     local need = Q.requiredLevel(id) or 0
     if need > me.level + ahead then return false end
     local level = Q.questLevel(id) or 0

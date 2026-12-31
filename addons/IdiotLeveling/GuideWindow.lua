@@ -187,7 +187,8 @@ local function StayDetail(plan, stay)
             end
             local parts = {}
             for _, l in ipairs(G.StopLines(stop)) do parts[#parts + 1] = STOP[l.kind] .. l.text .. (l.count and " (" .. l.count .. ")" or "") end
-            Add(("%s%d.|r %s"):format(T.accent, i, table.concat(parts, "; ")), {
+            local other = stop.zone ~= stay.zone and G.ZoneName(stop.zone) .. ": " or ""
+            Add(("%s%d.|r %s"):format(T.accent, i, other .. table.concat(parts, "; ")), {
                 side = ("%.0f, %.0f"):format(stop.mx, stop.my), selected = first and G.Mine().arrow and stop == G.Target(),
                 click = first and function() G.PointTo(stop) end or nil })
         end
@@ -408,29 +409,6 @@ end
 
 ---------------------------------------------------------------------------------------------- the next stop
 
--- What the box says about a stop. Asked again twice a second, so the counts move as you loot and kill.
-local function BoxText(stop, after)
-    local T = IdiotSuiteStyle.text
-    local lines, out = G.StopLines(stop, true), {}
-    for i, l in ipairs(lines) do
-        if i > 6 then out[#out + 1] = T.dim .. ("and %d more|r"):format(#lines - 6) break end
-        out[#out + 1] = (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "")
-            .. (l.count and T.accent .. l.count .. "|r  " or "") .. l.text
-    end
-    if after then out[#out + 1] = T.dim .. "Then: " .. G.StopTitle(after) .. "|r" end
-    return table.concat(out, "\n")
-end
-
--- the quest, when all there is to do is work for one: the lines below say what
-local function BoxHead(stop)
-    local lines, quest = G.StopLines(stop), nil
-    for _, l in ipairs(lines) do
-        if l.kind ~= "work" or quest and l.quest ~= quest then return G.StopTitle(stop) end
-        quest = l.quest
-    end
-    return quest or G.StopTitle(stop)
-end
-
 local function BuildBox()
     local S = IdiotSuiteStyle
     box = S.Window({ w = 260, h = 120, title = "", strata = "MEDIUM", moved = function(f)
@@ -469,7 +447,7 @@ local function BuildBox()
         wait = 0.5
         local stop, stay = G.NextStop()
         local yards = stop and G.Yards(stop)
-        if stop then box.text:SetText(BoxText(stop, stay.stops[2])) end
+        if stop then box.text:SetText(G.BoxText(stop, stay)) end
         self.far:SetText(yards and ("%.0f yd"):format(yards) or "")
     end)
 end
@@ -482,10 +460,10 @@ local function ShowBox()
     end
     if not box then BuildBox() end
     local stop, stay = G.NextStop()
-    box:SetTitle(stay and ("%s, %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stay.zone), Levels(stay)) or "Leveling guide")
+    box:SetTitle(stay and ("%s, %s"):format(stay.grind and "Kill mobs" or G.ZoneName(stop and stop.zone or stay.zone), Levels(stay)) or "Leveling guide")
     if stop then
-        box.head:SetText(BoxHead(stop))
-        box.text:SetText(BoxText(stop, stay.stops[2]))
+        box.head:SetText(G.BoxHead(stop))
+        box.text:SetText(G.BoxText(stop, stay))
     else
         box.head:SetText(stay and "Between quests" or G.busy and "Working..." or "No route")
         box.text:SetText(stay and "Kill mobs near your level until new quests open." or not ns.Library() and "Needs the QuestieDB addon." or "")

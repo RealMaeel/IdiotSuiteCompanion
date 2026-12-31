@@ -175,7 +175,7 @@ function G.Update()
         G.from, G.inside = s.pos, ns.Route.HereZone(plan)
         if G.inside ~= first.zone then ns.Route.Arrive(s, first.zone) end
         s.aim = first.stops[1]                                          -- what you're on your way to
-        stay = ns.Route.Stay(plan, s, first.zone, nil, breathe)
+        stay = ns.Route.Stay(plan, s, first.zone, breathe)
     end, function(err)
         if err or G.plan ~= plan or G.busy then return end              -- the whole route is being worked out anew
         if not stay then G.Replan() return end                          -- this zone is done
@@ -207,9 +207,16 @@ function G.Follow()
     if UnitOnTaxi and UnitOnTaxi("player") or InCombatLockdown and InCombatLockdown() then return end
     local here, zone = ns.Route.Here(), ns.Route.HereZone(plan)
     if not here then return end
-    if zone ~= G.inside and zone ~= plan.stays[1].zone then G.Replan() return end
-    if pin and pin.lost then G.Point() end
+    if zone ~= G.inside and zone ~= plan.stays[1].zone and not G.OnTrip(zone) then G.Replan() return end
+    if pin and (pin.lost or pin.key ~= G.PinKey(G.Target())) then G.Point() end
     if zone ~= G.inside or not G.from or G.from.c ~= here.c or ns.Route.Dist(G.from, here) >= MOVED then G.Update() end
+end
+
+-- Is this a zone the route only goes to for handing something in?
+function G.OnTrip(zone)
+    local first = G.plan and G.plan.stays and G.plan.stays[1]
+    for _, stop in ipairs(first and first.stops or {}) do if stop.trip and stop.zone == zone then return true end end
+    return false
 end
 
 -- Questing in another zone than the guide said: it goes on there, while that zone is good enough
@@ -217,7 +224,7 @@ local function Working()
     local plan, mine = G.plan, G.Mine()
     if not plan or not G.On() then return end
     local zone = ns.Route.HereZone(plan)
-    if not zone or zone == mine.zone or mine.picked then return end
+    if not zone or zone == mine.zone or mine.picked or G.OnTrip(zone) then return end
     for _, o in ipairs(plan.options or {}) do
         if o.zone == zone then mine.zone, mine.started = zone, nil; C_Timer.After(1, function() G.Replan() end) return end
     end
@@ -258,9 +265,16 @@ end
 -- counting: with a count, the text leaves out how many ("1/3" already says it)
 function G.StopLines(stop, counting)
     local out = {}
-    for _, a in ipairs(stop.finish) do out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
+    local new = {}
+    for _, a in ipairs(stop.start) do new[a.q.id] = true end
+    for _, a in ipairs(stop.finish) do
+        if not new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
+    end
     for _, a in ipairs(stop.start) do
         out[#out + 1] = { kind = "start", text = a.q.name .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or ""), who = a.at.who }
+    end
+    for _, a in ipairs(stop.finish) do                                  -- taken a few steps away
+        if new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
     end
     for _, a in ipairs(stop.work) do
         local w, text = a.q.work[a.i], nil
@@ -278,7 +292,7 @@ end
 
 -- Why quests of a zone aren't in the route: { { text, { quest, ... } }, ... }
 local OUT = { { "skipped", "You skipped" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
-              { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
+              { "handin", "Ready to hand in, when you're in that zone" }, { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
               { "item", "Start from an item a mob may drop" }, { "odd", "Need things to buy, make or find" }, { "group", "Only with a group" } }
 function G.LeftOut(plan, stay)
     local by, out = ns.Route.LeftOut(plan, stay), {}
@@ -286,9 +300,58 @@ function G.LeftOut(plan, stay)
         local list = by[o[1]]
         if list then
             local names = {}
-            for i, q in ipairs(list) do names[i] = q.name .. (o[1] == "later" and (" (from level %d)"):format(q.fromLevel) or "") end
+            for i, q in ipairs(list) do names[i] = q.name .. (o[1] == "handin" and " (" .. G.ZoneName(q.finish[1].zone) .. ")" or o[1] == "later" and (" (from level %d)"):format(q.fromLevel) or "") end
             out[#out + 1] = { o[2], names }
         end
+    end
+    return out
+end
+
+-- How to get to a stop that isn't in the zone you're in: the flight master to go to first (or nil), and the words for it
+function G.Way(stop)
+    if not G.plan or UnitOnTaxi and UnitOnTaxi("player") then return nil end
+    local here = ns.Route.Here()
+    if not here then return nil end
+    local zone, inside = G.ZoneName(stop.zone), ns.Route.HereZone(G.plan)
+    if here.c ~= stop.c then
+        if type(here.c) == "string" or type(stop.c) == "string" then return nil, "Go to " .. zone end
+        return nil, "Go to " .. zone .. ", on the other continent (ship or zeppelin)"
+    end
+    local master, land = ns.Route.Flight(here, stop, UnitLevel("player"))
+    if master then return master, ("Fly to %s: talk to %s"):format(land.place or G.ZoneName(land.zone), master.who) end
+    if inside ~= stop.zone then return nil, "Go to " .. zone end
+end
+
+-- What can be handed in elsewhere but isn't the next stop: { "Quest in Zone", ... }
+function G.Later(stop, stay)
+    local out, now = {}, {}
+    for _, a in ipairs(stop and stop.finish or {}) do now[a.q.id] = true end
+    for _, q in ipairs(stay and not stay.grind and ns.Route.Later(G.plan, stay.zone) or {}) do
+        if not now[q.id] then out[#out + 1] = q.name .. ", in " .. G.ZoneName(q.finish[1].zone) end
+    end
+    return out
+end
+
+-- What stands in the way in the quest log: { text, ... }
+function G.LogTrouble(stay)
+    local out, s = {}, ns.Route.Start(G.plan, true)
+    for _, q in pairs(s.failed) do
+        if not (G.plan.skip and G.plan.skip[q.id]) then out[#out + 1] = q.name .. " failed: abandon it, then take it again" end
+    end
+    table.sort(out)
+    local n, drop = s.other, nil
+    for _ in pairs(s.log) do n = n + 1 end
+    if n >= ns.Route.LogSize() then
+        local use = {}
+        for _, stop in ipairs(stay and stay.stops or {}) do
+            for _, list in ipairs({ stop.work, stop.finish }) do for _, a in ipairs(list) do use[a.q.id] = true end end
+        end
+        for _, q in ipairs(ns.Route.Later(G.plan, 0)) do use[q.id] = true end   -- done already: a waste to drop
+        for id in pairs(s.log) do
+            local q = G.plan.quests[id]
+            if not use[id] and (not drop or q.level < drop.level or q.level == drop.level and id < drop.id) then drop = q end
+        end
+        out[#out + 1] = "Quest log full" .. (drop and (": drop " .. drop.name .. ", it isn't on your route") or ": hand something in first")
     end
     return out
 end
@@ -301,15 +364,57 @@ function G.StopTitle(stop)
     return first.text
 end
 
+-- What the box says about a stop. Asked again twice a second, so the counts move as you loot and kill.
+local notes = {}
+function G.BoxText(stop, stay)
+    local T, after = IdiotSuiteStyle.text, stay.stops[2]
+    local lines, out, _, way = G.StopLines(stop, true), {}, G.Way(stop)
+    if notes.stay ~= stay or GetTime() - notes.at > 5 then
+        notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = G.Later(stop, stay) }
+    end
+    for _, text in ipairs(notes.trouble) do out[#out + 1] = T.need .. text .. "|r" end
+    if way then out[#out + 1] = T.accent .. way .. "|r" end
+    for i, l in ipairs(lines) do
+        if i > 6 then out[#out + 1] = T.dim .. ("and %d more|r"):format(#lines - 6) break end
+        out[#out + 1] = (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "")
+            .. (l.count and T.accent .. l.count .. "|r  " or "") .. l.text
+            .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "")
+    end
+    if after then out[#out + 1] = T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" end
+    local later = notes.later
+    if later[1] and not (after and after.trip) then
+        out[#out + 1] = T.dim .. "Hand in later: " .. later[1] .. (#later > 1 and (" and %d more"):format(#later - 1) or "") .. "|r"
+    end
+    return table.concat(out, "\n")
+end
+
+-- the quest, when all there is to do is work for one: the lines below say what
+function G.BoxHead(stop)
+    local lines, quest = G.StopLines(stop), nil
+    for _, l in ipairs(lines) do
+        if l.kind ~= "work" or quest and l.quest ~= quest then return G.StopTitle(stop) end
+        quest = l.quest
+    end
+    return quest or G.StopTitle(stop)
+end
+
 function G.Yards(stop)
     local here = ns.Route.Here()
-    if not here or here.c ~= stop.c then return nil end
-    return ns.Route.Dist(here, stop)
+    local to = G.Way(stop) or stop
+    if not here or here.c ~= to.c then return nil end
+    return ns.Route.Dist(here, to)
 end
 
 -- The arrow: TomTom's when it is installed, otherwise the game's own map pin. It has its own option, apart from the box.
 local aim
 local function Key(stop) return ("%d:%.1f:%.1f"):format(stop.area, stop.mx, stop.my) end
+
+-- what the arrow points to for a stop: the stop, or the flight master to go to first
+function G.PinKey(stop)
+    if not stop then return nil end
+    local master = G.Way(stop)
+    return Key(stop) .. (master and " by " .. master.id or ""), master
+end
 
 -- Another addon that keeps taking TomTom's arrow. It has its own switch, so the player decides.
 function G.Rival()
@@ -360,7 +465,7 @@ end
 
 function G.Point()
     local stop = G.On() and G.Mine().arrow and G.Target() or nil
-    local key = stop and Key(stop)
+    local key, master = G.PinKey(stop)
     if pin and pin.key == key then
         -- TomTom takes a waypoint away on arrival: put it back once you've wandered off with work left there
         local gone = pin.tomtom and TomTom.IsValidWaypoint and not TomTom:IsValidWaypoint(pin.tomtom)
@@ -371,17 +476,18 @@ function G.Point()
         if pin.own and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
         pin = nil
     end
-    local map = stop and ns.Route.Transform(stop.area).map
+    local to = master or stop
+    local map = to and ns.Route.Transform(to.area).map
     if not map then return false end
     pin = { key = key }
     if G.HasTomTom() then
         Watch()
-        local ok, id = pcall(TomTom.AddWaypoint, TomTom, map, stop.mx / 100, stop.my / 100,
-            { title = G.StopTitle(stop), from = "Idiot Leveling", persistent = false, minimap = true, world = true, crazy = true })
+        local ok, id = pcall(TomTom.AddWaypoint, TomTom, map, to.mx / 100, to.my / 100,
+            { title = master and select(2, G.Way(stop)) or G.StopTitle(stop), from = "Idiot Leveling", persistent = false, minimap = true, world = true, crazy = true })
         pin.tomtom = ok and id or nil
     elseif C_Map.SetUserWaypoint and UiMapPoint then
         pin.own = pcall(function()
-            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, stop.mx / 100, stop.my / 100))
+            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, to.mx / 100, to.my / 100))
             if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
         end)
     end

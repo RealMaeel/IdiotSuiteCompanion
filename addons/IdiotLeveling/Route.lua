@@ -9,7 +9,8 @@ R.AHEAD = 10             -- quests up to this many levels away are looked at
 R.STAYS = 6              -- how many zones a plan has at most
 local STEP_MS = 6        -- work per frame, so the game doesn't stutter
 local HERE, AREA = 60, 220   -- yards: people you talk to in one stop, and how far around you kill in one stop
-local LOG_SIZE = 20
+local function LogSize() return C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept() or 20 end
+R.LogSize = LogSize
 
 -- XP needed from each level to the next in the classic game. Scaled to what the game says for the current level.
 local XP_TO_LEVEL = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000,
@@ -110,6 +111,57 @@ local function Travel(a, b, level)
     if a.c ~= b.c then return 900 end
     local d = Dist(a, b)
     return math.min(d * 1.3 / Speed(level), 120 + d / 22)
+end
+
+-- The flight masters of the character's side, from QuestieDB: places with who. Read once.
+local DRUIDS = { [11798] = true, [11800] = true }                       -- they only fly druids
+local function Masters(lib, breathe)
+    local bit = lib.Enum and lib.Enum.npcFlags and lib.Enum.npcFlags.FLIGHT_MASTER
+    if R.masters or not bit or not lib.Npc.npcFlags or not lib.Npc.GetAllIds then return end
+    local out, side = {}, (UnitFactionGroup("player") or ""):sub(1, 1)
+    for _, id in ipairs(lib.Npc.GetAllIds()) do
+        breathe()
+        if (lib.Npc.npcFlags(id) or 0) % (bit * 2) >= bit and not DRUIDS[id] then
+            local friends = lib.Npc.friendlyToFaction(id)
+            for area, list in pairs(friends and friends:find(side, 1, true) and lib.Npc.spawns(id) or {}) do
+                local p = Place(area, list[1])
+                if p then p.who, p.id = lib.Npc.name(id), id; out[#out + 1] = p end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    R.masters = out
+end
+
+-- false when the game says you haven't found this flight master yet. Also notes what the game calls the place.
+local function Known(master)
+    local map = C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap and Transform(master.area).map
+    local ok, nodes = pcall(function() return map and C_TaxiMap.GetTaxiNodesForMap(map) end)
+    local best, far
+    for _, n in ipairs(ok and nodes or {}) do
+        if n.position then
+            local d = (n.position.x * 100 - master.mx) ^ 2 + (n.position.y * 100 - master.my) ^ 2
+            if d < 100 and (not best or d < far) then best, far = n, d end
+        end
+    end
+    master.place = best and type(best.name) == "string" and best.name:match("^[^,]+") or nil
+    return not (best and best.isUndiscovered)
+end
+
+-- The flight master to talk to, and the one to land at, when flying is clearly faster than running
+function R.Flight(from, to, level)
+    if not R.masters or not from or not to or from.c ~= to.c then return nil end
+    local a, b, near, there
+    for _, m in ipairs(R.masters) do
+        if m.c == from.c then
+            local d, e = Dist(from, m), Dist(m, to)
+            if not a or d < near then a, near = m, d end
+            if (not b or e < there) and Known(m) then b, there = m, e end
+        end
+    end
+    if not a or not b or a == b then return nil end
+    local run = 1.3 / Speed(level)
+    if (near + there) * run + 40 + Dist(a, b) / 22 < 0.7 * Dist(from, to) * run then return a, b end
 end
 
 -- the few spots where most of these creatures or objects stand
@@ -369,7 +421,8 @@ end
 
 -- What is done, taken and worn at some point of the plan. Copies share nothing that changes.
 local function Copy(s)
-    local out = { level = s.level, xp = s.xp, pos = s.pos, time = s.time, done = {}, log = {}, logged = s.logged, worn = {} }
+    local out = { level = s.level, xp = s.xp, pos = s.pos, time = s.time, done = {}, log = {}, logged = s.logged, worn = {},
+                  here = s.here, inside = s.inside, failed = s.failed, other = s.other }
     for k in pairs(s.done) do out.done[k] = true end
     for k, v in pairs(s.log) do out.log[k] = v end
     for k, v in pairs(s.worn) do out.worn[k] = v end
@@ -383,7 +436,7 @@ end
 
 -- can it be picked up now?
 local function Open(R_, s, q)
-    if s.log[q.id] or s.done[q.id] or q.need > s.level then return false end
+    if s.log[q.id] or s.done[q.id] or s.failed and s.failed[q.id] or q.need > s.level then return false end
     if q.level > 0 and (q.level > s.level + R_.me.above or s.level - q.level > 7) then return false end
     if q.parent and not s.log[q.parent] then return false end
     if q.from and not IsDone(s, q.from) and not s.log[q.from] then return false end
@@ -423,13 +476,37 @@ local function InZone(spots, zone)
     for _, s in ipairs(spots) do if s.zone == zone then return true end end
 end
 
+-- in the log with nothing left but handing it in
+local function Ready(q, st)
+    if not st then return false end
+    for i in ipairs(q.work) do if not (st.done and st.done[i]) then return false end end
+    return true
+end
+
+-- there and back again, to hand something in; nil for another continent
+local function RoundTrip(s, from, to)
+    return from and from.c == to.c and 2 * Travel(from, to, s.level) or nil
+end
+
 -- Is this quest worth doing as part of a stay in this zone?
 local function Suits(plan, s, q, zone)
-    if q.odd or q.group or plan.skip and plan.skip[q.id] then return false end
+    if plan.skip and plan.skip[q.id] then return false end
+    if Ready(q, s.log[q.id]) then return InZone(q.finish, zone) end      -- however it was done
+    if q.odd or q.group then return false end
     if not s.log[q.id] and not InZone(q.start, zone) then return false end
     -- one in the log can be worked on here and handed in later
-    if not InZone(q.finish, zone) and not (s.log[q.id] and #q.work > 0) then return false end
     local secs, kills, left = 0, 0, 0
+    if not InZone(q.finish, zone) and not (s.log[q.id] and #q.work > 0) then
+        if #q.work == 0 then return false end
+        -- it ends elsewhere: the trip counts too, unless there's something to hand in there anyway
+        local trip = RoundTrip(s, q.start[1], q.finish[1])
+        if not trip then return false end
+        for id in pairs(s.log) do
+            local other = plan.quests[id]
+            if other and other.finish[1].zone == q.finish[1].zone then trip = 0 end
+        end
+        secs = trip
+    end
     local st = s.log[q.id]
     for i, w in ipairs(q.work) do
         local done = st and st.done and st.done[i]
@@ -461,13 +538,78 @@ local function Nearest(spots, zone, pos)
     return best, far
 end
 
+-- A trip to another zone to hand in what is ready there, taking along quests that only need talking: the ones that follow
+-- there, and errands to the zone you come from. all: also what isn't worth the walk by itself.
+-- Returns the stops, the state after them, the XP and the seconds, or nil.
+local function Trip(plan, s, zone, to, ready, from)
+    local try, stops, sum, secs, back = Copy(s), {}, 0, 0, 0
+    local pos = s.inside == to and s.here or nil
+    local there = pos and 0 or from and from.c == ready[1].at.c and Travel(from, ready[1].at, s.level)
+    if not there then return nil end
+    if #ready > 0 then back = Travel(ready[1].at, from or ready[1].at, s.level) end
+    local logged = s.other or 0
+    for _ in pairs(try.log) do logged = logged + 1 end
+    local must = {}
+    for _, r in ipairs(ready) do must[r.q.id] = true end
+    while #stops < 12 do
+        local best, far
+        local function Try(kind, q, spots)
+            local at, d = Nearest(spots, to, pos)
+            if not at then return end
+            d = pos and d < 1e6 and d or 0
+            if best and d >= far then return end
+            -- one that is ready is worth some steps more, as long as it isn't all across a zone for next to nothing
+            local least = must[q.id] and (d <= 300 and 0 or 0.3) or 1
+            if R.QuestXp(q, s.level) / (d * 1.3 / Speed(s.level) + 16) < least * R.GrindRate(plan.me, s.level) then return end
+            best, far = { kind = kind, q = q, at = at }, d
+        end
+        for id, st in pairs(try.log) do
+            local q = plan.quests[id]
+            if q and InZone(q.finish, to) and Ready(q, st) and not (plan.skip and plan.skip[id]) then Try("finish", q, q.finish) end
+        end
+        if logged < LogSize() then
+            for _, q in ipairs(plan.byZone[to] or {}) do
+                if #q.work == 0 and not q.odd and not q.group and not (plan.skip and plan.skip[q.id]) and InZone(q.start, to)
+                    and (InZone(q.finish, zone) or InZone(q.finish, to) and (q.single or q.all or q.from)) and Open(plan, try, q) then
+                    Try("start", q, q.start)
+                end
+            end
+        end
+        if not best then break end
+        local at, q = best.at, best.q
+        local stop = stops[#stops]
+        if not stop or Dist(stop, at) > HERE then
+            stop = { trip = true, zone = to, area = at.area, mx = at.mx, my = at.my, c = at.c, x = at.x, y = at.y, start = {}, work = {},
+                     finish = {}, who = at.who, secs = far * 1.3 / Speed(s.level) + (stop and 0 or there), walk = far }
+            stops[#stops + 1] = stop
+            secs = secs + stop.secs
+            pos = at
+        end
+        table.insert(stop[best.kind], best)
+        stop.secs, secs = stop.secs + 8, secs + 8
+        if best.kind == "finish" then
+            local xp = R.QuestXp(q, s.level)
+            sum, stop.xp = sum + xp, (stop.xp or 0) + xp
+            try.done[q.id], try.log[q.id] = true, nil
+            logged = logged - 1
+        else
+            try.log[q.id] = {}
+            logged = logged + 1
+            must[q.id] = true
+            if InZone(q.finish, zone) then sum = sum + R.QuestXp(q, s.level) end   -- handed in back here
+        end
+    end
+    if #stops == 0 then return nil end
+    return stops, try, sum, secs + back, back
+end
+
 -- Goes through a zone: always to the stop with the most to do for the way there. Changes s.
 -- s.arriving: still on the way to the zone. s.aim: the place the player is going to now, kept unless another is much better.
--- limit: stop after this many stops. Returns the stay, or nil when there's nothing to do.
+-- Returns the stay, or nil when there's nothing to do.
 R.DETOUR = 0.15
-function R.Stay(plan, s, zone, limit, breathe)
+function R.Stay(plan, s, zone, breathe)
     local stay = { zone = zone, from = s.level, fromXp = s.xp, stops = {}, quests = 0, xp = 0, secs = 0, walk = 0, rewards = {},
-                   gain = 0, killSecs = 0, badSecs = 0, warnings = {} }
+                   gain = 0, killSecs = 0, badSecs = 0, warnings = {}, tripXp = 0, tripSecs = 0 }
     local list = {}
     for _, q in ipairs(plan.byZone[zone] or {}) do list[#list + 1] = q end
     local todo = {}          -- questID -> { [index of work] = true } still to do
@@ -476,34 +618,99 @@ function R.Stay(plan, s, zone, limit, breathe)
         local q = plan.quests[id]
         for i in ipairs(q and q.work or {}) do if not (st.done and st.done[i]) then todo[id][i] = true end end
     end
-    local mine, logged = {}, 0
+    local mine, logged = {}, s.other or 0
     for id in pairs(s.log) do
         logged = logged + 1
         local q = plan.quests[id]
         if q and Suits(plan, s, q, zone) then mine[id] = true end
     end
+    -- Quests that are ready to be handed in elsewhere: the trip, when it earns at least as much as staying, or when the zone
+    -- is done, a bit less. Being there already, always.
+    local asked
+    local function Away(last)
+        local by, sign = {}, { tostring(s.level), tostring(last) }
+        for id, st in pairs(s.log) do
+            local q = plan.quests[id]
+            if q and Ready(q, st) and not InZone(q.finish, zone) and not (plan.skip and plan.skip[id]) then
+                local to = q.finish[1].zone
+                by[to] = by[to] or {}
+                table.insert(by[to], { q = q, at = q.finish[1] })
+                sign[#sign + 1] = id
+            end
+        end
+        local inside = s.inside
+        if inside and inside ~= zone then by[inside] = by[inside] or {} end
+        table.sort(sign, function(a, b) return tostring(a) < tostring(b) end)
+        sign = table.concat(sign, " ")
+        if sign == asked and not inside then return false end
+        asked = sign
+        local best, value
+        for to, ready in pairs(by) do
+            breathe()
+            table.sort(ready, function(a, b) return a.q.id < b.q.id end)
+            local stops, after, xp, secs, back = Trip(plan, s, zone, to, ready, s.pos or s.here)
+            if stops then
+                local v = xp / secs / R.GrindRate(plan.me, s.level)
+                -- one more quest for that place is being worked on: rather go once, for both
+                local need = to == inside and 0 or last and 0.6 or 1
+                for id in pairs(mine) do
+                    local q = plan.quests[id]
+                    if not last and next(todo[id] or {}) and InZone(q.finish, to) and not InZone(q.finish, zone) then need = math.max(need, 1.5) end
+                end
+                if to == inside then v = v + 100 end
+                if v >= need and (not best or v > value or v == value and to < best.to) then
+                    best, value = { to = to, stops = stops, after = after, back = back }, v
+                end
+            end
+        end
+        s.inside = nil
+        if not best then return false end
+        for i, stop in ipairs(best.stops) do
+            if i == #best.stops then stop.secs = stop.secs + best.back end
+            stay.quests, stay.xp = stay.quests + #stop.finish, stay.xp + (stop.xp or 0)
+            stay.tripXp, stay.tripSecs = stay.tripXp + (stop.xp or 0), stay.tripSecs + stop.secs
+            AddXp(s, stop.xp or 0)
+            stop.level = s.level
+            stay.secs, stay.walk = stay.secs + stop.secs, stay.walk + stop.walk
+            s.time = s.time + stop.secs
+            stay.stops[#stay.stops + 1] = stop
+        end
+        s.done, s.log, logged = best.after.done, best.after.log, s.other or 0
+        for id, st in pairs(s.log) do
+            logged = logged + 1
+            local q = plan.quests[id]
+            if not todo[id] then todo[id] = {} end
+            if q and not mine[id] and Suits(plan, s, q, zone) then mine[id] = true end
+        end
+        s.aim = nil
+        return true
+    end
     local skip, level = {}, nil
-    while #stay.stops < (limit or 400) do
+    while #stay.stops < 400 do
         breathe()
+        Away(false)
         if level ~= s.level then skip, level = {}, s.level end           -- a new level can make a quest worth it
         -- everything that could be done next, with its place
-        local acts = {}
+        local acts
         local function Act(kind, q, spots, i)
             local at = Nearest(spots, zone, s.pos)
             if at then acts[#acts + 1] = { kind = kind, q = q, at = at, i = i } end
         end
-        for id in pairs(mine) do
-            local q, left = plan.quests[id], false
-            for i in pairs(todo[id]) do left = true; Act("work", q, q.work[i].spots, i) end
-            if not left then Act("finish", q, q.finish) end
-        end
-        if logged < LOG_SIZE then
-            for _, q in ipairs(list) do
-                if not skip[q.id] and Open(plan, s, q) then
-                    if Suits(plan, s, q, zone) then Act("start", q, q.start) else skip[q.id] = true end
+        repeat
+            acts = {}
+            for id in pairs(mine) do
+                local q, left = plan.quests[id], false
+                for i in pairs(todo[id]) do left = true; Act("work", q, q.work[i].spots, i) end
+                if not left then Act("finish", q, q.finish) end
+            end
+            if logged < LogSize() then
+                for _, q in ipairs(list) do
+                    if not skip[q.id] and Open(plan, s, q) then
+                        if Suits(plan, s, q, zone) then Act("start", q, q.start) else skip[q.id] = true end
+                    end
                 end
             end
-        end
+        until #acts > 0 or not Away(true)
         if #acts == 0 then break end
         -- the best stop: near, and with much to do
         local cells = {}
@@ -555,7 +762,7 @@ function R.Stay(plan, s, zone, limit, breathe)
                                                                 gain = gain, slot = slot }
                         end
                     end
-                elseif a.kind == "start" and logged < LOG_SIZE then
+                elseif a.kind == "start" and logged < LogSize() then
                     stop.secs = stop.secs + 8
                     stop.start[#stop.start + 1] = a
                     s.log[a.q.id], mine[a.q.id], todo[a.q.id] = {}, true, {}
@@ -592,7 +799,7 @@ function R.Stay(plan, s, zone, limit, breathe)
         end
         -- errands to other zones are taken along where you are anyway
         for _, q in ipairs(list) do
-            if logged < LOG_SIZE - 5 and Errand(q, zone) and not (plan.skip and plan.skip[q.id]) and Open(plan, s, q) then
+            if logged < LogSize() - 5 and Errand(q, zone) and not (plan.skip and plan.skip[q.id]) and Open(plan, s, q) then
                 local from = Nearest(q.start, zone, at)
                 if from and Dist(at, from) <= HERE then
                     stop.secs = stop.secs + 8
@@ -617,7 +824,9 @@ end
 -- An upgrade makes every fight after it a bit shorter: counted over the next few hours of play
 local GEAR_SECONDS = 9000
 local function Rate(plan, stay)
-    return stay.xp / math.max(stay.secs + stay.travel - stay.gain * GEAR_SECONDS * 0.5, stay.secs * 0.5, 60)
+    -- trips to other zones say nothing about this one
+    local xp, secs = stay.xp - stay.tripXp, stay.secs - stay.tripSecs
+    return xp / math.max(secs + stay.travel - stay.gain * GEAR_SECONDS * 0.5, secs * 0.5, 60)
 end
 
 -- The zones worth going to now, best first. Each: a stay with rate (XP an hour), travel (seconds)
@@ -635,10 +844,10 @@ function R.Options(plan, s, breathe, last)
             if zone ~= last then
                 local at = R.Center(zone)
                 R.Arrive(try, zone)
-                local stay = R.Stay(plan, try, zone, nil, breathe)
+                local stay = R.Stay(plan, try, zone, breathe)
                 if stay then stay.travel = Travel(s.pos, at, s.level); stay.after = try; out[#out + 1] = stay end
             else
-                local stay = R.Stay(plan, try, zone, nil, breathe)
+                local stay = R.Stay(plan, try, zone, breathe)
                 if stay then stay.travel, stay.after = 0, try; out[#out + 1] = stay end
             end
         end
@@ -646,7 +855,7 @@ function R.Options(plan, s, breathe, last)
     for _, stay in ipairs(out) do
         stay.rate = Rate(plan, stay) * 3600
         -- a short stop isn't worth the trip, however good it looks on paper
-        stay.levels = stay.xp / R.XpForLevel(stay.from)
+        stay.levels = (stay.xp - stay.tripXp) / R.XpForLevel(stay.from)
         stay.score = stay.rate * math.min(0.55 + 0.45 * math.min(stay.levels, 1.5) / 1.5, 1)
     end
     for i = #out, 1, -1 do if out[i].levels < 0.12 then table.remove(out, i) end end
@@ -659,7 +868,9 @@ end
 
 -- Quests of this zone that aren't part of the stay, by reason: { skipped = { q, ... }, group, odd, later, away, slow, after, low }
 function R.LeftOut(plan, stay)
-    local s, zone, out, inside = R.Start(plan), stay.zone, {}, {}
+    local s, zone, out, inside = R.Start(plan, true), stay.zone, {}, {}
+    local ready, later = R.Later(plan, zone), {}
+    for _, q in ipairs(ready) do later[q.id] = q end
     local function Add(why, q) out[why] = out[why] or {}; table.insert(out[why], q) end
     for _, stop in ipairs(stay.stops) do
         for _, list in ipairs({ stop.start, stop.finish, stop.work }) do for _, a in ipairs(list) do inside[a.q.id] = true end end
@@ -672,6 +883,7 @@ function R.LeftOut(plan, stay)
             local here = InZone(q.finish, zone)
             for _, w in ipairs(q.work) do here = here and (#w.spots == 0 or InZone(w.spots, zone)) end
             if plan.skip and plan.skip[q.id] then Add("skipped", q)
+            elseif later[q.id] then gone = true
             elseif q.group then Add("group", q)
             elseif q.odd then Add("odd", q)
             elseif q.fromLevel > s.level and not s.log[q.id] then Add("later", q)
@@ -682,6 +894,7 @@ function R.LeftOut(plan, stay)
             else Add("after", q) end
         end
     end
+    for _, q in ipairs(ready) do if not inside[q.id] then Add("handin", q) end end
     -- those too low for the character aren't in the plan at all: read them when they are asked for
     plan.lowRead, plan.itemRead = plan.lowRead or {}, plan.itemRead or {}
     if not plan.lowRead[zone] then
@@ -711,6 +924,17 @@ function R.LeftOut(plan, stay)
     return out
 end
 
+-- Quests in the log that only have to be handed in, in another zone than this one
+function R.Later(plan, zone)
+    local out, s = {}, R.Start(plan, true)
+    for id, st in pairs(s.log) do
+        local q = plan.quests[id]
+        if q and Ready(q, st) and not InZone(q.finish, zone) and not (plan.skip and plan.skip[id]) then out[#out + 1] = q end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
 function R.Center(zone) return Place(zone, { 50, 50 }) end
 
 -- The way into a zone: from nearby on foot, past the first quests. From far away it starts where most is to do, until you're
@@ -718,8 +942,30 @@ function R.Center(zone) return Place(zone, { 50, 50 }) end
 local ON_FOOT = 5000
 function R.Arrive(s, zone)
     local at = R.Center(zone)
+    local master, land = R.Flight(s.pos, at, s.level)
+    if master and Dist(s.pos, master) <= 400 then s.pos = land end       -- next to a flight master: you'll come in by air
     if not (s.pos and at and s.pos.c == at.c and Dist(s.pos, at) <= ON_FOOT) then s.pos = nil end
     s.arriving = true
+end
+
+-- Quests in the log that the plan doesn't know yet: long too low, for another race's zone, from an item, taken early...
+local function ReadLog(plan)
+    if not (C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo and plan.Add) then return 0 end
+    local rows, count = C_QuestLog.GetNumQuestLogEntries()
+    local known = 0
+    for i = 1, rows or 0 do
+        local info = C_QuestLog.GetInfo(i)
+        local id = info and not info.isHeader and not info.isHidden and info.questID
+        if id then
+            if not plan.quests[id] and not plan.read[id] then
+                plan.read[id] = true
+                local q = Read(ns.lib, plan.me, id)
+                if q then plan.Add(q) end
+            end
+            known = known + (plan.quests[id] and 1 or 0)
+        end
+    end
+    return math.max((count or 0) - known, 0)
 end
 
 ---------------------------------------------------------------------------------------------- the plan
@@ -782,11 +1028,16 @@ function R.HereZone(plan)
     for zone in pairs(plan.byZone) do if map and Transform(zone).map == map then return zone end end
 end
 
-function R.Start(plan)
+-- peek: only for showing something, while a route may be in the making: the plan stays as it is
+function R.Start(plan, peek)
     local s = { level = UnitLevel("player"), xp = UnitXP("player") or 0, time = 0, done = {}, log = {}, worn = {}, pos = R.Here() }
+    s.here, s.inside = s.pos, R.HereZone(plan)                          -- where you really are, for a trip to another zone
     for k, v in pairs(plan.me.worn) do s.worn[k] = v end
+    if not peek then plan.other = ReadLog(plan) end
+    s.failed, s.other = {}, plan.other or 0
     for id, q in pairs(plan.quests) do
-        if C_QuestLog.IsOnQuest(id) then s.log[id] = LogState(ns.lib, q)
+        if C_QuestLog.IsOnQuest(id) and C_QuestLog.IsFailed and C_QuestLog.IsFailed(id) then s.failed[id] = q; s.other = s.other + 1
+        elseif C_QuestLog.IsOnQuest(id) then s.log[id] = LogState(ns.lib, q)
         elseif C_QuestLog.IsQuestFlaggedCompleted(id) then s.done[id] = true
         else for _, w in ipairs(q.work) do w.left = nil end end
     end
@@ -799,11 +1050,31 @@ function R.Gather(lib, breathe)
     local need, base = UnitXPMax("player"), XP_TO_LEVEL[me.level]
     R.xpScale = need and need > 0 and base and need / base or 1
     ns.Rewards.Index(lib, breathe)
+    Masters(lib, breathe)
     local plan = { me = me, quests = {}, byZone = {}, waiting = 0, low = {}, items = {} }
     local low = setmetatable({ trivial = 99 }, { __index = me })
     local xp = lib.Support.Get("QuestXP")
     xp = xp and xp.db or {}
     local gone, sum, count = ns.NotInGame(), {}, {}
+    plan.read = {}
+    function plan.Add(q)
+        local row = xp[q.id]
+        q.xp = row and row[2] or (count[q.level] and sum[q.level] / count[q.level] * 0.7) or 50 * math.max(q.level, 1)
+        local wait
+        q.reward, wait = ns.Rewards.Best(lib, q.id, me.classFile, me.level + 3, me.worth)
+        if wait then plan.waiting = plan.waiting + 1 end
+        plan.quests[q.id] = q
+        local seen = {}
+        for _, spots in ipairs({ q.start, q.finish }) do
+            for _, p in ipairs(spots) do
+                if not seen[p.zone] then
+                    seen[p.zone] = true
+                    plan.byZone[p.zone] = plan.byZone[p.zone] or {}
+                    table.insert(plan.byZone[p.zone], q)
+                end
+            end
+        end
+    end
     for id, row in pairs(xp) do                                         -- the usual XP per level, for quests without a number
         local l = row[1]
         if l and row[2] and row[2] > 0 then sum[l], count[l] = (sum[l] or 0) + row[2], (count[l] or 0) + 1 end
@@ -828,24 +1099,7 @@ function R.Gather(lib, breathe)
             end
             if by and by[3] and by[3][1] and ours and level <= me.level + me.above then plan.items[#plan.items + 1] = id end
         end
-        if q then
-            local row = xp[id]
-            q.xp = row and row[2] or (count[q.level] and sum[q.level] / count[q.level] * 0.7) or 50 * math.max(q.level, 1)
-            local wait
-            q.reward, wait = ns.Rewards.Best(lib, id, me.classFile, me.level + 3, me.worth)
-            if wait then plan.waiting = plan.waiting + 1 end
-            plan.quests[id] = q
-            local seen = {}
-            for _, spots in ipairs({ q.start, q.finish }) do
-                for _, p in ipairs(spots) do
-                    if not seen[p.zone] then
-                        seen[p.zone] = true
-                        plan.byZone[p.zone] = plan.byZone[p.zone] or {}
-                        table.insert(plan.byZone[p.zone], q)
-                    end
-                end
-            end
-        end
+        if q then plan.Add(q) end
     end
     return plan
 end
@@ -863,11 +1117,10 @@ function R.Plan(plan, breathe, first, force)
         local best = options[1]
         if n == 1 then
             plan.options = options
-            local fast = 0
-            for _, o in ipairs(options) do fast = math.max(fast, o.rate) end
             for _, o in ipairs(options) do
-                if o.zone == first and (force or o.rate >= fast * R.GOOD) then best = o; plan.picked = true end
+                if o.zone == first and (force or o.score >= best.score * R.GOOD or o.rate >= best.rate * R.GOOD) then plan.picked = o end
             end
+            best = plan.picked or best
         end
         if not best or (not (n == 1 and plan.picked) and best.rate < 0.8 * R.GrindRate(plan.me, s.level) * 3600) then
             -- nothing good: kill mobs until the next level opens more quests

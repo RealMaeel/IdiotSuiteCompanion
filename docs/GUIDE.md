@@ -122,7 +122,11 @@ The route starts from where you stand and follows you: quests you come past on t
 
 **What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
 
-**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. It counts along while you play, such as **1/3** Wild Hearts. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. It counts along while you play, such as **1/3** Wild Hearts. When the next step is far away it says how to get there, for example which flight master to talk to, and the arrow goes to the flight master first. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+
+**Quests that lead to another zone** become a trip in the route when that's worth your time, together with what follows there and the way back. Those that aren't worth a trip now are named under **Hand in later**, so nothing is forgotten.
+
+**Did it your own way?** The guide goes by your quest log. Finished quests you didn't hand in, quests you took early, group quests you finished with friends and old low-level quests are picked up from where they are. It says so when a quest failed and has to be taken again, and when your quest log is full, which quest to drop.
 
 **TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used. If the addon Questie Automatic Arrow is on, it keeps taking the arrow; the guide says so, and a click turns it off.
 

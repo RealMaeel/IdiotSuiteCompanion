@@ -193,6 +193,11 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the
   pick again, shows only reasons that are true, and never lets it move the player out of a zone they've started or override their own pick.
   `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box.
+- **Trips and quest log in the leveling guide** (`Route.lua`: `Trip`, `Away`, `Start`): a quest that is ready to be handed in elsewhere
+  becomes a trip when its XP, with what follows there, is at least as good as killing mobs for that long (less is asked when the zone is
+  done, and hardly anything when the player is already there). Otherwise the next-stop box names it under "Hand in later". Trips don't count when
+  zones are compared. Every quest in the log is part of the plan, however it got there; failed quests and a full log are said in the box.
+  Flight masters come from QuestieDB, and which ones the character knows from the game's own flight map.
 - **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
   game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game

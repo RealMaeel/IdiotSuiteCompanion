@@ -121,6 +121,68 @@ stay = Plan().stays[1]
 check("what the character's own fights showed counts", stay.warnings[1006] and stay.warnings[1006].why == "immune")
 IdiotCheckMobStats = nil
 
+-- a chain that goes to another zone and back, and a log that isn't as the guide would have it
+do
+  local keep = { T.quests, T.done, T.log, T.progress, T.me.map, T.me.x, T.me.y, T.me.level }
+  T.quests, T.done, T.log, T.progress = {}, {}, {}, {}
+  T.me.map, T.me.x, T.me.y, T.me.level = 1, 0.5, 0.5, 14
+  for id = 1, 8 do Q(id, 10) end
+  local function Who(id, zone, x, y) T.npcs[id] = { name = "Person " .. id, zone = zone, at = { x, y }, friend = "AH" } end
+  Who(301, 10, 50, 52) Who(302, 40, 50, 50) Who(303, 40, 51, 50) Who(310, 10, 50, 51) Who(311, 40, 51, 51)
+  local function Talk(id, from, to, after) Q(id, 10, { after = after, set = { objectives = {}, objectivesText = { "Talk." }, startedBy = { { from } }, finishedBy = { { to } } } }) end
+  Talk(90, 301, 302) Talk(91, 302, 303, 90) Talk(92, 303, 301, 91)
+  T.log[90] = true
+  local plan, ns = Plan(10, true)
+  local first = plan.stays[1]
+  check("a quest that is ready elsewhere is a trip of its own", first.zone == 10 and first.stops[1].trip and first.stops[1].zone == 40)
+  check("with what follows there, and the way back", Has(first, 91, "finish") and Has(first, 92, "start") and Has(first, 92, "finish") and not first.stops[Has(first, 92, "finish")].trip)
+  T.me.map, T.done[90], T.done[91], T.log[90] = 2, true, true, nil
+  first = Plan(10, true).stays[1]
+  check("standing there, the quest that leads back is next", first.stops[1].trip and Has(first, 92, "start") == 1)
+  -- the words in the box, with a flight
+  local lib = T.lib
+  local flags = { [310] = 8, [311] = 8 }
+  lib.Npc.npcFlags, lib.Npc.GetAllIds, lib.Enum.npcFlags = function(id) return flags[id] or 0 end, function() return { 310, 311 } end, { FLIGHT_MASTER = 8 }
+  T.me.map, T.done, T.log = 1, {}, { [90] = true }
+  local plan2, ns2 = Plan(10, true)
+  local G = ns2.Guide
+  G.plan = plan2
+  first = plan2.stays[1]
+  local text = G.BoxText(first.stops[1], first)
+  check("the box says whom to fly with", text:find("Fly to .-: talk to Person 310"), text)
+  check("and the arrow goes there first", select(2, G.PinKey(first.stops[1])).id == 310)
+  -- not worth the trip: said, not dropped
+  T.quests[90].xp, T.quests[91].xp, T.quests[92].xp = 5, 5, 5
+  plan2, ns2 = Plan(10, true)
+  G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
+  check("one that isn't worth the trip is still named", not first.stops[1].trip and G.BoxText(first.stops[1], first):find("Hand in later: Quest 90, in ", 1, true))
+  check("and listed", Ids(ns2.Route.LeftOut(plan2, first).handin) == "90" or Has(first, 90, "finish"))
+  -- done some other way
+  Q(95, 10, { rank = 1 })
+  T.log, T.progress = { [95] = true }, { [95] = 1 }
+  check("a finished group quest is handed in", Has(Plan(10, true).stays[1], 95, "finish"))
+  Q(96, 10, { level = 3 })
+  T.log, T.progress = { [96] = true }, { [96] = 1 }
+  check("so is one that is long too low", Has(Plan(10, true).stays[1], 96, "finish"))
+  Q(97, 10); Q(98, 10, { after = 97 }); T.quests[97].nextQuestInChain = 98
+  T.log, T.progress = { [97] = true, [98] = true }, { [97] = 1 }
+  first = Plan(10, true).stays[1]
+  check("a follow-up started early doesn't hide the quest before it", Has(first, 97, "finish") and Has(first, 98, "work"))
+  C_QuestLog.IsFailed = function(id) return id == 98 end
+  plan2, ns2 = Plan(10, true)
+  G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
+  check("a failed quest is said, and not worked on", not Has(first, 98, "work") and G.BoxText(first.stops[1], first):find("Quest 98 failed: abandon it", 1, true))
+  C_QuestLog.IsFailed = nil
+  C_QuestLog.GetMaxNumQuestsCanAccept = function() return 2 end
+  T.log = { [97] = true, [95] = true }; T.progress = {}
+  plan2, ns2 = Plan(10, true)
+  G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
+  check("a full log says what to drop", G.LogTrouble(first)[1] == "Quest log full: drop Quest 95, it isn't on your route", G.LogTrouble(first)[1])
+  C_QuestLog.GetMaxNumQuestsCanAccept = nil
+  lib.Npc.npcFlags, lib.Npc.GetAllIds, lib.Enum.npcFlags = nil, nil, nil
+  T.quests, T.done, T.log, T.progress, T.me.map, T.me.x, T.me.y, T.me.level = table.unpack(keep)
+end
+
 -- nothing to do
 for id in pairs(T.quests) do T.done[id] = true end
 plan = Plan()

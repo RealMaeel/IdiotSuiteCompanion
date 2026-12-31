@@ -98,6 +98,7 @@ C_Map = {
   GetWorldPosFromMapPos = function(map, p) return 0, V(-3000 * p.y, (map == 1 and 0 or -4000) - 4000 * p.x) end,
   SetUserWaypoint = function(p) T.pin = p end, ClearUserWaypoint = function() T.pin = nil end,
 }
+GetTime = GetTime or os.clock
 UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { map = map, x = x, y = y } end }
 
 -- quests: T.Quest(id, zone, fields). Its giver is NPC id, its mob NPC id + 1000.
