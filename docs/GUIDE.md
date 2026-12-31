@@ -243,7 +243,7 @@ Closing the window keeps it running in the tray. To quit, right-click the tray i
 | **Mob Stats** | What it has learned about mobs |
 | **Gear** | Your characters, their stat weights and what to get next, with a box to ask about an item, a dungeon or a slot |
 | **Play** | Tips, death recaps and the danger list |
-| **Addons** | Install or update the addons, and see which of your addons do the same job |
+| **Addons** | Install or update the addons, and see which of your addons do the same job. **Fix for me** turns the extra ones off after showing you the list, and can be undone |
 | **Settings** | WoW folder, when to run, the AI model, sharing between computers |
 | **Activity** | A log of what the app did |
 | **About** | Your version, and **Check for updates** |
