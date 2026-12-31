@@ -203,6 +203,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Order of the stops** (`Route.lua`: `Stay`, `BestStay`): each step weighs distance, how much is to do there and whether handing in now means
   coming back once more. The zone being quested in is gone through with several weightings (`R.WAYS`) and the best XP for the time wins. Zones are
   compared with the first weighting only. Replays of eight characters: 12% less walking, 4% less time than without it.
+- **Important and dungeon quests in the leveling guide** (`Goals.lua`): one list in the guide window chooses what the route is for: leveling
+  (the default), important quests, or one dungeon. Important are class quests (QuestieDB's class sort), mounts (by their text) and keys (what
+  each opens is written in `O.OPENS`). A dungeon's quests are those sorted under it, or with something that can only be done inside. `O.Before`
+  follows what comes before a quest and `O.Path` puts it in order, across zones, at any level: closest first, the dungeon once nothing
+  outside is left. Each quest says who gives it and where. Quests from another season that nobody was seen doing in Forever are left out.
+  In the leveling route important quests are marked, weigh more, and are suggested when they start elsewhere.
 - **Trips and quest log in the leveling guide** (`Route.lua`: `Trip`, `Away`, `Start`): a quest that is ready to be handed in elsewhere
   becomes a trip when its XP, with what follows there, is at least as good as killing mobs for that long (less is asked when the zone is
   done, and hardly anything when the player is already there). Otherwise the next-stop box names it under "Hand in later". Trips don't count when
@@ -226,7 +232,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   (at this level, for a caster, for melee, or fine with world buffs), takes too long, already done, leave it out. The addon corrects the route at once, for the account's other
   characters too where it's a fact about the quest, and the last pick can be undone in the same menu; "Bring back" in the guide window takes all of
   them back. A quest that's too hard comes back two levels later; said for casters or melee it only goes for characters of that kind. One that's fine
-  with world buffs is in the route from the level it was said at while such a buff lasts another five minutes, and its step names the buff. "Something else..." takes a typed note. The companion's local LLM (`modules/guide_words.py`) sorts it into one of those entries or none,
+  with world buffs is in the route from the level it was said at while such a buff lasts another five minutes, comes sooner than the rest, and its step names the buff. "Something else..." takes a typed note. The companion's local LLM (`modules/guide_words.py`) sorts it into one of those entries or none,
   after a /reload, and the addon applies it at the next login or /reload and says how it was read. `tests/try_guide_words_llm.py` scores a model.
 - **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
