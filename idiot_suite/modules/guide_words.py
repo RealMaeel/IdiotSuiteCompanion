@@ -10,8 +10,8 @@ from .gear_advice import chat
 
 MOST = 30
 # The models that did well in tests/try_guide_words_llm.py: on 42 notes that weren't used to word the question, qwen3.5:4b got 36 right and
-# would have changed the wrong thing once (39 and 3 when asked only once). phi4-mini: 30 and 2, too few.
-GOOD = {"qwen3.5:4b"}
+# would have changed the wrong thing once (39 and 3 when asked only once). ministral-3:8b: 36 and 2. phi4-mini: 30 and 2, too few.
+GOOD = {"qwen3.5:4b", "ministral-3:8b"}
 # what the model chooses from: { its name for it: (entry of the menu, what it is) }
 KINDS = {
     "wrong_place": ("where", 'the monster, item or person isn\'t there, or is somewhere else: "no boars around this spot", '
