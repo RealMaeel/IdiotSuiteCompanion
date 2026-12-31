@@ -9,6 +9,8 @@ while_playing: check every poll interval and run modules whose own threshold is 
     Sharing (always_watch) is also looked at while nothing else is going on, so what another computer
     wrote is ready before you log in.
 manual: only when asked (Run now).
+
+A module that uses the LLM goes by the player's choice for that part instead (settings.LLM_PARTS), except in manual mode.
 """
 import threading
 import time
@@ -54,7 +56,7 @@ class Runner:
         with self.run_lock:
             problems = False
             for m in self.modules:
-                if only and m.id not in only:
+                if only is not None and m.id not in only:
                     continue
                 reason = m.inactive_reason(self.ctx)
                 if reason:
@@ -109,6 +111,12 @@ class Runner:
                 todo, self.when_closed = self.when_closed, None
                 todo()
 
+    def _may_run(self, m):
+        """While WoW is open: does this module run now?"""
+        if m.llm_part and self.ctx.llm_for(m.llm_part):
+            return self.ctx.settings.llm_when(m.llm_part) == "play"
+        return m.run_while_wow_open or self.ctx.settings.get("run_mode") == "while_playing"
+
     def step(self):
         self.check_closed()
         if self.force_next:
@@ -131,13 +139,12 @@ class Runner:
         was = self._was_running
         self._was_running = running
         if mode == "while_playing":
-            return self.run_modules(playing=running)
+            return self.run_modules(playing=running, only={m.id for m in self.modules if self._may_run(m)} if running else None)
         # after_logout
         if running:
             if was is not True:
                 self._set(WAITING, "Waiting for WoW to close")
-            early = {m.id for m in self.modules if m.run_while_wow_open}
-            return self.run_modules(only=early) if early else {}
+            return self.run_modules(playing=True, only={m.id for m in self.modules if self._may_run(m)})
         if first or was:
             if was:
                 self.ctx.activity.add("WoW closed: catching up.", "app")

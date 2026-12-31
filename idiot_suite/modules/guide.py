@@ -139,6 +139,7 @@ class Guide(Module):
     name = "Leveling Guide"
     addon = "IdiotLeveling"
     needs_llm = True
+    llm_part = "guide"
     listed = False               # its one switch is in the game
     run_while_wow_open = True    # saved data is written at logout or /reload, and the picks are only read then
 

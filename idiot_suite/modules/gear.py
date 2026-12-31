@@ -654,7 +654,7 @@ class Gear(Module):
         allow, quiet, advice = bool(cfg.get("downloads_ok")), lambda *a: None, r.get("advice") or {}
         db = P.load_db(ctx.data_dir, tag, allow, quiet)
         read, trouble = None, []
-        if ctx.llm_on:
+        if ctx.llm_for("gear"):
             try:
                 read = A.read_question(ctx.settings.llm, question)
             except Exception as ex:
@@ -667,7 +667,7 @@ class Gear(Module):
             if not A.is_general(question):
                 lines.insert(0, "I didn't spot an item, place or slot in that, so here's the overall picture.")
             hint = "Ask about an item, a dungeon or a slot" + (
-                ", or say what you don't want to do." if ctx.llm_on else
+                ", or say what you don't want to do." if ctx.llm_for("gear") else
                 ". With the local LLM on (Settings), you can also say things like \"I can't raid\".")
             return "\n".join(lines + ["", hint] + trouble)
         workdir = self.state(ctx).file("ask")

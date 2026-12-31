@@ -213,6 +213,7 @@ class ChatFilter(Module):
     name = "Chat Filter"
     addon = "IdiotChat"
     needs_llm = True
+    llm_part = "chat"
 
     def log_path(self, ctx):
         return os.path.join(paths.logs_dir(ctx.wow_dir), LOG_NAME)
@@ -227,7 +228,7 @@ class ChatFilter(Module):
 
     def inactive_reason(self, ctx):
         reason = super().inactive_reason(ctx)
-        if reason and not ctx.llm_on and self.from_others(ctx) and self.enabled(ctx) and ctx.wow_dir \
+        if reason and not ctx.llm_for("chat") and self.from_others(ctx) and self.enabled(ctx) and ctx.wow_dir \
                 and self.addon_installed(ctx):
             return ""  # no LLM here, but another of the player's computers has learned something to use
         return reason
@@ -264,7 +265,7 @@ class ChatFilter(Module):
         if not playing and self.shared_due(ctx):
             return True
         path = self.log_path(ctx)
-        if not ctx.llm_on or not os.path.isfile(path):
+        if not ctx.llm_for("chat") or not os.path.isfile(path):
             return False
         if playing:
             return self.pending_lines(ctx) >= max(1, int(self.cfg(ctx).get("every_lines", 200)))
@@ -316,15 +317,15 @@ class ChatFilter(Module):
         watched = watched_channels(cfg)
 
         from ..core import llm as llmcheck
-        if ctx.llm_on and not llmcheck.is_local_url(llm.get("url", "")):
+        if ctx.llm_for("chat") and not llmcheck.is_local_url(llm.get("url", "")):
             say("The Ollama address is not on this PC; refusing to send chat there.", "error")
             return RunResult(False, "Ollama address is not local.")
 
-        review = bool(ctx.llm_on and cfg.get("review", True))
+        review = bool(ctx.llm_for("chat") and cfg.get("review", True))
         con = open_db(self.db_path(ctx))
         new_items = []
         old_offset = st.get("offset", 0)
-        if not ctx.llm_on:
+        if not ctx.llm_for("chat"):
             pass  # only what the other computers learned; the chat log waits until the LLM is on
         elif not os.path.isfile(log_path):
             say(f"No chat log yet. Idiot Chat turns chat logging on in game (or type /chatlog).")
@@ -507,7 +508,7 @@ class ChatFilter(Module):
             d.append(f"{st.get('labeled_total')} labeled lines{far}, {st.get('clues', 0)} clues in the model")
         if st.get("settled_total"):
             d.append(f"{st.get('settled_total')} hidden or dimmed messages settled for you")
-        if not ctx.llm_on:
+        if not ctx.llm_for("chat"):
             d.append("Labeling is off because the LLM is off. The addon still learns from your own clicks in game"
                      + (", and uses what your other computers learned." if self.from_others(ctx) else "."))
         return {"line": st.get("last_summary") or "Not run yet.", "details": d}

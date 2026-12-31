@@ -222,6 +222,8 @@ Addons can't read files or run simulations, so the companion does that outside t
 
 In **Settings** you can have it run while you play instead, or only when you press **Run now**.
 
+If you use the local LLM, **Settings** also has a choice for each part that uses it (chat, the leveling guide with your quest notes, gear questions): as you play, after you log out, or off.
+
 Closing the window keeps it running in the tray. To quit, right-click the tray icon, or tick *Closing the window quits the companion and stops Ollama* in Settings.
 
 ## The tabs

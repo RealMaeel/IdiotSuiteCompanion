@@ -217,6 +217,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   what kind of quest it is (all but ordinary ones are bad for leveling alone; 25 or more of something is counted without it); the answer comes back in `GuideFixes.lua` and only counts for quests that were dropped.
   phi4-mini sorted all 40 quests of `tests/try_guide_notes_llm.py` right, a plain rule 31. Missed hand-ins and quests done out of order
   need no learning: the route starts from the quest log as it is.
+- **When each part uses the local LLM** (Settings, Local LLM): chat, the leveling guide with the player's notes, and gear questions each have a
+  choice of their own: as I play, after I log out, or off (gear questions: when I ask, or off). `core/settings.py` lists them (`LLM_PARTS`), `llm.parts`
+  holds what was chosen, and an unset chat follows the run mode. The run mode is for everything else; "Only when I click Run now" goes for the LLM too.
+  A part only uses the LLM where it learns or decides something the rest can't calculate.
 - **What's wrong with a step** (Idiot Leveling): each step in the next-stop box has a "..." menu: it isn't here, it's here where I stand, too hard
   alone (comes back two levels later), takes too long, already done, leave it out. The addon corrects the route at once, for the account's other
   characters too where it's a fact about the quest, and the last pick can be undone in the same menu; "Bring back" in the guide window takes all of

@@ -18,6 +18,10 @@ class Context:
     def llm_on(self):
         return bool(self.settings.llm.get("enabled"))
 
+    def llm_for(self, part):
+        """Does this part (settings.LLM_PARTS) use the LLM on this PC?"""
+        return self.llm_on and self.settings.llm_when(part) != "off"
+
     def say(self, mid):
         return lambda text, level="info": self.activity.add(text, mid, level)
 
@@ -34,6 +38,7 @@ class Module:
     name = ""
     addon = ""          # addon folder this module serves
     needs_llm = False   # True: does nothing useful without the LLM
+    llm_part = ""       # its entry in settings.LLM_PARTS: the player chooses when it uses the LLM
     # True: safe to run while WoW is open, because its input only changes on logout or /reload
     # (SavedVariables) and its output is only read at login. Runs as soon as that input changes.
     run_while_wow_open = False
@@ -67,6 +72,8 @@ class Module:
             return f"{paths.SUITE_ADDONS.get(self.addon, self.addon)} isn't installed."
         if self.needs_llm and not ctx.llm_on:
             return "Needs the local LLM, which is turned off."
+        if self.needs_llm and self.llm_part and not ctx.llm_for(self.llm_part):
+            return "Turned off under Local LLM (Settings tab)."
         return ""
 
     def needs_run(self, ctx, playing=False):

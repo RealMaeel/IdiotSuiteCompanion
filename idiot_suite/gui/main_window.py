@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBo
 
 from .. import APP_NAME, REPO, VERSION
 from ..core import autostart, llm, migrate, paths
+from ..core.settings import LLM_PART_NAMES, LLM_PARTS, LLM_WHEN
 from ..modules import sessions as S
 from ..modules.play import show_name
 from .common import STATE_WORDS, ago, open_path, state_icon
@@ -222,7 +223,7 @@ class ChatFilterTab(QWidget):
             QMessageBox.information(self, APP_NAME, "No report yet. It's written after the first training run.")
 
     def refresh(self):
-        if self.eng.ctx.llm_on:
+        if self.eng.ctx.llm_for("chat"):
             self.llm_note.setText(f"Labeling and deciding with {self.eng.settings.llm.get('model')} through your local Ollama.")
         elif self.eng.module("chatfilter").from_others(self.eng.ctx):
             self.llm_note.setText("The local LLM is off on this PC (Settings tab), so nothing is labeled here. Idiot "
@@ -306,17 +307,15 @@ class SettingsTab(QWidget):
         g = QGroupBox("When to run")
         v = QVBoxLayout(g)
         self.modes = QButtonGroup(self)
-        for mode, text in (("after_logout", "Only where it helps (recommended): quests and gear after each /reload, chat and logs after I log out"),
-                           ("while_playing", "Everything, as I play: new chat and logs too (results show after /reload)"),
-                           ("manual", "Only when I click Run now")):
+        for mode, text in (("after_logout", "After I log out (recommended, little load while playing)"),
+                           ("while_playing", "While I play (results show after /reload)"),
+                           ("manual", "Only when I click Run now (the local LLM too)")):
             rb = QRadioButton(text)
             rb.setProperty("mode", mode)
             rb.setChecked(s.get("run_mode") == mode)
             self.modes.addButton(rb)
             v.addWidget(rb)
         self.modes.buttonClicked.connect(self._mode_changed)
-        v.addWidget(_wrap("With the local LLM on, \"Everything, as I play\" needs about 3 GB of graphics memory beside the game each time "
-                          "it works. If the game stutters then, choose the first one."))
         row = QHBoxLayout()
         self.settle = QSpinBox()
         self.settle.setRange(0, 60)
@@ -336,6 +335,19 @@ class SettingsTab(QWidget):
         self.llm_on.toggled.connect(self._llm_toggled)
         v.addWidget(self.llm_on)
         f2 = QFormLayout()
+        parts = QFormLayout()
+        self.parts = {}
+        for part, text in LLM_PART_NAMES.items():
+            box = QComboBox()
+            for when in sorted(LLM_PARTS[part], key=list(LLM_WHEN).index):
+                box.addItem(LLM_WHEN[when], when)
+            box.activated.connect(lambda _i, p=part: self._set_part(p))
+            self.parts[part] = box
+            parts.addRow(text + ":", box)
+        v.addLayout(parts)
+        v.addWidget(_wrap("As I play: works with WoW open, and the game gets the results at your next /reload. phi4-mini needs about 3 GB of "
+                          "graphics memory each time, so if the game stutters, choose After I log out."))
+        self._show_parts()
         self.url = QLineEdit(s.llm.get("url", "http://127.0.0.1:11434"))
         self.url.editingFinished.connect(lambda: self._set_llm("url", self.url.text().strip()))
         f2.addRow("Ollama address:", self.url)
@@ -530,6 +542,15 @@ class SettingsTab(QWidget):
         mode = str(btn.property("mode") or "")
         if mode:
             self._set("run_mode", mode)
+            self._show_parts()     # what was never chosen for chat goes by the run mode
+
+    def _show_parts(self):
+        for part, box in self.parts.items():
+            box.setCurrentIndex(max(0, box.findData(self.eng.settings.llm_when(part))))
+            box.setEnabled(bool(self.eng.settings.llm.get("enabled")))
+
+    def _set_part(self, part):
+        self._set_llm("parts", {**(self.eng.settings.llm.get("parts") or {}), part: str(self.parts[part].currentData())})
 
     def _allow_install(self, on):
         self._set_llm("allow_install", bool(on))
@@ -603,6 +624,7 @@ class SettingsTab(QWidget):
 
     def _llm_toggled(self, on):
         self._set_llm("enabled", bool(on))
+        self._show_parts()
         if on:
             self.check_llm()
 
