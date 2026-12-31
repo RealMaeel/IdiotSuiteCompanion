@@ -6,7 +6,7 @@ for id = 1, 6 do Q(id, 10) end
 for id = 7, 9 do Q(id, 10, { xp = 60, set = { objectives = {}, triggerEnd = { "Escort", { [10] = { { 50, 50 } } } }, objectivesText = { "Escort Old Tom " .. id .. "." } } }) end
 Q(30, 10, { after = 5 })
 for id = 21, 24 do Q(id, 40, { xp = 100 }) end
-Q(40, 10, { rank = 1 }); Q(41, 10, { rank = 1 }); Q(42, 10, { after = 1 })
+Q(40, 10, { rank = 1 }); Q(41, 10, { rank = 1 }); Q(43, 10, { rank = 1 }); Q(42, 10, { after = 1 })
 local clock = 1000
 time = function() return clock end
 local who = "Player-1-1"
@@ -41,12 +41,35 @@ local function Hit(id, n) T.progress[id] = n / 8; T.Fire("QUEST_WATCH_UPDATE", i
 check("elites are for a group", Why(40) == "group" and Why(41) == "group")
 Accept(40); Hit(40, 1); Hit(40, 2); Finish(40, 900)
 Accept(41); Hit(41, 1); IsInGroup = function() return true end; Hit(41, 2); IsInGroup = nil; Finish(41, 900)
-check("done alone, or with help", L.Mine()[40].alone and not L.Mine()[40].helped and L.Mine()[41].helped)
+check("done alone, or with help", L.Mine()[40].alone == "plain" and not L.Mine()[40].helped and L.Mine()[41].helped)
 do
   local was = who
   who, T.done = "Player-1-20", {}; Plan()
   check("your others get the one that can be done alone", InRoute(40) and Why(41) == "group", Why(40))
-  who = was; IdiotPrepDB.learn[who][40], IdiotPrepDB.learn[who][41] = nil, nil; Plan()
+  -- done alone, but with a world buff
+  who = was; Plan()
+  local After, auras = C_Timer.After, { { name = "Songflower Serenade", spellId = 15366 } }
+  C_Timer.After = function(s, fn) if s < 100 then After(s, fn) end end
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i) return auras[i] end }
+  Accept(43); T.Fire("PLAYER_REGEN_DISABLED")
+  auras = {}; InCombatLockdown = function() return true end
+  Hit(43, 1); InCombatLockdown = nil; Hit(43, 2); Finish(43, 900)
+  check("done alone with a world buff is noted as that", L.Mine()[43].alone == "buffed", L.Mine()[43].alone)
+  who, T.done = "Player-1-20", {}; Plan()
+  check("your others don't get that one", Why(43) == "group" and InRoute(40))
+  auras = { { name = "Warchief's Blessing", spellId = 16609 } }; T.Fire("UNIT_AURA", "player"); T.Settle()
+  local stop = InRoute(43)
+  local text = ""
+  for _, l in ipairs(stop and G.StopLines(stop) or {}) do if l.q.id == 43 then text = l.text end end
+  check("until they have a world buff too, and it says so", text:find("OK with Warchief's Blessing", 1, true), text)
+  auras = {}; T.Fire("UNIT_AURA", "player"); T.Settle()
+  check("and not any longer", Why(43) == "group" and InRoute(40))
+  IdiotPrepDB.learn[was][43].alone = true; Plan()
+  check("an older note doesn't say if there was one: the same", Why(43) == "group")
+  L.Buff(); C_Timer.After, C_UnitAuras = After, nil
+  who, T.said = was, nil
+  for _, id in ipairs({ 40, 41, 43 }) do IdiotPrepDB.learn[who][id] = nil end
+  Plan()
 end
 
 -- one it left out
@@ -163,7 +186,7 @@ do
   for i = 1, #list do list[i] = 9 end
   check("within limits", L.Pace() == 1.7)
   local t = L.Tally()
-  check("what was seen is counted", t.moved > 30 and IdiotPrepDB.learnTally["Player-1-1"].took >= 5 and IdiotPrepDB.learnTally["Player-1-1"].handed == 5, IdiotPrepDB.learnTally["Player-1-1"].handed)
+  check("what was seen is counted", t.moved > 30 and IdiotPrepDB.learnTally["Player-1-1"].took >= 5 and IdiotPrepDB.learnTally["Player-1-1"].handed == 6, IdiotPrepDB.learnTally["Player-1-1"].handed)
 end
 -- what the player says about a step
 do

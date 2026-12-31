@@ -236,7 +236,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   it can be sure of by itself, for all characters of the account: a place more than 400 yards from every known one where a quest moved on twice
   (or was finished at once), a quest left out as slow that paid like one in the route or was done on two characters, and a quest dropped on two
   characters. One left out because it takes a group, but done alone, is in the route for characters
-  of at least that level. Quests that had only just opened, or only wait to be handed in, don't count as left out. Three slow quests done lower the bar for slow ones for that character. Kills for quests are timed
+  of at least that level; done alone with a world buff, only while they have one too. Quests that had only just opened, or only wait to be handed in, don't count as left out. Three slow quests done lower the bar for slow ones for that character. Kills for quests are timed
   (solo, one kill to the next); the average of the last 40 corrects how long a kill takes that character, from 15 on, between 0.6 and 1.7 times
   the usual. `IdiotPrepDB.learnTally` counts what was seen, to tell "nothing to correct" from "nothing noticed". A quest that opens others is never left out. A corrected
   place says so in the next-stop box. A quest dropped only once goes to the local LLM (`modules/guide_notes.py`), which reads its text and says

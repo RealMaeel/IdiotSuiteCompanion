@@ -129,7 +129,8 @@ local function Count()
                     Tick("moved")
                     local rec = L.Mine()[id]
                     if rec and rec.out == "group" then
-                        if IsInGroup and IsInGroup() then rec.helped = true else rec.alone = true end
+                        if IsInGroup and IsInGroup() then rec.helped = true
+                        elseif rec.alone ~= "buffed" then rec.alone = L.Buffed() and "buffed" or "plain" end
                     end
                     if q.work[i].kind == "kill" and not q.work[i].itemName and n == (counts[id][i] or 0) + 1 then Killed(plan, q, i) end
                     Moved(plan, q, i, (o.numRequired or 1) <= 1)
@@ -222,7 +223,7 @@ local WORLD = { { "Rallying Cry of the Dragonslayer", 22888, 355363 }, { "Warchi
                 { "Songflower Serenade", 15366 }, { "Spirit of Zandalar", 24425, 355365 }, { "Fengus' Ferocity", 22817 }, { "Mol'dar's Moxie", 22818 },
                 { "Slip'kik's Savvy", 22820 }, { nil, 23735, 23736, 23737, 23738, 23766, 23767, 23768, 23769 } }     -- the last: Sayge's fortunes
 L.LASTS = 300             -- seconds a world buff has to last, or it's no use for a quest any more
-local isWorld, buff
+local isWorld, buff, buffed
 local had                 -- was there one when the route was made?
 local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) end
 
@@ -240,18 +241,22 @@ function L.Buff()
             end
         end
     end
-    local found, left = nil, 0
+    local found, left, any = nil, 0, false
     for i = 1, 60 do
         local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
         if not a then break end
         if not (Secret(a.name) or Secret(a.spellId) or Secret(a.expirationTime)) and (isWorld[a.name] or isWorld[a.spellId]) then
+            any = true
             local lasts = (a.expirationTime or 0) > 0 and a.expirationTime - GetTime() - L.LASTS or 86400
             if lasts > left then found, left = a.name, lasts end
         end
     end
-    buff = found
+    buff, buffed = found, any
     return found, left
 end
+
+-- Is any world buff on, however short it lasts? In combat: was one on when the fight began
+function L.Buffed() L.Buff(); return buffed or false end
 
 -- What was said about how hard it is, for the character that plays now: put aside, or fine with the world buff it has
 local function TooHard(plan, q, mine, others)
@@ -274,7 +279,7 @@ end
 -- Changes what was read from the quest data. Every correction has to fit that data, or it isn't used.
 function L.Apply(plan)
     local did, left, slow, long, hard, alone = {}, {}, 0, {}, {}, {}
-    for _, q in pairs(plan.quests) do q.aside, q.did, q.buff, q.back = nil, nil, nil, nil end
+    for _, q in pairs(plan.quests) do q.aside, q.did, q.buff, q.back, q.group = nil, nil, nil, nil, q.group or q.forGroup end
     plan.buffed = nil
     local me = UnitGUID("player") or "?"
     for guid, list in pairs(IdiotPrepDB.learn or {}) do
@@ -286,8 +291,9 @@ function L.Apply(plan)
                 if (rec.pays or 0) > 0 and (rec.xp or 0) >= 0.6 * rec.pays * rec.done then did[id] = did[id] + 1 end
                 if guid == me then slow = slow + 1 end
             end
-            -- the guide thought it takes a group, and it was done without one: so can your others from that level on
-            if rec.out == "group" and rec.done and rec.alone and not rec.helped and UnitLevel("player") >= (rec.level or 99) then alone[id] = true end
+            -- the guide thought it takes a group, and it was done without one: so can your others from that level on. With world
+            -- buffs on it says so only for who has one as well. (2.4.2 didn't look: true)
+            if rec.out == "group" and rec.done and rec.alone and not rec.helped and UnitLevel("player") >= (rec.level or 99) and alone[id] ~= "plain" then alone[id] = rec.alone end
             if rec.dropped then left[id] = (left[id] or 0) + 1 end
             if q then
                 -- what the player said about it
@@ -317,7 +323,9 @@ function L.Apply(plan)
         if q.group and alone[id] then
             local inside = false
             for _, w in ipairs(q.work) do inside = inside or w.inside end
-            if not inside then q.group = nil end
+            local now = alone[id] ~= "plain" and L.Buff()
+            if not inside and (now or alone[id] == "plain") then q.group, q.forGroup, q.buff = nil, true, now or q.buff end
+            if not inside and alone[id] ~= "plain" then plan.buffed, had = true, now and true or false end
         end
         q.keep = (did[id] or 0) >= 2 or nil
         q.leave = not q.keep and not before[id] and ((left[id] or 0) >= 2 or left[id] and AiLeaves(id)) or nil
@@ -495,7 +503,7 @@ local function BuffsChanged()
     if now and not due then due = true; C_Timer.After(left + 1, function() due = false; L.LookSoon() end) end
     if (now and true or false) == had then return end
     had = now and true or false
-    if now then ns.Print(now .. ": quests you called fine with world buffs are in your route now.") end
+    if now then ns.Print(now .. ": quests that are fine with world buffs are in your route now.") end
     ns.Guide.Replan()
 end
 function L.LookSoon()
@@ -504,6 +512,7 @@ function L.LookSoon()
     C_Timer.After(1, BuffsChanged)
 end
 ns.On("UNIT_AURA", function(unit) if unit == "player" and ns.Guide.plan and ns.Guide.plan.buffed then L.LookSoon() end end)
+ns.On("PLAYER_REGEN_DISABLED", function() L.Buff() end)                  -- the last look before the fight
 ns.On("PLAYER_REGEN_ENABLED", function() if ns.Guide.plan and ns.Guide.plan.buffed then L.LookSoon() end end)
 
 ns.On("QUEST_ACCEPTED", Accepted)
