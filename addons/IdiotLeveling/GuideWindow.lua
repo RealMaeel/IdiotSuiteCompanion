@@ -307,7 +307,7 @@ local function ShowClass()
     win.arrow:Hide()
     local page, class = G.ClassPage()
     if not page then
-        return Message(("There is no page for %ss yet. Paladins are first, the other classes follow."):format(
+        return Message(("There is no page for %ss yet."):format(
             (UnitClass("player") or class or "?"):lower()))
     end
     if not win.specs then

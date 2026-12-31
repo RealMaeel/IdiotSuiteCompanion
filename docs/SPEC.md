@@ -173,7 +173,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   the mob's name for casters. A quest reward that beats what is worn counts as time saved later; stat values come from the companion's
   sims when there are any (`Rewards.lua`). Group, elite and dungeon quests are listed but not routed. All times are estimates, only
   meant to compare zones. Quests come from the player's QuestieDB at run time, never bundled. `Classes.lua` holds talent order and
-  spell advice per class in the project's own words (paladin so far); trees and level 60 builds are WoWSims Forever's (MIT), and a test
+  spell advice per class in the project's own words; trees and level 60 builds are WoWSims Forever's (MIT), and a test
   checks that every point can be taken when it's its turn. The local LLM will only pick, and is switched off (`READY` in
   `modules/guide.py`) until a model has done well on it: `modules/guide.py` gives it up to five zones that are
   all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the

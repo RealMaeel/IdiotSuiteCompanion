@@ -133,8 +133,23 @@ for level = 1, 60 do
   for i = 1, 3 do win.specs.buttons[i].scripts.OnClick(win.specs.buttons[i]) end
 end
 check("it works at every level", win.empty.text == "")
+local thin
+for class, c in pairs(ns.CLASSES) do
+  T.me.class = class
+  for _, key in ipairs(c.order) do
+    for level = 1, 60 do
+      T.me.level = level
+      local page = G.ClassPage(key)
+      if #page.now == 0 or (level < 60 and #page.talents == 0) then thin = class .. " " .. key .. " " .. level end
+    end
+  end
+end
+check("every class has something to cast and talents to take at every level", not thin, thin)
 T.me.level, T.me.class, T.me.id = 15, "ROGUE", 4
+local rogue = ns.CLASSES.ROGUE
+ns.CLASSES.ROGUE = nil
 ns.GuideRefresh()
+ns.CLASSES.ROGUE = rogue
 check("a class without a page says so", win.empty.text:find("no page for rogues", 1, true) and not win.leftWell.shown)
 T.me.class, T.me.id = "PALADIN", 2
 
