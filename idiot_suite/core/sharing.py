@@ -35,7 +35,7 @@ from . import atomic
 
 FOLDER = "Idiot Suite Sharing"
 FORMAT = 1
-PARTS = ("choices", "flags", "chat", "mobs", "play", "crafts", "addons", "settings")
+PARTS = ("choices", "flags", "chat", "mobs", "play", "crafts", "pace", "addons", "settings")
 MAX_BYTES = 200 * 1024 * 1024   # unpacked; anything bigger isn't ours
 
 

@@ -6,12 +6,18 @@ time, GetTime = function() return now end, function() return 1.5 end
 local function run(path) local f = loadfile(path); if f then f() end end
 run(saved .. "/" .. addon .. ".lua")
 local ns, vars = {}, {}
+if addon == "IdiotLeveling" then
+  ns.Guide, ns.On = {}, function() end
+  assert(loadfile("addons/IdiotLeveling/Learn.lua"))(addon, ns)
+end
 assert(loadfile("addons/" .. addon .. "/IdiotSuiteSynced.lua"))(addon, ns)
 for i = 6, #arg do
   local var, global, file = arg[i]:match("^(.-)=(.-)=(.*)$")
   run(addons .. "/" .. addon .. "/" .. file)
   _G[var] = _G[var] or {}
+  if ns.Learn then ns.Learn.Tidy(_G[var]) end
   ns.TakeSynced(_G[var], _G[global])
+  if ns.Learn then ns.Learn.Tidy(_G[var]) end
   vars[i - 5] = var
 end
 assert(load(code))()

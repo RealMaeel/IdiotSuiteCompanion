@@ -26,7 +26,9 @@ DOCS = {"filter": ("IdiotChat", os.path.join("Filter", "Synced.lua"), "IdiotFilt
                   choices.notes_items),
         **{doc: _generic(doc) for doc in savedata.DOCS}}
 ADDONS = tuple(dict.fromkeys(d[0] for d in DOCS.values()))
-CRAFTS = "SyncedCrafts.lua"
+# what is added up instead: the part's name -> the addon, the file in its folder, whose saved data, and how to read, add and write it
+COUNTS = {"crafts": ("IdiotProfessions", "SyncedCrafts.lua", "professions", savedata.crafts, savedata.add_crafts, savedata.crafts_lua),
+          "pace": ("IdiotLeveling", "SyncedPace.lua", "leveling", savedata.pace, savedata.add_pace, savedata.pace_lua)}
 WAS = {"IdiotFilter": "filter", "IdiotFilter_Notes": "notes"}  # "handed" was kept by addon before
 
 
@@ -90,7 +92,7 @@ class Shared(Module):
 
     def _signature(self, ctx):
         """Changes when the game saved, an addon was installed, or a comment or hidden tip changed."""
-        sig = [shared_dir(ctx.sharing.picked), ctx.sharing.version("choices"), ctx.sharing.version("crafts"), len(DOCS)]
+        sig = [shared_dir(ctx.sharing.picked), ctx.sharing.version("choices"), *map(ctx.sharing.version, COUNTS), len(DOCS)]
         for addon in ADDONS:
             p = self.saved_path(ctx, addon)
             sig += [p, os.stat(p).st_mtime_ns if p else 0, os.path.isdir(paths.addon_dir(ctx.wow_dir, addon))]
@@ -144,16 +146,17 @@ class Shared(Module):
                 flags = choices.Flags(sharing)
                 flags.update(db)
                 sharing.put("flags", flags.all())
-            if doc == "professions":
-                crafts = choices.Crafts(sharing)
-                crafts.update(db)
-                sharing.put("crafts", crafts.all())
+            for part, (_, _, whose, read, add, _) in COUNTS.items():
+                if whose == doc:
+                    own = choices.Own(sharing, part, read, add)
+                    own.update(db)
+                    sharing.put(part, own.all())
             found = items(db)
             c.scan(doc, found, at, db.get("born"), savedata.times(doc, db, found) if doc in savedata.DOCS else None)
             with addons.LOCK:
                 waiting += self._hand_over(ctx, doc, addon, file, out, c.pending(doc), db.get("born"))
         with addons.LOCK:
-            self._crafts(ctx)
+            self._counts(ctx)
         first = list(dict.fromkeys(first))
         st.set("docs", len(DOCS))
         st.set("first", first)
@@ -206,21 +209,22 @@ class Shared(Module):
                 "its data here before it can take over what you have elsewhere.")
 
     @staticmethod
-    def _crafts(ctx):
-        """The crafts made on the other computers, for the guide in Idiot Professions to count along."""
-        folder = paths.addon_dir(ctx.wow_dir, "IdiotProfessions")
-        if not os.path.isdir(folder):
-            return
-        path = os.path.join(folder, CRAFTS)
-        others = savedata.add_crafts(*ctx.sharing.others("crafts"))
-        text = savedata.crafts_lua(others)
-        try:
-            with open(path, encoding="utf-8") as f:
-                now = f.read()
-        except OSError:
-            now = ""
-        if now != text and (others or "= {" in now):
-            atomic.write_text(path, text)
+    def _counts(ctx):
+        """What the other computers counted, for the addons to count along."""
+        for part, (addon, file, _, _, add, lua) in COUNTS.items():
+            folder = paths.addon_dir(ctx.wow_dir, addon)
+            if not os.path.isdir(folder):
+                continue
+            path = os.path.join(folder, file)
+            others = add(*ctx.sharing.others(part))
+            text = lua(others)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    now = f.read()
+            except OSError:
+                now = ""
+            if now != text and (others or "= {" in now):
+                atomic.write_text(path, text)
 
     def _hand_over(self, ctx, doc, addon, file, name, changes, born):
         folder = os.path.dirname(os.path.join(paths.addon_dir(ctx.wow_dir, addon), file))

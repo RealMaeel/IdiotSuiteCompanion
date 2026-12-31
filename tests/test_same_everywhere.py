@@ -140,9 +140,10 @@ def test_only_plain_data_gets_into_the_game():
     assert S.clean('{1,2,["a"]=true}') and S.clean('"x"') and S.text({2.0: "b", 1.0: "a"}) == '{"a","b"}'
     for bad in ("os.exit()", "{1} evil()", '{["a"]=print}', "{1, 2}", "nil", "", None, "{" * 5000, '"x" -- y', "0x10", 5):
         assert not S.clean(bad)
-    ok = 'learn|["g",1]'
-    assert S.valid("leveling", ok, "{}") and S.valid("leveling", ok, None)
-    for path in ('learn|["g"]', "learn|", "learn", 'learn|["g", 1]', 'learn|["g",1,2]', 'learn|["g",null]', 'windowSizes|[]', 'born|[]',
+    ok = 'learn|["g",1,"did",2]'
+    assert S.valid("leveling", ok, "true") and S.valid("leveling", ok, None)
+    assert not S.valid("leveling", 'learn|["g",1,"hard"]', '"x"') and not S.valid("leveling", 'learn|["g",1,"spots",1]', '{["mx"]="x"}')
+    for path in ('learn|["g"]', "learn|", "learn", 'learnTally|["g"]', 'learn|["g", 1,"hard"]', 'learn|["g",1]', 'learn|["g",1,"spots",1,2]', 'learn|["g",null]', 'windowSizes|[]', 'born|[]',
                  'guides|["g","x"]', 'learn|["g",NaN]'):
         assert not S.valid("leveling", path, "{}"), path
     assert not S.valid("professions", 'chars|["g","bags"]', "5") and not S.valid("range", 'pos|[]', "{}")
@@ -154,4 +155,56 @@ def test_what_the_companion_writes_survives_an_addon_update():
     from idiot_suite.core import addons
     for a, file, *_ in shared.DOCS.values():
         assert file in addons.GENERATED[a] and os.path.isfile(os.path.join(REPO, "addons", a, file))
-    assert shared.CRAFTS in addons.GENERATED["IdiotProfessions"]
+    for a, file, *_ in shared.COUNTS.values():
+        assert file in addons.GENERATED[a] and os.path.isfile(os.path.join(REPO, "addons", a, file))
+
+
+@needs_lua
+def test_what_both_learned_about_a_quest_is_put_together_when_they_meet(tmp_path):
+    """The same character and quest on both, before they ever shared; the first still has the lists from before 2.5."""
+    drive = tmp_path / "My Drive"
+    drive.mkdir()
+    a, b = PC(tmp_path, "desktop", drive), PC(tmp_path, "laptop", drive)
+    a.session("IdiotLeveling", START, f'''IdiotPrepDB.learn = {{ ["{ME}"] = {{
+        [450] = {{ name = "Fields", text = "t", level = 11, at = 50, hard = 12, style = "caster", spots = {{ {{ zone = 130, mx = 41.5, my = 12.25, n = 3 }} }},
+                   bad = {{ [1] = {{ {{ zone = 130, mx = 10, my = 20 }} }} }} }},
+        [451] = {{ name = "Only here", at = 40, dropped = true }}, [452] = {{ name = "Knife", at = 40, dropped = true }} }} }}''')
+    b.session("IdiotLeveling", START, f'''IdiotPrepDB.learn = {{ ["{ME}"] = {{
+        [450] = {{ name = "Fields", text = "t", level = 12, at = 60, did = {{ [3] = true }}, spots = {{ [2] = {{ zone = 130, mx = 70, my = 71, n = 2 }} }},
+                   bad = {{ [1] = {{ {{ zone = 130, mx = 30, my = 40 }} }}, finish = {{ {{ zone = 1, mx = 1, my = 1 }} }} }} }},
+        [452] = {{ name = "Knife", at = 70, out = "slow", done = 9, xp = 500 }} }} }}''')
+    a.share(START + 1), b.share(START + 2)
+    for i in range(3):
+        a.sync(), b.sync(), a.sync()
+        a.session("IdiotLeveling", START + 100 * (i + 1)), b.session("IdiotLeveling", START + 100 * (i + 1))
+    a.sync(), b.sync(), a.sync(), b.sync()
+    assert a.items()["leveling"] == b.items()["leveling"] and a.sync() == {} and b.sync() == {}
+    learn = b.db("leveling")["learn"][ME]
+    q = learn[450.0]
+    assert q["hard"] == 12 and q["style"] == "caster" and q["level"] == 12 and q["did"] == {3.0: True}
+    spots = dict(enumerate(q["spots"], 1)) if isinstance(q["spots"], list) else q["spots"]
+    assert {int(k): s["mx"] for k, s in spots.items()} == {1: 41.5, 2: 70}
+    assert {k if isinstance(k, str) else int(k): len(v) for k, v in q["bad"].items()} == {1: 2, "finish": 1}
+    assert learn[451.0]["dropped"] is True
+    assert learn[452.0]["done"] == 9 and "dropped" not in learn[452.0]
+    # taking something back on one takes it back on both, and brings nothing else back
+    b.session("IdiotLeveling", START + 1000, f'local r = IdiotPrepDB.learn["{ME}"][450] r.hard, r.style, r.buffs, r.bad = nil')
+    b.sync(), a.sync()
+    a.session("IdiotLeveling", START + 1100)
+    q = a.db("leveling")["learn"][ME][450.0]
+    assert "hard" not in q and "style" not in q and "bad" not in q and len(q["spots"]) == 2
+
+
+@needs_lua
+def test_kill_times_of_both_count_once(pcs):
+    a, b = pcs
+    tally = 'IdiotPrepDB.learnTally = {{ ["%s"] = {{ took = 1, pace = {{ {} }} }} }}' % ME
+    a.session("IdiotLeveling", START + 100, tally.format("1.5, 0.75"))
+    b.session("IdiotLeveling", START + 100, tally.format("2"))
+    other = lambda pc: (pc.wow / "Interface" / "AddOns" / "IdiotLeveling" / "SyncedPace.lua").read_text()
+    for _ in range(3):
+        a.sync(), b.sync()
+        a.session("IdiotLeveling", START + 200), b.session("IdiotLeveling", START + 200)
+    assert '{["%s"]={2}}' % ME in other(a) and '{["%s"]={1.5,0.75}}' % ME in other(b)
+    assert S.pace(a.db("leveling")) == {ME: [1.5, 0.75]}
+    assert S.add_pace({"x": [1, "a", float("nan"), -1], "y": 5}, None, {"x": [2]}) == {"x": [1, 2]}

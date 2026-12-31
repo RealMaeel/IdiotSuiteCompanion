@@ -21,14 +21,19 @@ DOCS = {
     "gear": {"addon": "IdiotGear", "var": "IdiotCheckGearDB", "out": "IdiotGear_Synced", "skip": ("pawnShown",),
              "depth": {"chars": 2, "setThresholds": 2, "bagAdvice": {"": 2, "marks": 3, "chars": 3}}},
     "leveling": {"addon": "IdiotLeveling", "var": "IdiotPrepDB", "out": "IdiotLeveling_Synced",
-                 "skip": ("windowSizes", "notes"), "skip_deep": {"guides": ("x", "y", "options")},
-                 "depth": {"off": 2, "marks": 2, "learn": 3, "learnTally": 2, "guides": {"": 3, "skip": 4}}},
+                 "skip": ("windowSizes", "notes", "learnTally"), "skip_deep": {"guides": ("x", "y", "options")},
+                 "depth": {"off": 2, "marks": 2, "guides": {"": 3, "skip": 4},
+                           # each thing learned about a quest by itself, so what two computers found out adds up
+                           "learn": {"": 4, "spots": 5, "did": 5, "bad": 6}}},
     "professions": {"addon": "IdiotProfessions", "var": "IdiotStashDB", "out": "IdiotProfessions_Synced",
                     "skip": ("windowSizes", "planAt", "names", "skillups"), "depth": {"chars": 3},
                     "lists": {"plans": ("guid", "recipe")}},
 }
 ALWAYS_SKIP = ("born", "synced", "parts")
 TABLES = {("professions", "chars"): ("bags", "bank", "mail", "own", "leveling")}  # the addon looks inside these
+LEARN_NUMBERS = ("level", "at", "done", "xp", "pays", "others", "hard")            # the addon counts with these
+LEARN_TABLES = {"spots": 5, "bad": 6}
+PACE_KEEP = 40                                                                      # same as in Idiot Leveling's Learn.lua
 MAX_TEXT = 2 << 20
 
 
@@ -102,7 +107,7 @@ def keys_of(path):
         keys = json.loads(rest)
     except (ValueError, RecursionError):
         return None
-    if not top or not isinstance(keys, list) or len(keys) > 3 \
+    if not top or not isinstance(keys, list) or len(keys) > 5 \
             or not all(isinstance(k, str) or (type(k) in (int, float) and math.isfinite(k)) for k in keys):
         return None
     keys = (top, *keys)
@@ -127,7 +132,45 @@ def valid(doc, path, v):
     rule = d["depth"].get(keys[0])
     if len(keys) != _depth(rule, keys):
         return False
+    if doc == "leveling" and keys[0] == "learn" and v is not None:
+        if keys[3] in LEARN_NUMBERS:
+            return v[0] in "-0123456789"
+        return keys[3] not in LEARN_TABLES or _place(v)
     return v is None or v.startswith("{") or keys[-1] not in TABLES.get((doc, keys[0]), ())
+
+
+def _place(v):
+    from ..vendor.trainer_core import LuaReader
+    v = LuaReader(v).value()
+    return isinstance(v, dict) and all(_real(v.get(k)) for k in ("zone", "mx", "my")) and _real(v.get("n", 1))
+
+
+def _real(n):
+    return isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n)
+
+
+def _learned(v):
+    """IdiotPrepDB.learn the way Idiot Leveling 2.5 keeps it (L.Tidy in Learn.lua does the same in game). Before, wrong
+    places were a list, so the first one here and the first one elsewhere looked like the same thing."""
+    out = {}
+    for who, quests in _pairs(v) if isinstance(v, (dict, list)) else ():
+        out[who] = {}
+        for quest, rec in _pairs(quests) if isinstance(quests, (dict, list)) else ():
+            if not isinstance(rec, dict):
+                continue
+            rec = dict(rec)
+            if rec.get("hard"):  # whom it was too hard for goes with it
+                rec["style"], rec["buffs"] = rec.get("style") or False, rec.get("buffs") or False
+            bad = {}
+            for side, places in _pairs(rec["bad"]) if isinstance(rec.get("bad"), (dict, list)) else ():
+                bad[side] = {}
+                for k, p in _pairs(places) if isinstance(places, (dict, list)) else ():
+                    if isinstance(p, dict) and all(_real(p.get(f)) for f in ("zone", "mx", "my")):
+                        k = f"{int(p['zone'])}:{math.floor(p['mx'] * 10 + 0.5)}:{math.floor(p['my'] * 10 + 0.5)}"
+                        bad[side][k] = p
+            rec["bad"] = bad
+            out[who][quest] = rec
+    return out
 
 
 def _pairs(v):
@@ -160,6 +203,8 @@ def items(doc, db):
     for top, v in _pairs(db):
         if not isinstance(top, str) or "|" in top:
             continue
+        if (doc, top) == ("leveling", "learn"):
+            v = _learned(v)
         fields = d.get("lists", {}).get(top)
         if not fields:
             add((top,), v)
@@ -196,7 +241,7 @@ def times(doc, db, found):
             t = by_name.get(name) or by_name.get(name.split(" ")[0])
         elif doc == "leveling" and keys[0] == "learn":
             t = table(table(table(db.get("learn")).get(who)).get(float(keys[2]) if type(keys[2]) is int else keys[2])).get("at")
-        elif doc == "leveling" and keys[0] in ("guides", "learnTally"):
+        elif doc == "leveling" and keys[0] == "guides":
             t = table(guides.get(who)).get("at")
         if isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t):
             out[path] = t
@@ -252,3 +297,34 @@ def crafts_lua(table):
     data = {int(r): {int(s): n for s, n in rows.items()} for r, rows in table.items()}
     return ("-- Written by the Idiot Suite Companion: the crafts you made on your other computers, for the leveling guide.\n"
             f"IdiotProfessions_OtherCrafts = {text(data) if data else 'nil'}\n")
+
+
+# ------------------------------------------------------------ how fast your kills are
+def pace(db):
+    """The kill times in IdiotPrepDB.learnTally, checked: {"Player-1-2": [1.1, 0.9]}."""
+    v = db.get("learnTally")
+    return _paces({who: [x for _, x in _pairs(t["pace"])] for who, t in (v.items() if isinstance(v, dict) else ())
+                   if isinstance(who, str) and isinstance(t, dict) and isinstance(t.get("pace"), (dict, list))})
+
+
+def _paces(t):
+    out = {}
+    for who, times in t.items() if isinstance(t, dict) else ():
+        times = [n for n in times if _real(n) and 0 <= n < 1000] if isinstance(times, list) else []
+        if times:
+            out[who] = times[-PACE_KEEP:]
+    return out
+
+
+def add_pace(*tables):
+    """The kill times of several computers together, the newest last. Reads shared files, so everything is checked."""
+    out = {}
+    for t in map(_paces, tables):
+        for who, times in t.items():
+            out[who] = out.get(who, []) + times
+    return out
+
+
+def pace_lua(table):
+    return ("-- Written by the Idiot Suite Companion: how fast your characters killed on your other computers.\n"
+            f"IdiotLeveling_OtherPace = {text(table) if table else 'nil'}\n")

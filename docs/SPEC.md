@@ -190,7 +190,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   bags, bank and mail, bag marks, shopping plans, and what the leveling guide learned or was told. So bag tips know every character on every PC. Values
   travel as Lua text that must read back as plain data before it's written into a file the game runs. When two PCs first meet, the
   newest look at a character wins. Crafts for the skill-up estimate are counts: each PC sends its own, and the addon adds the others' (`SyncedCrafts.lua`)
-  without saving them. Window places, typed notes that wait for the local AI, and Mob Stats' bag records stay on their PC.
+  without saving them. The kill times behind a character's pace work the same way (`SyncedPace.lua`). What was learned about a quest is an item per
+  thing: places found, wrong places, what the player said, how it ended; so what two PCs learned about the same quest on the same character is put
+  together. Topic words of the chat filter keep the higher count of each. Only the same thing changed on both PCs before they synced goes to the newest. Window places, typed notes that wait for the local AI, and Mob Stats' bag records stay on their PC.
 - **Addon updates don't wait for other work.** Once WoW closes, the waiting addon update installs even
   while chat is being labeled. Swapping an addon folder and writing a learned file into it never happen at once
   (`addons.LOCK`), also when the player presses the button in the Addons tab.

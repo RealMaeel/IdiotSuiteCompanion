@@ -132,6 +132,14 @@ def own_time(path, v):
     return t if _num(t) else 0
 
 
+def _both(path, a, b):
+    """What a word says about a chat topic, learned on two computers: { times for it, times against it }. These only ever
+    go up, so the higher of each keeps what either learned and never counts anything twice. None for everything else."""
+    if a and b and path.startswith("word|"):
+        return [max(x, y) for x, y in zip(a, b)]
+    return None
+
+
 # ---------------------------------------------------------------- the table
 class Choices:
     def __init__(self, data, computer, joined):
@@ -162,7 +170,10 @@ class Choices:
                             or (doc in KINDS and path.partition("|")[0] not in KINDS[doc]):
                         continue  # a clock that is days ahead would win forever
                     have = mine.get(path)
-                    if have is None or (t, by) > (have[1], have[2]):
+                    both = _both(path, have and have[0], v)
+                    if both:
+                        mine[path] = [both, *max((t, by), (have[1], have[2]))]
+                    elif have is None or (t, by) > (have[1], have[2]):
                         mine[path] = [v, t, by]
 
     def applied(self, doc, changes):
@@ -187,7 +198,11 @@ class Choices:
             for path, v in items.items():
                 t = max(own_time(path, v), min((times or {}).get(path, 0), at), claim)
                 have = table.get(path)
-                if have is None or (have[0] != v and t > have[1]):
+                both = _both(path, have and have[0], v)
+                if both:
+                    if both != have[0]:
+                        table[path] = [both, max(t, have[1] + 0.001), self.me]
+                elif have is None or (have[0] != v and t > have[1]):
                     table[path] = [v, t, self.me]
             self.offered[doc] = {}
         else:
@@ -214,6 +229,13 @@ class Choices:
         if have:
             if have[0] == v:
                 return
+            if have[0] != before:
+                both = _both(path, have[0], v)
+                if both == have[0]:
+                    return
+                if both:
+                    table[path] = [both, max(t, have[1] + 0.001), self.me]
+                    return
             if have[1] >= t:
                 if have[0] != before:
                     return  # another computer changed it later
@@ -348,23 +370,25 @@ def changes_lua(name, changes, stamp, born, doc=None):
     return "\n".join(lines + ["} }", ""])
 
 
-class Crafts:
-    """This computer's own craft counts (IdiotStashDB.skillups). Like Flags: a wiped saved table loses nothing."""
+class Own:
+    """What only this computer counted: each one passes on its own, and the addon adds the others' without saving them, so
+    nothing counts twice. Like Flags: a wiped saved table loses nothing. read: saved data -> table; add: tables -> one."""
 
-    def __init__(self, sharing):
-        self.path = os.path.join(sharing.dir, "crafts.json")
+    def __init__(self, sharing, name, read, add):
+        self.read, self.add = read, add
+        self.path = os.path.join(sharing.dir, name + ".json")
         data = atomic.read_json(self.path)
         self.born, self.now, self.kept = data.get("born"), _dict(data.get("now")), _dict(data.get("kept"))
 
     def update(self, db):
-        now, born = savedata.crafts(db), db.get("born")
+        now, born = self.read(db), db.get("born")
         if self.born and born != self.born:
-            self.kept = savedata.add_crafts(self.kept, self.now)
+            self.kept = self.add(self.kept, self.now)
         self.now, self.born = now, born or self.born
         atomic.write_json(self.path, {"born": self.born, "now": self.now, "kept": self.kept})
 
     def all(self):
-        return savedata.add_crafts(self.kept, self.now) or None
+        return self.add(self.kept, self.now) or None
 
 
 def same(a, b):
