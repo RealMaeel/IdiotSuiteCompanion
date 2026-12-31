@@ -110,6 +110,23 @@ Do this once per character on each computer. Healer and tank specs aren't simula
 | `/igear sets` | Turn set bonus scores in tooltips on or off |
 | `/igear options` | Open the settings |
 
+**Selling tips in your bags.** A small icon in the corner of an item says what to do with it, and the item's tooltip says why. The icons follow along as you loot. They work in the game's own bags and in Baganator.
+
+| Icon | What it means |
+|---|---|
+| Coin | Sell it to a vendor: a gray item, or soulbound gear that's no upgrade for you and that nothing needs, something that hardly earns more at the auction house, or profession materials nobody needs |
+| Gold letters **AH** | Auction it: that pays more than a vendor by at least your limit, after the auction house's cut |
+| Letter | An upgrade for another of your characters on this realm, or a material they need for a profession: mail it to them |
+| Key | Keep it: you need it to level a profession or for a shopping plan, a quest still needs it, it's part of a set, it has a "Use:" effect, or a known Forever secret needs it |
+
+No icon means it can't tell, so decide yourself. That goes for trinkets, for one-handers while you use a two-hander (and the other way round), and for food and potions. Don't agree? Hold **Alt and right-click** the item: once to always keep it, twice to always sell it, three times to let the addon decide again.
+
+**Profession materials.** With Idiot Professions installed, the tips also know what your professions need: the leveling route of every character, and your shopping plans. The tooltip says what for, such as *Needed for leveling Blacksmithing (40, from skill 75)*. Your own needs come first, then your other characters'. It counts what you have in bags and bank, so once enough is set aside the rest gets a coin or **AH**. For materials, the auction limit goes by everything you have left over. Things a vendor sells are never sent. Ore counts when one of your characters can smelt it into bars somebody needs. Each character has to log in once before the others know its professions, and until all of them have, materials get no coin or **AH**.
+
+When your bags are full, a window offers to delete the least valuable thing that has a coin. Nothing is deleted until you press **Delete it**, and rare items are never offered. If Scrap already does this for you, the window stays away.
+
+The auction limit (10 silver at first) and that window are in Options > AddOns > Idiot Gear. Log in once with each character so the others know what it wears. The tips use Pawn for upgrades, Auctionator for prices (scan the auction house now and then) and QuestieDB for quests. New secrets are found all the time, so a missing key icon is no promise that nothing needs an item.
+
 More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 ## Idiot Leveling
@@ -188,11 +205,11 @@ To fill it, log in to each character once and open its bank once. After that it 
 
 Pick a recipe you don't know yet and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
-Leveling a profession? Press **Leveling guide** on that panel, or type `/iprof level`. It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
+Leveling a profession? A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
 If the step you're on needs things you don't have, **Buy first** above the steps lists them and says which ones a vendor sells. **Auctionator list** makes a shopping list of them.
 
-Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. **Shopping plan** opens your plan, or makes one of the first step.
+Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. The guide counts your own crafts, on all your characters, and corrects its numbers as you go: a few lucky ones change little, many change more. Open a step to see your results for that recipe. **Shopping plan** opens your plan, or makes one of the first step.
 
 Vendors come from the QuestieDB addon, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 
@@ -243,7 +260,7 @@ Closing the window keeps it running in the tray. To quit, right-click the tray i
 | **Mob Stats** | What it has learned about mobs |
 | **Gear** | Your characters, their stat weights and what to get next, with a box to ask about an item, a dungeon or a slot |
 | **Play** | Tips, death recaps and the danger list |
-| **Addons** | Install or update the addons, and see which of your addons do the same job |
+| **Addons** | Install or update the addons, and see which of your addons do the same job. **Fix for me** turns the extra ones off after showing you the list, and can be undone |
 | **Settings** | WoW folder, when to run, the AI model, sharing between computers |
 | **Activity** | A log of what the app did |
 | **About** | Your version, and **Check for updates** |

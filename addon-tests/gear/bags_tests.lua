@@ -1,0 +1,374 @@
+-- Selling tips in the bags (IdiotGear/Bags.lua), outside the game with made-up items, characters, quests and prices
+local pass, fail = 0, 0
+local function check(cond, name, extra)
+    if cond then pass = pass + 1 else fail = fail + 1; print("FAIL: " .. name .. "  [" .. tostring(extra) .. "]") end
+end
+local function has(text, part, name) check(text and text:find(part, 1, true) ~= nil, name, text) end
+
+unpack = unpack or table.unpack
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+tinsert, UISpecialFrames, SlashCmdList = table.insert, {}, {}
+local methods, frames = {}, {}
+local function Obj(kind, name, parent)
+    local o = setmetatable({ _shown = true, _parent = parent, _lines = {}, _ev = {} }, { __index = function(_, k)
+        return methods[k] or type(k) == "string" and k:find("^%u") and function() end or nil
+    end })
+    if name then _G[name] = o end
+    frames[#frames + 1] = o
+    return o
+end
+function methods.Show(s) s._shown = true end
+function methods.Hide(s) local was = s._shown; s._shown = false; if was and s._OnHide then s:_OnHide() end end
+function methods.SetShown(s, v) if v then s:Show() else s:Hide() end end
+function methods.IsShown(s) return s._shown end
+methods.IsVisible = methods.IsShown
+function methods.IsMouseOver() return true end
+function methods.GetFrameLevel() return 1 end
+function methods.CreateTexture(s) return Obj("T", nil, s) end
+function methods.CreateFontString(s) return Obj("F", nil, s) end
+function methods.SetText(s, t) s._text = t end
+function methods.SetTexture(s, t) s._texture = t end
+function methods.SetScript(s, k, f) s["_" .. k] = f end
+methods.HookScript = methods.SetScript
+function methods.RegisterEvent(s, e) s._ev[e] = true end
+function methods.SetOwner(s, o) s._owner = o; s._lines = {} end
+function methods.GetOwner(s) return s._owner end
+function methods.AddLine(s, t) s._lines[#s._lines + 1] = t end
+function methods.AddDoubleLine(s, a, b) s._lines[#s._lines + 1] = a .. " | " .. b end
+CreateFrame = Obj
+UIParent, GameTooltip, MerchantFrame = Obj(), Obj(), Obj()
+MerchantFrame:Hide()
+function GameTooltip:SetBagItem() end
+local said = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) said[#said + 1] = t end }
+hooksecurefunc = function(t, k, f)
+    if type(t) == "string" then t, k, f = _G, t, k end
+    local old = t[k]; t[k] = function(...) local r = old(...); f(...); return r end
+end
+local later, clock = {}, 0
+C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+local function Settle() local n = 0; while #later > 0 do n = n + 1; assert(n < 500, "never settles"); clock = clock + 1; table.remove(later, 1)() end end
+GetTime = function() return clock end
+debugprofilestop = function() return 0 end
+local fighting, alt = false, false
+InCombatLockdown = function() return fighting end
+IsAltKeyDown = function() return alt end
+local SECRET = {}
+issecretvalue = function(v) return v == SECRET end
+
+---------------------------------------------------------------------------------------------- the world
+local WHO = { guid = "P-1", first = "Mira", last = "Vale", class = "MAGE", id = 8, level = 30 }
+UnitGUID = function() return WHO.guid end
+UnitName = function() return WHO.first, WHO.last end
+UnitClass = function() return WHO.class, WHO.class, WHO.id end
+UnitRace = function() return "Human", "Human", 1 end
+UnitLevel = function() return WHO.level end
+GetRealmName = function() return "Testrealm" end
+UnitFactionGroup = function() return "Alliance" end
+local profs = {}
+GetProfessions = function() return 1 end
+GetProfessionInfo = function() return 1, 1, 1, 1, 1, 1, profs[1] end
+
+-- id = { name, quality, need, equip, price, class, sub, set, int, str, armor kind }
+local I = {
+    [1] = { "Broken Fang", 0, 0, "", 5, 15, 0 }, [2] = { "Linen Cloth", 1, 0, "", 10, 7, 5 },
+    [10] = { "Worn Hood", 2, 20, "INVTYPE_HEAD", 300, 4, 1, int = 5 }, [11] = { "Fine Hood", 2, 28, "INVTYPE_HEAD", 400, 4, 1, int = 9 },
+    [12] = { "Weak Hood", 2, 20, "INVTYPE_HEAD", 200, 4, 1, int = 2 }, [13] = { "Iron Helm", 2, 25, "INVTYPE_HEAD", 500, 4, 3, str = 9 },
+    [14] = { "Old Helm", 2, 10, "INVTYPE_HEAD", 100, 4, 3, str = 2 }, [15] = { "Set Hood", 2, 20, "INVTYPE_HEAD", 200, 4, 1, 77, int = 1 },
+    [16] = { "Odd Hood", 2, 20, "INVTYPE_HEAD", 200, 4, 1, int = 1, use = true }, [17] = { "Quest Hood", 2, 20, "INVTYPE_HEAD", 200, 4, 1, int = 1 },
+    [18] = { "Done Hood", 2, 20, "INVTYPE_HEAD", 200, 4, 1, int = 1 }, [19] = { "Orc Hood", 2, 20, "INVTYPE_HEAD", 200, 4, 1, int = 1 },
+    [20] = { "Lucky Charm", 2, 20, "INVTYPE_TRINKET", 200, 4, 0 }, [21] = { "Mining Pick", 1, 1, "INVTYPE_WEAPONMAINHAND", 20, 2, 14 },
+    [22] = { "Gray Hood", 0, 1, "INVTYPE_HEAD", 9, 4, 1, int = 1 }, [23] = { "Late Hood", 2, 35, "INVTYPE_HEAD", 200, 4, 1, int = 1 },
+    [24] = { "Far Helm", 2, 60, "INVTYPE_HEAD", 900, 4, 3, str = 40 }, [25] = { "Rare Hood", 3, 20, "INVTYPE_HEAD", 600, 4, 1, int = 1 },
+    [260001] = { "New Rare Hood", 3, 20, "INVTYPE_HEAD", 600, 4, 1, int = 1 }, [264908] = { "Heirloom", 2, 1, "INVTYPE_FINGER", 100, 4, 0 },
+    [30] = { "Great Staff", 2, 20, "INVTYPE_2HWEAPON", 900, 2, 10, int = 9 }, [31] = { "Small Wand", 2, 20, "INVTYPE_HOLDABLE", 200, 4, 0, int = 1 },
+    [32] = { "Priceless", 1, 1, "INVTYPE_HEAD", 0, 4, 1 },
+}
+local missing, requested = {}, {}
+local function ID(link) return type(link) == "number" and link or tonumber(link:match("item:(%d+)")) end
+local function Link(id) return "|Hitem:" .. id .. "|h[" .. I[id][1] .. "]|h" end
+C_Item = {
+    GetItemInfo = function(l)
+        local it = I[ID(l)]
+        if not it or missing[ID(l)] then return nil end
+        return it[1], Link(ID(l)), it[2], 1, it[3], "", "", 1, it[4], 1, it[5], it[6], it[7], 1, 0, it[8]
+    end,
+    GetItemInfoInstant = function(l) local it = I[ID(l)]; return ID(l), "", "", it[4], 1, it[6], it[7] end,
+    RequestLoadItemDataByID = function(id) requested[#requested + 1] = id end,
+    GetItemSpell = function(id) return I[id].use and "Glow" or nil end,
+    GetItemIconByID = function() return 1 end, GetItemQualityByID = function(id) return I[id][2] end,
+}
+local BAG, FREE, INSET = {}, 3, nil          -- BAG[slot] = { id, bound, count, locked }
+C_Container = {
+    GetContainerNumSlots = function(b) return b == 0 and 30 or 0 end,
+    GetContainerNumFreeSlots = function(b) return b == 0 and FREE or 0, 0 end,
+    GetContainerItemInfo = function(b, s)
+        local it = b == 0 and BAG[s]
+        if not it then return nil end
+        return { itemID = it[1], hyperlink = Link(it[1]), isBound = it[2], stackCount = it[3] or 1, isLocked = it[4], hasNoValue = I[it[1]][5] == 0 }
+    end,
+    GetContainerItemQuestInfo = function() return {} end,
+    GetContainerItemEquipmentSetInfo = function(_, s) return INSET == s, "Main" end,
+    PickupContainerItem = function(_, s) CURSOR = s end,
+}
+GetCursorInfo = function() if CURSOR then return "item", BAG[CURSOR][1] end end
+CursorHasItem = function() return CURSOR ~= nil end
+ClearCursor = function() CURSOR = nil end
+local deleted = {}
+DeleteCursorItem = function() deleted[#deleted + 1] = BAG[CURSOR][1]; BAG[CURSOR] = nil; CURSOR = nil end
+local WORN = {}
+GetInventoryItemLink = function(_, slot) return WORN[slot] and Link(WORN[slot]) end
+
+-- Pawn, as far as it is used: one scale per class, "upgrade" is more than what is worn
+PawnCommon = { Scales = {
+    mage = { LocalizedName = "Mage: Frost", Values = { Int = 1, IsMail = -1000000, bonus = 1 }, class = "MAGE" },
+    warrior = { LocalizedName = "Warrior: Arms", Values = { Str = 1 }, class = "WARRIOR" },
+} }
+PawnIsReady = function() return true end
+PawnIsScaleVisible = function(n) return PawnCommon.Scales[n].class == WHO.class end
+PawnResetTooltips = function() end
+PawnGetItemData = function(l)
+    local it = I[ID(l)]
+    return { Link = l, id = ID(l), UnenchantedStats = { Int = it.int, Str = it.str, IsMail = it[7] == 3 and 1 or nil, bonus = 50 } }
+end
+PawnIsItemAnUpgrade = function(item)
+    local it = I[item.id]
+    local key = WHO.class == "MAGE" and "int" or "str"
+    local worn = WORN[1] and I[WORN[1]][key] or 0
+    if WORN[1] == item.id then return nil, nil, { x = true } end
+    if (it[key] or 0) > worn then
+        return { { PercentUpgrade = (it[key] - worn) / worn, LocalizedScaleName = "Mage: Frost" } }
+    end
+end
+local PRICE = {}
+Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function(_, l) return PRICE[ID(l)] end } } }
+
+-- quests: 100 wants 17, 101 (done) wanted 18, 102 is for orcs and wants 19
+local QUEST = { [100] = { "The Hood", 17 }, [101] = { "Old News", 18 }, [102] = { "For the Horde", 19, 2 } }
+local quest = { GetAllIds = function() return { 100, 101, 102 } end,
+    objectives = function(q) return { nil, nil, { { QUEST[q][2] } } } end, requiredSourceItems = function() end, sourceItemId = function() return 0 end,
+    specialFlags = function() return 0 end, requiredClasses = function() return 0 end, requiredRaces = function(q) return QUEST[q][3] or 0 end,
+    name = function(q) return QUEST[q][1] end }
+GetLibQuestieDB = function() return { Quest = quest, Item = { startQuest = function() return nil end }, Enum = { raceMaskById = { 1, 2 } } } end
+C_QuestLog = { IsQuestFlaggedCompleted = function(q) return q == 101 end }
+
+-- the bag addon and the game's own bags
+local widget, refreshed = nil, 0
+Baganator = { Constants = { RefreshReason = { ItemWidgets = 1 } }, API = {
+    RegisterCornerWidget = function(_, _, update, init, at) widget = { update = update, init = init, at = at } end,
+    RequestItemButtonsRefresh = function() refreshed = refreshed + 1 end } }
+local buttons = {}
+for i = 1, 3 do local b = Obj(); b.GetBagID = function() return 0 end; b.GetID = function() return i end; buttons[i] = b end
+ContainerFrameCombinedBags = Obj()
+function ContainerFrameCombinedBags:UpdateItems() end
+function ContainerFrameCombinedBags:EnumerateValidItems() return ipairs(buttons) end
+
+---------------------------------------------------------------------------------------------- go
+dofile("addon-shared/IdiotSuiteStyle.lua")
+local ns = { SET_STAT = "bonus", Print = function(t) said[#said + 1] = t end }
+assert(loadfile("addons/IdiotGear/Bags.lua"))("IdiotGear", ns)
+local B = ns.Bags
+local ev
+for _, f in ipairs(frames) do if f._OnEvent then ev = f end end
+local function Fire(e, a) ev:_OnEvent(e, a); Settle() end
+Fire("ADDON_LOADED", "IdiotGear")
+
+-- a warrior first, then the mage whose bags are looked at
+WHO = { guid = "P-2", first = "Bron", last = "Vale", class = "WARRIOR", id = 1, level = 40 }
+WORN = { [1] = 14, [16] = 30 }
+Fire("PLAYER_ENTERING_WORLD")
+WHO = { guid = "P-1", first = "Mira", last = "Vale", class = "MAGE", id = 8, level = 30 }
+WORN = { [1] = 10 }
+Fire("PLAYER_ENTERING_WORLD")
+local saved = IdiotCheckGearDB.bagAdvice
+check(saved.chars["P-2"].name == "Bron Vale" and #saved.chars["P-2"].scales == 1, "characters are saved with their Pawn scales")
+check(saved.chars["P-2"].scales[1].values.bonus == nil, "the set bonus score isn't")
+
+local function Look(id, bound) BAG = { { id, bound } }; B.Reset(); Settle(); return B.Judge(0, 1) end
+local function What(id, bound) local v = Look(id, bound); return v and v.what, v and v.why, v end
+
+check(What(1) == "sell", "gray: vendor")
+check(What(22) == "sell", "gray gear that is no upgrade: vendor")
+check(What(2) == nil, "cloth: says nothing")
+check(What(32) == false, "worth nothing to a vendor: says nothing", What(32))
+check(What(21) == nil, "a mining pick: says nothing")
+check(What(20, true) == nil, "a trinket Pawn can't score: says nothing")
+check(What(12, true) == "sell", "soulbound and worse: vendor")
+check(What(25, true) == "sell", "an old rare one too")
+check(What(11, true) == "wear", "better: wear it")
+check(What(13, true) == "sell", "soulbound mail for a mage: vendor")
+check(What(23, true) == nil, "can't wear it yet and Pawn says no: says nothing")
+
+-- needed later
+local what, why = What(17, true)
+check(what == "keep", "a quest needs it: keep", what); has(why, "The Hood", "and names the quest")
+check(What(18, true) == "sell", "that quest is done: vendor")
+check(What(19, true) == "sell", "soulbound, and only the other faction has the quest")
+check(What(19) ~= "sell", "but not when it could be passed on", What(19))
+check(What(15, true) == "keep", "part of a set: keep")
+check(What(16, true) == "keep", "has a use: keep")
+check(What(260001, true) == "keep", "rare and new in Forever: keep")
+what, why = What(264908, true)
+check(what == "keep", "a known secret: keep"); has(why, "Dawn Waker", "and says which")
+INSET = 1; check(What(12, true) == "keep", "in an equipment set: keep"); INSET = nil
+
+
+-- not soulbound
+check(What(12) == nil, "no auction price: no icon"); has(select(2, What(12)), "scan the auction house", "but says why")
+PRICE[12] = 400
+check(What(12) == "sell", "2 silver more: vendor")
+PRICE[12] = 5000
+check(What(12) == "auction", "50 silver: auction house")
+B.SetLimit(10000)
+check(What(12) == "sell", "unless the limit is higher")
+B.SetLimit(1000)
+local _, w, v = What(13)
+check(v.what == "send" and v.title == "Send to Bron Vale", "better for the warrior: send it", v.title); has(w, "Warrior: Arms", "and says for what")
+PRICE[13] = 90000; _, _, v = What(13)
+has(v.more, "Or auction it", "and that it is worth something"); PRICE[13] = nil
+check(What(24) ~= "send", "not if they're 20 levels short")
+check(What(14) ~= "send", "not if it's no better")
+saved.chars["P-2"].realm = "Elsewhere"; check(What(13) ~= "send", "not to another realm"); saved.chars["P-2"].realm = "Testrealm"
+
+-- other hands: a two-hander for someone with a one-hander can't be compared
+WORN = { [1] = 10, [16] = 21 }
+check(What(30, true) == nil, "a staff while fighting with one hand: says nothing")
+WORN = { [1] = 10, [16] = 30 }
+check(What(31, true) == nil, "an off-hand while fighting with a staff: says nothing")
+WORN = { [1] = 10 }
+
+-- what is worn isn't loaded yet: not "no upgrade"
+missing[10] = true
+check(Look(12, true) == nil and requested[#requested] == 10, "waits for the game")
+missing[10] = nil; Fire("ITEM_DATA_LOAD_RESULT", 10)
+check(B.Judge(0, 1).what == "sell", "then knows")
+missing[14] = true; Look(13)
+Fire("ITEM_DATA_LOAD_RESULT", 14)
+check(B.Judge(0, 1) ~= nil, "an item the game never sends doesn't block it")
+missing[14] = nil
+
+profs[1] = 333; _, _, v = What(12, true); has(v.more, "disenchant", "an enchanter hears about disenchanting"); profs[1] = nil
+
+-- profession materials: Idiot Professions says who needs them
+I[40] = { "Copper Bar", 1, 0, "", 10, 7, 7 }
+I[41] = { "Tasty Potion", 1, 0, "", 10, 0, 1 }
+local USE, BANKED = {}, nil
+IdiotSuiteButton = { materials = { listeners = {}, For = function(id) return USE[id] end } }
+local function Needs(t) t.others, t.seen = t.others or {}, { "Mira Vale", "Bron Vale" }; t.mine = t.mine or 0; USE[40] = t end
+C_Item.GetItemCount = function(id) local n = BANKED or 0; for _, it in pairs(BAG) do if it[1] == id then n = n + (it[3] or 1) end end return n end
+local function Stacks(...) BAG = {}; for i, n in ipairs({ ... }) do BAG[i] = { 40, false, n } end
+    B.MaterialsChanged(); Settle()
+    local out = {}
+    for i = 1, #BAG do local x = B.Judge(0, i); out[i] = x and x.what or "-" end
+    return table.concat(out, " ") end
+PRICE[40] = 12
+local bron = { name = "Bron Vale", n = 15, why = "leveling Leatherworking (15)" }
+Needs({ mine = 30, why = "leveling Blacksmithing (30)" })
+local got = Stacks(5, 20, 20, 20)
+check(got == "sell keep keep sell", "materials: what you need is kept, the rest goes", got)
+has(B.Judge(0, 2).why, "Needed for leveling Blacksmithing (30). You have 65.", "materials: says for what")
+has(B.Judge(0, 4).more, "You have enough for leveling Blacksmithing", "materials: says why the rest can go")
+BANKED = 25; got = Stacks(20, 20); check(got == "keep sell", "materials: the bank counts", got); BANKED = nil
+Needs({ mine = 10, why = "leveling Blacksmithing (10)", others = { bron } })
+got = Stacks(20, 20, 20); check(got == "keep send sell", "materials: you first, then the others", got)
+has(B.Judge(0, 1).more, "Also: Bron Vale needs 15 more for leveling Leatherworking (15).", "materials: names both")
+check(B.Judge(0, 2).title == "Send to Bron Vale", "materials: who to send it to")
+Needs({ others = { bron }, vendor = true }); got = Stacks(20)
+check(got == "sell", "materials: no letters for what a vendor sells", got)
+Needs({}); has(B.Judge(0, 1) and (Stacks(20) and B.Judge(0, 1).more), "Checked: Mira Vale, Bron Vale", "materials: says who was checked")
+PRICE[40] = 100
+got = Stacks(20); check(got == "auction", "materials: the limit goes by everything left over", got)
+got = Stacks(2); check(got == "sell", "materials: a few aren't worth the trip", got)
+Needs({ unsure = "Log in once with Zed." }); got = Stacks(20)
+check(got == "-" and B.Judge(0, 1).why == "Log in once with Zed.", "materials: never sold while someone wasn't seen", got)
+Needs({ mine = 5, why = "x", unsure = "Log in once with Zed." }); got = Stacks(5); check(got == "keep", "materials: but what is needed is kept", got)
+
+Needs({}); C_QuestLog.IsOnQuest = function(q) return q == 100 end; QUEST[100][2] = 40
+USE[17] = USE[40]; BAG = { { 17 } }; B.MaterialsChanged(); Settle()
+check(B.Judge(0, 1).what == "keep", "materials: a quest in the log needs it"); USE[17], C_QuestLog.IsOnQuest = nil, nil; QUEST[100][2] = 17
+USE[41] = USE[40]; BAG = { { 41 } }; B.MaterialsChanged(); Settle()
+check(B.Judge(0, 1).what == nil, "materials: a potion nobody needs gets no icon")
+USE = {}; got = Stacks(20); check(got == "-", "materials: without Idiot Professions, no icon", got)
+IdiotSuiteButton = nil
+
+-- icons
+Look(12, true)
+local icon = widget.init(Obj())
+check(widget.at.corner == "bottom_left" and widget.update(icon, { itemLocation = { bagID = 0, slotIndex = 1 } }) == true, "Baganator: shows it")
+check(icon.picture._texture == B.ICONS.sell[1], "with the coin")
+local judge = B.Judge
+B.Judge = function() return { what = "auction" } end
+widget.update(icon, { itemLocation = { bagID = 0, slotIndex = 1 } })
+check(icon.letters._text == "AH", "auction: the letters AH", icon.letters._text)
+B.Judge = judge
+widget.update(icon, { itemLocation = { bagID = 0, slotIndex = 1 } })
+check(icon.letters._text == "" and icon.picture._texture == B.ICONS.sell[1], "the same icon back to a coin: letters gone")
+check(widget.update(icon, {}) == false, "Baganator: not in another character's bags")
+BAG = { { 12, true }, { 2 }, { 17, true } }; B.Reset(); Settle()
+ContainerFrameCombinedBags:UpdateItems()
+local n = 0
+for _, f in ipairs(frames) do if f.picture and f._shown and f._parent and f._parent.GetBagID and f._parent:GetBagID() == 0 then n = n + 1 end end
+check(n == 2, "the game's bags: two of three have an icon", n)
+local before = refreshed; Fire("BAG_UPDATE_DELAYED"); check(refreshed == before + 1, "looting something redraws, once")
+
+-- tooltip, and marking with Alt+right-click
+GameTooltip:SetOwner(buttons[1]); GameTooltip:SetBagItem(0, 1)
+has(table.concat(GameTooltip._lines, "\n"), "Idiot Gear | Sell to a vendor", "tooltip says what")
+check(not B.catcher:IsShown(), "without Alt a click is the game's")
+alt = true; Fire("MODIFIER_STATE_CHANGED", "LALT")
+check(B.catcher:IsShown(), "with Alt it is ours")
+B.catcher:_OnClick(); Settle()
+check(B.Judge(0, 1).what == "keep", "once: always keep")
+B.catcher:_OnClick(); Settle(); check(B.Judge(0, 1).why == "You said this can go.", "twice: always sell")
+B.catcher:_OnClick(); Settle(); check(saved.marks[12] == nil, "three times: decide by itself")
+alt = false; Fire("MODIFIER_STATE_CHANGED", "LALT"); check(not B.catcher:IsShown(), "Alt up: gone")
+
+-- bags full
+BAG = { { 12, true }, { 1, false, 4 }, { 1, false, 60 }, { 25, true }, { 17, true } }; FREE = 0
+Fire("BAG_UPDATE_DELAYED"); 
+check(B.window and B.window:IsShown() and B.window.item.slot == 2, "full: offers the least valuable stack")
+check(#deleted == 0, "and deletes nothing by itself")
+B.window.later:_OnClick(); Fire("BAG_UPDATE_DELAYED")
+check(not B.window:IsShown(), "Not now: leaves you alone")
+FREE = 1; Fire("BAG_UPDATE_DELAYED"); FREE = 0; Fire("BAG_UPDATE_DELAYED")
+check(B.window:IsShown(), "until the bags fill up again")
+BAG[2] = { 25, true }; B.window.delete:_OnClick()
+check(#deleted == 0, "the item moved: nothing is deleted")
+BAG[2] = { 1, false, 4 }; Fire("BAG_UPDATE_DELAYED"); B.window.delete:_OnClick()
+check(#deleted == 1 and deleted[1] == 1 and BAG[2] == nil and BAG[1] and BAG[3], "Delete: only that stack")
+BAG = { { 25, true }, { 17, true }, { 13 } }; B.Reset(); Settle()
+check(not B.window:IsShown(), "nothing cheap to delete: no window")
+BAG = { { 1 } }
+Scrap2 = { Filters = { [5] = true }, Tags = { [5] = { autoClean = true } } }
+Fire("BAG_UPDATE_DELAYED"); check(not B.window:IsShown(), "Scrap already asks: no second window"); Scrap2 = nil
+fighting = true; Fire("BAG_UPDATE_DELAYED"); check(not B.window:IsShown(), "not in a fight")
+fighting = false; Fire("PLAYER_REGEN_ENABLED"); check(B.window:IsShown(), "but right after it")
+B.SetFull(false); Settle(); check(not B.window:IsShown(), "can be turned off")
+
+-- off is off, secrets are left alone
+B.TurnOn(false); Settle(); check(B.Judge(0, 1) == false, "turned off: nothing")
+B.TurnOn(true); Settle()
+local real = C_Container.GetContainerItemInfo
+C_Container.GetContainerItemInfo = function() return SECRET end
+check(B.Judge(0, 1) == false, "a value the game hides: nothing")
+C_Container.GetContainerItemInfo = real
+
+-- without the other addons, and while quests are being read
+GetLibQuestieDB = nil
+local function Fresh()
+    local n2 = { SET_STAT = "bonus", Print = ns.Print }
+    assert(loadfile("addons/IdiotGear/Bags.lua"))("IdiotGear", n2)
+    local e2 = frames[#frames]
+    for _, f in ipairs(frames) do if f._OnEvent then e2 = f end end
+    return n2.Bags, function(e, a) e2:_OnEvent(e, a) end
+end
+local B2, Fire2 = Fresh()
+Fire2("ADDON_LOADED", "IdiotGear"); Fire2("PLAYER_ENTERING_WORLD"); Settle()
+BAG = { { 12, true } }; B2.Reset(); Settle()
+has(B2.Judge(0, 1).why, "needs QuestieDB", "without QuestieDB it says quests weren't checked")
+PawnIsItemAnUpgrade, PawnGetItemData, PawnIsReady, PawnCommon = nil, nil, nil, nil
+B2.Reset(); Settle(); check(B2.Judge(0, 1).what == nil, "without Pawn: no guess about gear")
+BAG = { { 13, true } }; B2.Reset(); Settle(); check(B2.Judge(0, 1).what == "sell", "except what your class can't wear")
+
+print(("bags_tests: %d passed, %d failed"):format(pass, fail))
+os.exit(fail == 0 and 0 or 1)

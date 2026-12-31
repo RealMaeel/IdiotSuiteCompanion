@@ -112,7 +112,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   8,192-token window (a longer prompt is silently cut). The LLM stays optional.
 - **Play Tips**: the companion counts your own casts in the combat log and shows tips with the
   count behind each, plus a macro to copy where one helps. Tips and macros are fixed rules in `modules/play.py`, not
-  written by the LLM, and a macro you already have hides its tip. A box to ask the LLM
+  written by the LLM, and a macro you already have hides its tip. Press and hold
+  doesn't seem to repeat macros (player reports, not confirmed by Blizzard), so each macro says so, and a spell you spam (20 or more
+  casts and 15% of all your casts) gets plain advice or no tip instead of a macro. Ground-target, focus and interrupt
+  macros are always offered. A box to ask the LLM
   about your play was tried and left out: phi4-mini sorted only 12 of 20 new questions right. General tips work for every class; the
   ground-target, focus, channel and mana tips are mage only so far. Spell names and error texts are matched in English.
   The log has no key presses, macros used or current target, and no reason for a stopped cast, so tips say so.
@@ -238,6 +241,17 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
   game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game
   doesn't allow yet waits its turn. Hidden on someone else's talents and with the guide switched off.
+- **Selling tips in the bags** (`IdiotGear/Bags.lua`): an icon per item for sell, auction, send to another character or keep, with the
+  reason in the tooltip. Fixed rules decide in the game, so tips follow each looted item at once; no AI, because every answer can be looked
+  up. Pawn scores the item for this character and, with the scales and gear saved at each character's last login, for the others on the
+  same realm and faction. The auction limit is compared with what auctioning pays on top of the vendor price, after the 5% cut. Before
+  something is called sellable it is checked against QuestieDB's quests (read at run time), item and equipment sets, "Use:" effects and
+  a short list of known secrets; rare soulbound gear new in Forever is kept. In doubt it shows nothing. It never sells or mails.
+  Full bags offer to delete the cheapest item marked for the vendor, below rare quality and only on a click.
+  Profession materials go by what Idiot Professions knows (`IdiotProfessions/Needs.lua`, asked through `IdiotSuiteButton.materials`):
+  each character saves what its leveling routes take, and shopping plans count too. Stacks are handed out in order: this character,
+  the others (by mail, unless a vendor sells it), and the rest is sold, with the auction limit on the whole rest. Ore counts for bars,
+  cloth for bolts and so on. While a known character hasn't saved its professions, or the guide is off, nothing is called spare.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
   and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
@@ -248,21 +262,31 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   counts as on its way when the game confirms it, and opening the crafter's mailbox replaces that with what is really there.
   It can fill in the mail, but the player always presses Send. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
   no account bank yet, so none is read. The recipe panel says how to learn a recipe the player doesn't
-  know, with its auction price from Auctionator. The leveling guide (`/iprof level`, or the button on that panel) is a profession's whole route to
+  know, with its auction price from Auctionator. The next leveling step is always on the profession window (`Strip.lua`): above it, below it or on its title bar, so it needs
+  no room beside the window and doesn't depend on the recipe panel. The leveling guide (one click on that line, or `/iprof level`) is a profession's whole route to
   300 at the lowest cost, with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is
-  taken to fall evenly, which is an assumption. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
+  taken to fall evenly, which is an assumption. `Skillups.lua` corrects it live: every craft is saved with the skill it was made at and the points
+  it gave (all characters on the account), and the estimate weighs as much as 10 points that went as expected. Other recipes of the same color correct a
+  recipe first, its own results on top. Counting does this exactly, so no LLM is involved. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
   What the current step still needs from the auction house or a vendor is in a box above the steps, with a button for an Auctionator list.
   People and places are read from the installed What's Training? at run time. `ns.Route` can also be given choices made elsewhere, such as by the companion's
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.
   All of it is in game: nothing needs a switch to the companion.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
-  same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: for
+  same job at once, which to keep, and where to turn the others off. Names aren't enough: for
   example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved
   setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
   unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
   Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
+  **Fix for me** (`core/checkup_fix.py`) turns the others off for the player. It first lists every setting or addon that
+  goes off, in which addon and for which characters, what stays on, and any other character a shared setting touches;
+  nothing changes without a yes. WoW must be closed, because it rewrites these files when it closes; otherwise the fix
+  waits (also across a restart of the companion) and can be cancelled. Only that one switch in the file changes, the
+  result is read back before it's saved, a copy is kept in the backup folder, and several files change together or not at
+  all. Undo turns the same switches back on. A setting that isn't where it's expected is left to the player, with the
+  written steps.
   It also spots Questie Automatic Arrow taking TomTom's arrow away from Idiot Leveling's guide, only for characters with the
   guide's arrow on. Questie's saved data links a character's name to the id the guide saves under.
 - **"What next" card**, at the top of the Home tab, so the player doesn't have to read every tip. It covers

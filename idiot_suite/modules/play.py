@@ -45,6 +45,7 @@ STILL_FIGHTING = 1.5  # seconds after a proc: casting at an enemy or being hit l
 GROUND = ("Blizzard", "Flamestrike")
 FOCUS = ("Polymorph", "Counterspell")
 CHANNELS = ("Arcane Missiles", "Blizzard", "Evocation")
+SPAM_CASTS, SPAM_SHARE = 20, 0.15  # this many casts and this share of all your casts: a spell you spam
 NO_TARGET = ("No target", "You have no target", "Invalid target", "Your target is dead")
 
 # counts per spell, and those that go one level deeper
@@ -371,6 +372,12 @@ def is_mage(t):
     return len(MAGE_SPELLS & set(t["cast"])) >= 2
 
 
+def is_spammed(t, s):
+    """True for a spell you cast over and over. It gets no macro: the game's press and hold option doesn't repeat macros."""
+    n = t["cast"].get(s, 0)
+    return n >= SPAM_CASTS and n / sum(t["cast"].values()) >= SPAM_SHARE
+
+
 def stop_counts(t, s, skip=""):
     """(stops that count, what was left out in words) for spell s. Stops to use a proc never count;
     skip: a spell the player says they stop s for."""
@@ -428,15 +435,17 @@ def tips(t, bodies=(), notes=None, dry=(), level=0, gone=()):
         n = failed(s, *NO_TARGET)
         if n >= 3 and t["on_enemy"].get(s) and not has_macro(bodies, s, "@mouseover", "@focus") \
                 and not any("/targetenemy" in b.lower() and s.lower() in b.lower() for b in bodies):
+            spam = is_spammed(t, s)
             out.append(_tip(f"target:{s}", f"{s} without a living target",
                             f"{s} failed {times(n)} because the target was missing, dead or not an enemy.",
+                            "Pick your next enemy before you cast again." if spam else
                             "This macro picks the nearest enemy first, but only when you have no living enemy "
                             "targeted. Careful near mobs you don't want to pull.",
-                            f"#showtooltip {s}\n/targetenemy [noexists][noharm][dead]\n/cast {s}", n * 2))
+                            "" if spam else f"#showtooltip {s}\n/targetenemy [noexists][noharm][dead]\n/cast {s}", n * 2))
 
     # helpful spells on other players
     for s, n in t["on_friend"].items():
-        if n >= 5 and not has_macro(bodies, s, "@mouseover"):
+        if n >= 5 and not is_spammed(t, s) and not has_macro(bodies, s, "@mouseover"):
             out.append(_tip(f"mouseover:{s}", f"Cast {s} without changing target",
                             f"You cast {s} on other players {times(n)}.",
                             "This macro casts on the player under your mouse, party frames included. With nobody "
@@ -560,10 +569,12 @@ def mage_tips(t, bodies, failed, every):
     s = "Arcane Missiles"
     n = failed(s, "Not yet recovered")
     if n >= 5 and not any("channeling" in b.lower() and s.lower() in b.lower() for b in bodies):
+        spam = is_spammed(t, s)
         out.append(_tip(f"channel:{s}", f"Keep {s} from restarting", f"{s} failed {times(n)} because it wasn't ready yet.",
                         "Casting it again while it's still firing can restart it and waste the missiles that are "
-                        "left. This macro does nothing until the missiles are done.",
-                        f"#showtooltip {s}\n/cast [nochanneling:{s}] {s}", n))
+                        "left. " + ("Let them finish before you cast it again." if spam else
+                                    "This macro does nothing until the missiles are done."),
+                        "" if spam else f"#showtooltip {s}\n/cast [nochanneling:{s}] {s}", n))
     n = every("Not enough mana")
     if n >= 5:
         evo = t["cast"].get("Evocation", 0)

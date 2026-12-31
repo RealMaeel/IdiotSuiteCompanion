@@ -290,6 +290,7 @@ class PlayTab(QWidget):
             row.addWidget(b)
             row.addWidget(_wrap("In WoW, type /macro, click New, and paste."), 1)
             v.addLayout(row)
+            v.addWidget(_wrap("Press and hold only repeats plain spells, not macros, so press this one for each cast."))
         if self.editing == tip["id"] and not old:
             v.addWidget(self._editor(tip["id"], tip["title"], tip["note"]))
         elif tip["note"]:

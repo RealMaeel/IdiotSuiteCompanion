@@ -21,7 +21,8 @@ local function Money(copper)
     return table.concat(out, " ")
 end
 
-local function Items(list)
+local function Items(list, most)
+    most = most or ITEMS
     local out = {}
     for item, n in pairs(list) do out[#out + 1] = { n = math.ceil(n - 0.001), name = ns.ItemName(item) } end
     table.sort(out, function(a, b)
@@ -29,8 +30,8 @@ local function Items(list)
         return a.name < b.name
     end)
     local text = {}
-    for i = 1, math.min(#out, ITEMS) do text[i] = out[i].n .. " " .. out[i].name end
-    return table.concat(text, ", ") .. (#out > ITEMS and (" +%d more"):format(#out - ITEMS) or "")
+    for i = 1, math.min(#out, most) do text[i] = out[i].n .. " " .. out[i].name end
+    return table.concat(text, ", ") .. (#out > most and (" +%d more"):format(#out - most) or "")
 end
 
 local function LearnText(s)
@@ -69,6 +70,11 @@ local function StepEntry(s, first)
     if next(s.own) then Line("good", "You have", Items(s.own)) end
     if next(s.buy) then Line("need", "Get", Items(s.buy)) end
     if next(s.make) then Line("dim", "Make", Items(s.make)) end
+    local made, points, color = ns.Results(r, s.from)
+    if made then
+        Line("dim", "Your results", ("%d %s from %d %s while %s"):format(points, points == 1 and "point" or "points",
+            made, made == 1 and "craft" or "crafts", color))
+    end
     return e
 end
 
@@ -117,8 +123,37 @@ function ns.Guide(line)
     g.summary = ("To 300: %s, about %d crafts."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts)
     if guess > 0 then g.summary = g.summary .. " ~ is a guess: no price seen yet." end
     if gap > 0 then g.summary = g.summary .. (" %d points have no recipe."):format(gap) end
+    local learned = ns.CraftsSeen()
+    if learned > 0 then
+        g.summary = g.summary .. (" Learned from %d of your crafts."):format(learned)
+    end
     if not (Auctionator and Auctionator.API) then g.summary = "Install Auctionator for prices. Without it every cost is a guess." end
     return g
+end
+
+-- The next thing to do for a profession in one line, and the details for a tooltip; nil if you don't have it
+function ns.NextStep(line)
+    local g = ns.Guide(line)
+    if not g then return nil end
+    local e = g.entries[1]
+    if g.notice and g.rank >= g.cap then
+        return Say("gold", g.name .. ": ") .. g.notice.title, g.notice.text
+    elseif not e then
+        local t = ns.NextTier(line)
+        return Say("gold", g.name .. ": ") .. (t and ("next tier, %s, at skill %d"):format(t.name, t.skill) or g.summary), g.summary
+    elseif e.kind ~= "step" then
+        return Say("gold", g.name .. ": ") .. e.name, e.range
+    end
+    local s, todo = e.step, {}
+    if s.learn then todo[1] = Say("need", "learn it first") end
+    if next(s.buy) then todo[#todo + 1] = Say("need", "missing ") .. Items(s.buy, 2) end
+    local names = {}
+    for name in pairs(s.mail) do names[#names + 1] = name end
+    table.sort(names)
+    if #names > 0 then todo[#todo + 1] = Say("accent", "mail from ") .. table.concat(names, ", ") end
+    if #todo == 0 then todo[1] = Say("good", "you have everything") end
+    return Say("gold", "Next: ") .. ("%d x %s, %d to %d.  "):format(e.crafts, e.name, s.from, s.to) .. table.concat(todo, ", "),
+        ("%s\n%s\n%s\n\nClick for the whole route."):format(e.name, e.range, table.concat(e.details, "\n"))
 end
 
 -- Your professions that can be shown, by name: { { line, name }, ... }
@@ -432,6 +467,29 @@ function ns.CloseGuidePanel()
     ns.planning = false
     if docked then docked:Hide() end
     ns.RefreshRecipe()
+    ns.RefreshStrip()
+end
+
+function ns.GuideShown() return (docked and docked:IsVisible() or free and free:IsShown()) and true or false end
+
+-- From the profession window: beside it if there's room, else as a window of its own. Again closes it
+function ns.OpenGuide(line)
+    if docked and docked:IsVisible() then
+        ns.CloseGuidePanel()
+    elseif free and free:IsShown() then
+        free:Hide()
+    else
+        local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+        if page and page:IsVisible() and ns.DockGuide(page) then
+            ns.planning = true
+            ns.RefreshRecipe()
+        else
+            ns.ToggleGuide()
+            free.chosen = line
+            Refresh(free, line)
+        end
+    end
+    ns.RefreshStrip()
 end
 
 function ns.ToggleGuide()

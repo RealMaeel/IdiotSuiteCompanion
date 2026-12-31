@@ -64,6 +64,7 @@ class AppController:
 
         from .main_window import MainWindow
         self.win = MainWindow(self.eng, self.bridge, self)
+        self.eng.say = self.bridge.tray.emit
 
         self.tray = QSystemTrayIcon(state_icon("idle"))
         self.tray.setToolTip(APP_NAME)
