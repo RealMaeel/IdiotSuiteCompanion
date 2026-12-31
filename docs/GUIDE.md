@@ -122,8 +122,6 @@ Good to know: times are estimates. Quests for a group or a dungeon aren't part o
 
 **Talents and spells.** The second tab (`/ilevel class`) says which talent points to take next, counting the ones you have, and what to cast before and during a fight at your level. Pick another spec at the top right. Paladin is done; the other classes follow.
 
-With the companion's [AI model](#the-optional-ai-model) on, the AI picks between the zones the guide found to be good, and the guide says so. Your own pick always goes first.
-
 **Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. If nameplates block your view, type `/ilevel bars crowd` to hide the bars when many mobs are around and keep just the quest icons; `/ilevel bars` switches back. Your target and mobs fighting you always keep their bars. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. Neither works inside instances.
 
 **Shopping lists.** Type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.

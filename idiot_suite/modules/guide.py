@@ -19,6 +19,7 @@ from .shared import read_saved
 
 OUT = "GuidePicks.lua"
 KEEP_DAYS = 30
+READY = False    # off until a model has done well in tests/try_guide_llm.py; the guide uses its own calculation meanwhile
 STYLES = {"caster": "a caster who fights with {school} spells", "melee": "a melee fighter", "ranged": "a ranged fighter"}
 REASONS = {"xp": "most XP an hour", "long": "enough quests for a long stay", "near": "close by",
            "rewards": "quest rewards that are upgrades", "easy": "no mobs that are bad for this class"}
@@ -112,6 +113,9 @@ class Guide(Module):
     needs_llm = True
     listed = False               # its one switch is in the game
     run_while_wow_open = True    # saved data is written at logout or /reload, and the picks are only read then
+
+    def inactive_reason(self, ctx):
+        return super().inactive_reason(ctx) if READY else "Not in use yet."
 
     def _saved(self, ctx):
         found = [p for p in paths.saved_variables(ctx.wow_dir, ctx.settings.get("account"), self.addon + ".lua") if os.path.isfile(p)]

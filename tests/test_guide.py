@@ -36,6 +36,7 @@ def world(fake_wow, data_dir, monkeypatch):
             raise answer["raise"]
         return answer
     monkeypatch.setattr(G, "chat", chat)
+    monkeypatch.setattr(G, "READY", True)
     eng = make_engine(data_dir, fake_wow)
     eng.settings.llm["enabled"] = True
     return eng, sv, folder / "GuidePicks.lua", asked, answer
@@ -105,6 +106,14 @@ def test_without_the_llm_it_does_not_run(world):
     assert "LLM" in eng.module("guide").inactive_reason(eng.ctx)
     eng.runner.run_modules()
     assert not asked
+
+
+def test_it_stays_off_until_a_model_is_good_enough(world, monkeypatch):
+    eng, sv, out, asked, _ = world
+    monkeypatch.setattr(G, "READY", False)
+    sv.write_text(saved())
+    eng.runner.run_modules()
+    assert not asked and not out.exists()
 
 
 def test_odd_values_do_no_harm():
