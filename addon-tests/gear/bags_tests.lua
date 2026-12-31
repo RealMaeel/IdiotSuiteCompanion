@@ -254,6 +254,13 @@ Look(12, true)
 local icon = widget.init(Obj())
 check(widget.at.corner == "bottom_left" and widget.update(icon, { itemLocation = { bagID = 0, slotIndex = 1 } }) == true, "Baganator: shows it")
 check(icon.picture._texture == B.ICONS.sell[1], "with the coin")
+local judge = B.Judge
+B.Judge = function() return { what = "auction" } end
+widget.update(icon, { itemLocation = { bagID = 0, slotIndex = 1 } })
+check(icon.letters._text == "AH", "auction: the letters AH", icon.letters._text)
+B.Judge = judge
+widget.update(icon, { itemLocation = { bagID = 0, slotIndex = 1 } })
+check(icon.letters._text == "" and icon.picture._texture == B.ICONS.sell[1], "the same icon back to a coin: letters gone")
 check(widget.update(icon, {}) == false, "Baganator: not in another character's bags")
 BAG = { { 12, true }, { 2 }, { 17, true } }; B.Reset(); Settle()
 ContainerFrameCombinedBags:UpdateItems()

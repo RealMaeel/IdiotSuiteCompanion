@@ -448,9 +448,9 @@ end
 
 ---------------------------------------------------------------------------------------------- the icons
 
--- drawn from pictures every client has
+-- drawn from pictures every client has; the auction house gets letters, as a hammer reads as "needs repair"
 local ICONS = {
-    sell = { "Interface\\Icons\\INV_Misc_Coin_01", 1, 0.82, 0 }, auction = { "Interface\\Icons\\INV_Hammer_20", 0.3, 0.75, 1 },
+    sell = { "Interface\\Icons\\INV_Misc_Coin_01", 1, 0.82, 0 }, auction = { "AH", 0.3, 0.75, 1, letters = true },
     send = { "Interface\\Icons\\INV_Letter_15", 0.35, 0.95, 0.5 }, keep = { "Interface\\Icons\\INV_Misc_Key_03", 0.85, 0.5, 1 },
 }
 B.ICONS = ICONS
@@ -464,6 +464,9 @@ function B.NewIcon(parent)
     f.picture:SetPoint("TOPLEFT", 1, -1)
     f.picture:SetPoint("BOTTOMRIGHT", -1, 1)
     f.picture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.letters = f:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    f.letters:SetPoint("CENTER")
+    f.letters:SetTextColor(1, 0.82, 0)
     return f
 end
 
@@ -473,7 +476,13 @@ function B.Paint(icon, bag, slot)
     if v == nil then return nil end
     local look = v and v.what and ICONS[v.what]
     if not look then return false end
-    icon.picture:SetTexture(look[1])
+    if look.letters then
+        icon.picture:SetColorTexture(0.05, 0.05, 0.06, 1)
+    else
+        icon.picture:SetTexture(look[1])
+    end
+    icon.letters:SetText(look.letters and look[1] or "")
+    icon:SetWidth(look.letters and 21 or 16)
     icon.edge:SetColorTexture(look[2], look[3], look[4], 1)
     return true
 end

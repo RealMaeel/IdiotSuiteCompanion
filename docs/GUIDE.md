@@ -113,7 +113,7 @@ Do this once per character on each computer. Healer and tank specs aren't simula
 | Icon | What it means |
 |---|---|
 | Coin | Sell it to a vendor: a gray item, or soulbound gear that's no upgrade for you and that nothing needs, or something that hardly earns more at the auction house |
-| Hammer | Auction it: that pays more than a vendor by at least your limit, after the auction house's cut |
+| Gold letters **AH** | Auction it: that pays more than a vendor by at least your limit, after the auction house's cut |
 | Letter | An upgrade for another of your characters on this realm: mail it to them |
 | Key | Looks sellable, but keep it: a quest still needs it, it's part of a set, it has a "Use:" effect, or a known Forever secret needs it |
 
