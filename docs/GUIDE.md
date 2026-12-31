@@ -68,6 +68,8 @@ Around the target frame you see HP and mana numbers, the mob's level, type and I
 
 If other HP numbers show on the same bars, Mob Stats hides them while its own are on. To keep the others instead, turn off **Hide Other HP and Mana Numbers** in its settings.
 
+With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. If nameplates block your view, type `/icmob bars crowd` to hide the bars when many mobs are around and keep just the quest icons; `/icmob bars` switches back. Your target and mobs fighting you always keep their bars. Neither works inside instances.
+
 | Command | What it does |
 |---|---|
 | `/icmob` | What it knows about your target |
