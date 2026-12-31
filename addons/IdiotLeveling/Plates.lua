@@ -2,8 +2,9 @@
 --   * a small sign on mobs your quests still need: swords to kill, a bag to loot; gone once that part is done
 --   * the same icon on a friendly character you escort, until that quest is done or failed
 --   * show health bars only on mobs you fight (as it comes; names stay), or hide bars and names in a crowd or always, so they don't block the view
--- Bars are made invisible (alpha 0), nothing else about them changes, so they come straight back. The one game setting it
--- touches is friendly NPC nameplates: on during an escort, back off after it, with the other friendly bars hidden.
+-- Bars are made invisible (alpha 0), nothing else about them changes, so they come straight back. The game settings it
+-- touches: how far away nameplates show, while signs are on; and friendly NPC nameplates, on during an escort and back
+-- off after it, with the other friendly bars hidden.
 -- The icon sits on the nameplate itself, not on the bars, so it stays when they go. Kept visible: your
 -- target, mobs fighting you, players, friendly nameplates, raid marks, and everything inside instances.
 local _, ns = ...
@@ -341,6 +342,29 @@ local function CheckOff(s, now)
   end
 end
 
+---------------------------------------------------------------- see the signs from farther away
+-- A sign sits on a nameplate, and the game only makes those up to 45 yards; its floating names reach much farther.
+-- How far the client lets it go isn't documented, so try and look what it took. Someone's own distance is left alone.
+local FAR = "nameplateMaxDistance"
+local reached -- what was tried this login: true to see far, false to put it back
+local function Reach(s)
+  local want = s.questIcons and true or false
+  if reached == want or not (GetCVar and SetCVar and GetCVarDefault) or ns.Read(InCombatLockdown) then return end
+  local now, normal = tonumber(ns.Read(GetCVar, FAR)), tonumber(ns.Read(GetCVarDefault, FAR))
+  if not (now and normal) then return end
+  reached = want
+  if want and now == normal then
+    for _, yards in ipairs({ 100, 80, 60 }) do
+      if yards > normal then pcall(SetCVar, FAR, tostring(yards)) end
+      now = tonumber(ns.Read(GetCVar, FAR)) or normal
+      if now > normal then break end
+    end
+    s.reach = now -- also says that this distance is ours
+  elseif not want and s.reach and now == s.reach then
+    pcall(SetCVar, FAR, tostring(normal))
+  end
+end
+
 ---------------------------------------------------------------- the update
 function P.Refresh()
   local s = IdiotPrepDB and IdiotPrepDB.marks
@@ -350,6 +374,7 @@ function P.Refresh()
   if pending then lateScan = now + 2 elseif scan then lateScan = nil end -- once more: tooltips can lag behind the quest log
   pending = false
   if scan then ReadEscorts(); ReadLoot(); P.ready = true end
+  Reach(s)
   if P.ready then FriendlyPlates(s) end -- not before the quest log is there
 
   local mobs = 0

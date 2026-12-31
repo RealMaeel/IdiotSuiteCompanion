@@ -23,7 +23,7 @@ local function Register()
         Settings.CreateSlider(category, setting, opts, tip)
     end
     Check("questIcons", "Quest Icons on Nameplates",
-        "A small sign on mobs your quests still need: crossed swords for a kill, a bag for something they drop. It goes away once that part of the quest is done. Questie's nameplate icon is hidden while this one shows. A character you escort gets a shield; friendly NPC nameplates are on for as long as that takes. Needs enemy nameplates (V), and doesn't work inside instances.")
+        "A small sign on mobs your quests still need: crossed swords for a kill, a bag for something they drop. It goes away once that part of the quest is done. Questie's nameplate icon is hidden while this one shows. A character you escort gets a shield; friendly NPC nameplates are on for as long as that takes. Nameplates are shown from as far away as the game allows while this is on. Needs enemy nameplates (V), and doesn't work inside instances.")
     Slider("questIconSize", "Quest Icon Size", "The game's skull and cross marks are 22.", 8, 32, 1)
     if Settings.CreateDropdown and Settings.CreateControlTextContainer then
         local setting = Settings.RegisterProxySetting(category, "IDIOTLEVELING_HIDEBARS", VT.String or "string", "Nameplate Bars", ns.MARKS.hideBars,

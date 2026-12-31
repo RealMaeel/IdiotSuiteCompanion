@@ -310,6 +310,34 @@ check("crowd from before moves to only in combat", IdiotPrepDB.marks.hideBars ==
 ns.Plates.SetBars("crowd"); Load()
 check("...once: crowd chosen now sticks", IdiotPrepDB.marks.hideBars == "crowd")
 
+-- farther away
+do
+  local cap, tries
+  GetCVarDefault = function(k) return k == "nameplateMaxDistance" and "45.000000" or nil end
+  SetCVar = function(k, v)
+    if k == "nameplateMaxDistance" then tries = tries + 1; if tonumber(v) > cap then return false end end
+    CVARS[k] = v
+  end
+  local function Login(yards, limit, marks)
+    CVARS.nameplateMaxDistance, cap, tries = yards, limit, 0
+    IdiotPrepDB = { marks = marks or {} }
+    Load(); Tick(); Tick()
+    return tonumber(CVARS.nameplateMaxDistance)
+  end
+  check("signs from farther away: as far as the game takes it", Login("45.000000", 60) == 60 and IdiotPrepDB.marks.reach == 60)
+  local before = tries; for _ = 1, 5 do Tick() end
+  check("...tried once per login", tries == before)
+  PROXIES["IDIOTLEVELING_QUESTICONS"].set(false); Tick()
+  check("signs off: the game's own distance is back", tonumber(CVARS.nameplateMaxDistance) == 45)
+  check("the game allows no more: left as it was, no endless tries", Login("45.000000", 45) == 45 and tries == 3 and not ns.errShown)
+  check("someone's own distance is left alone", Login("30", 100) == 30 and tries == 0)
+  COMBAT = true
+  check("not touched in a fight", Login("45.000000", 100) == 45 and tries == 0)
+  COMBAT = false; Tick()
+  check("...but after it", tonumber(CVARS.nameplateMaxDistance) == 100)
+  GetCVarDefault = nil
+end
+
 -- nameplates off: one question, one click
 dofile("addon-shared/IdiotSuiteStyle.lua")
 CVARS = { nameplateShowFriendlyNpcs = "0", nameplateShowEnemies = "0", nameplateShowAll = "1" }
