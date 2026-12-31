@@ -1,0 +1,361 @@
+-- Leveling guide: keeps the plan for this character, the next stop, and the arrow to it. The calculation is in
+-- Route.lua and the windows are in GuideWindow.lua.
+local _, ns = ...
+local G = {}
+ns.Guide = G
+
+local function Guid() return UnitGUID("player") or "?" end
+
+function G.On() return IdiotPrepDB and IdiotPrepDB.guide ~= false end
+
+-- what is remembered for this character: zone (being quested in), started (a quest was handed in there), picked (by the player), skip, tracker,
+-- arrow, page, x, y
+function G.Mine()
+    IdiotPrepDB.guides = IdiotPrepDB.guides or {}
+    local id = Guid()
+    IdiotPrepDB.guides[id] = IdiotPrepDB.guides[id] or {}
+    return IdiotPrepDB.guides[id]
+end
+
+function G.ZoneName(zone) return zone and C_Map.GetAreaInfo(zone) or "Where you are" end
+
+---------------------------------------------------------------------------------------------- why a zone
+
+local WORDS = { immune = "is immune to your %s", resists = "often resists your %s", ["may resist"] = "may resist your %s",
+                ["killed you"] = "has killed you before", ["hits hard"] = "cost you a lot of health before",
+                silence = "silences or interrupts you", drain = "drains your mana", disarm = "disarms you",
+                thorns = "hurts you when you hit it", flee = "runs away at low health", root = "holds you in place" }
+
+-- The facts that speak for or against a zone: { { key, text, good } }. The local AI chooses from the same list by key,
+-- so what it says is always something that was worked out here.
+function G.Reasons(plan, stay)
+    local out = {}
+    local function Add(key, text, good) out[#out + 1] = { key = key, text = text, good = good } end
+    if stay.grind then return { { key = "grind", text = "Few good quests at this level: kill mobs near your level on the way.", good = true } } end
+    local best, fast = plan.options and plan.options[1], 0
+    for _, o in ipairs(plan.options or {}) do fast = math.max(fast, o.rate) end
+    if best and stay.rate >= fast * 0.95 then Add("xp", "About the most XP for your time.", true) end
+    if (stay.levels or 0) >= 1.5 then
+        Add("long", ("Enough quests for about %.1f levels, so less traveling."):format(stay.levels or 0), true)
+    end
+    if stay.travel < 60 then Add("near", "You're already there.", true)
+    elseif stay.travel < 300 then Add("near", "A short trip.", true)
+    elseif stay.travel >= 700 then Add("far", "A long trip to get there.", false) end
+    if #stay.rewards > 0 then
+        Add("rewards", ("%d quest reward%s better than what you wear."):format(#stay.rewards, #stay.rewards == 1 and " that is" or "s that are"), true)
+    end
+    local bad = stay.killSecs > 0 and stay.badSecs / stay.killSecs or 0
+    if bad >= 0.15 then Add("hard", ("About %.0f%% of the fighting is against mobs that are bad for you."):format(bad * 100), false)
+    elseif stay.killSecs > 0 then Add("easy", "No mobs known to be bad for your class are in the way.", true) end
+    return out
+end
+
+-- { "Harvest Golem is immune to your fire", ... }, worst first
+function G.Warnings(plan, stay)
+    local list, out = {}, {}
+    for _, w in pairs(stay.warnings) do list[#list + 1] = w end
+    table.sort(list, function(a, b) if a.factor ~= b.factor then return a.factor > b.factor end return a.name < b.name end)
+    for i, w in ipairs(list) do
+        if i > 3 then break end
+        local school = plan.me.school == "physical" and "attacks" or plan.me.school .. " spells"
+        out[#out + 1] = w.name .. " " .. (WORDS[w.why] or "takes you longer"):format(school) .. "."
+    end
+    return out
+end
+
+---------------------------------------------------------------------------------------------- the companion's pick
+
+-- The local AI's choice, if it still fits: made not long ago, and a zone that is good by our own calculation too
+function G.AiPick(options)
+    local file = IdiotLeveling_Picks
+    local all = type(file) == "table" and file.format == 1 and type(file.chars) == "table" and file.chars
+    local pick = all and all[Guid()]
+    if type(pick) ~= "table" or type(pick.zone) ~= "number" or type(pick.level) ~= "number" then return nil end
+    if math.abs(UnitLevel("player") - pick.level) > 3 then return nil end
+    for _, o in ipairs(options or {}) do
+        if o.zone == pick.zone then return o.score >= options[1].score * ns.Route.GOOD and pick or nil end
+    end
+end
+
+-- Why the first zone was chosen: the AI's reasons that are true right now, or all of ours. Second value: true for the AI's
+function G.Why(plan, stay)
+    local all = G.Reasons(plan, stay)
+    local pick = G.AiPick(plan.options)
+    if not pick or G.Mine().picked or pick.zone ~= stay.zone or type(pick.why) ~= "table" then return all, false end
+    local out, rest = {}, {}
+    for _, key in ipairs(pick.why) do
+        for _, r in ipairs(all) do if r.key == key and r.good then out[#out + 1] = r; r.ai = true end end
+    end
+    if #out == 0 then return all, true end
+    for _, r in ipairs(all) do if not r.good then rest[#rest + 1] = r end end
+    for _, r in ipairs(rest) do out[#out + 1] = r end                   -- what speaks against it is never left out
+    return out, true
+end
+
+-- What the companion needs to let the AI choose: only numbers and names worked out here
+local function Save(plan)
+    local mine, me = G.Mine(), plan.me
+    mine.name, mine.class, mine.style, mine.school, mine.level = UnitName("player"), me.classFile, me.style, me.school, UnitLevel("player")
+    mine.at, mine.options = time(), {}
+    for i, o in ipairs(plan.options or {}) do
+        if i > 5 or o.score < plan.options[1].score * ns.Route.GOOD then break end
+        local row = { zone = o.zone, name = G.ZoneName(o.zone), score = math.floor(o.score), xp = math.floor(o.rate), quests = o.quests,
+                      levels = math.floor(o.levels * 10 + 0.5) / 10, trip = math.floor(o.travel / 60 + 0.5), upgrades = {}, reasons = {},
+                      bad = math.floor(100 * (o.killSecs > 0 and o.badSecs / o.killSecs or 0) + 0.5) }
+        for _, r in ipairs(o.rewards) do
+            row.upgrades[#row.upgrades + 1] = ("%s (%s, %.0f%%)"):format(r.name, ns.Rewards.SLOT_NAMES[r.slot] or "?", math.max(r.gain * 100, 1))
+        end
+        for _, r in ipairs(G.Reasons(plan, o)) do row.reasons[#row.reasons + 1] = r.key end
+        mine.options[i] = row
+    end
+end
+
+---------------------------------------------------------------------------------------------- the plan
+
+local function Changed() if ns.GuideRefresh then ns.GuideRefresh() end end
+
+-- zone: also go there first, because the player says so
+function G.Replan(zone)
+    if not G.On() then return end
+    local lib = ns.Library()
+    if not lib then Changed() return end
+    G.busy, G.err = true, nil
+    local plan
+    ns.Route.Run("guide", function(breathe)
+        local level = UnitLevel("player")
+        if G.base and G.base.level == level and not G.base.stale then
+            plan = G.base.plan
+            plan.me = ns.Route.Me(lib)                                  -- gear and talents may have changed
+        else
+            plan = ns.Route.Gather(lib, breathe)
+            G.base = { plan = plan, level = level }
+        end
+        local mine = G.Mine()
+        if zone then mine.picked, mine.zone, mine.started = zone, zone, nil end
+        mine.skip = mine.skip or {}
+        plan.skip = mine.skip
+        ns.Route.Plan(plan, breathe, mine.zone, mine.picked == mine.zone)
+        if not plan.picked then mine.picked, mine.zone, mine.started = nil, nil, nil end      -- that zone is done
+        -- the AI's pick, unless the player chose or is in the middle of a zone
+        local ai = not mine.picked and not mine.started and G.AiPick(plan.options)
+        if ai and not (plan.stays[1] and plan.stays[1].zone == ai.zone) then ns.Route.Plan(plan, breathe, ai.zone) end
+        local first = plan.stays[1]
+        local now = first and not first.grind and first.zone or nil
+        if now ~= mine.zone then mine.zone, mine.started = now, nil end
+        G.plan = plan
+        Save(plan)
+    end, function(err)
+        G.busy = false
+        if err then
+            G.err = err
+            if not G.said then G.said = true; ns.Print("leveling guide: " .. tostring(err)) end
+        end
+        G.Point()
+        Changed()
+        -- rewards the game was still fetching: once more when they are in
+        if plan and (plan.waiting or 0) > 0 and (G.again or 0) < 3 then
+            G.again = (G.again or 0) + 1
+            G.base.stale = true
+            C_Timer.After(4, function() G.Replan() end)
+        end
+    end)
+    Changed()
+end
+
+-- After a quest was taken, moved on or handed in: only the zone you're in is gone through again, from where you stand
+function G.Update()
+    local plan = G.plan
+    local first = plan and plan.stays and plan.stays[1]
+    if not G.On() or not first or G.busy then return end
+    if first.grind then G.Replan() return end
+    local stay
+    ns.Route.Run("stay", function(breathe)
+        local s = ns.Route.Start(plan)
+        stay = ns.Route.Stay(plan, s, first.zone, nil, breathe)
+    end, function(err)
+        if err or G.plan ~= plan then return end
+        if not stay then G.Replan() return end                          -- this zone is done
+        -- travel and XP an hour stay as they were when the zone was chosen
+        stay.travel = ns.Route.HereZone(plan) == first.zone and 0 or first.travel
+        stay.rate, stay.levels, stay.score = first.rate, stay.xp / ns.Route.XpForLevel(stay.from), first.score
+        plan.stays[1] = stay
+        G.Point()
+        Changed()
+    end)
+end
+
+function G.UpdateSoon()
+    if G.queued or not G.plan then return end
+    G.queued = true
+    C_Timer.After(1, function()
+        G.queued = false
+        G.Update()
+    end)
+end
+
+-- Leaves out every quest of the next stop from now on, for one that can't be done or isn't wanted
+function G.Skip()
+    local stop = G.NextStop()
+    if not stop then return end
+    local mine = G.Mine()
+    mine.skip = mine.skip or {}
+    for _, list in ipairs({ stop.finish, stop.start, stop.work }) do for _, a in ipairs(list) do mine.skip[a.q.id] = true end end
+    G.plan.skip = mine.skip
+    G.Update()
+end
+
+function G.Unskip()
+    G.Mine().skip = {}
+    G.Replan()
+end
+
+---------------------------------------------------------------------------------------------- the next stop
+
+function G.NextStop()
+    local first = G.plan and G.plan.stays and G.plan.stays[1]
+    return first and first.stops[1], first
+end
+
+-- What to do at a stop: { { kind = "finish" | "start" | "work", text } }
+function G.StopLines(stop)
+    local out = {}
+    for _, a in ipairs(stop.finish) do out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
+    for _, a in ipairs(stop.start) do out[#out + 1] = { kind = "start", text = a.q.name, who = a.at.who } end
+    for _, a in ipairs(stop.work) do
+        local w, text = a.q.work[a.i], nil
+        local n = w.count and w.count > 1 and w.count .. " " or ""
+        if w.kind == "kill" then
+            text = w.itemName and ("%s%s from %s"):format(n, w.itemName, w.name) or "Kill " .. n .. w.name
+        elseif w.kind == "gather" then text = "Collect " .. n .. (w.itemName or "?")
+        elseif w.kind == "go" then text = "Go here for " .. a.q.name
+        else text = "Use " .. n .. w.name end
+        out[#out + 1] = { kind = "work", text = text, quest = a.q.name }
+    end
+    return out
+end
+
+function G.StopTitle(stop)
+    local lines = G.StopLines(stop)
+    local first = lines[1]
+    if not first then return "Next stop" end
+    if first.kind ~= "work" then return first.who or "Quest giver" end
+    return first.text
+end
+
+function G.Yards(stop)
+    local here = ns.Route.Here()
+    if not here or here.c ~= stop.c then return nil end
+    return ns.Route.Dist(here, stop)
+end
+
+-- The arrow: TomTom's when it is installed, otherwise the game's own map pin. It has its own option, apart from the box.
+local pin, aim
+local function Key(stop) return ("%d:%.1f:%.1f"):format(stop.area, stop.mx, stop.my) end
+
+function G.HasTomTom() return TomTom and TomTom.AddWaypoint and true or false end
+
+-- the stop the arrow points to: the one that was clicked, as long as there is something to do there, else the next one
+function G.Target()
+    local stop, stay = G.NextStop()
+    for _, s in ipairs(aim and stay and stay.stops or {}) do if Key(s) == aim then return s end end
+    aim = nil
+    return stop
+end
+
+function G.SetArrow(on)
+    G.Mine().arrow = on and true or false
+    if not on then aim = nil end
+    if on and G.On() and not G.plan and not G.busy then G.Replan() end
+    G.Point()
+    if ns.GuideRefresh then ns.GuideRefresh() end
+end
+
+function G.PointTo(stop)
+    aim = Key(stop)
+    G.SetArrow(true)
+end
+
+function G.Point()
+    local stop = G.On() and G.Mine().arrow and G.Target() or nil
+    local key = stop and Key(stop)
+    if pin and pin.key == key then
+        -- TomTom takes a waypoint away on arrival: put it back once you've wandered off with work left there
+        local gone = pin.tomtom and TomTom.IsValidWaypoint and not TomTom:IsValidWaypoint(pin.tomtom)
+        if not gone or (G.Yards(stop) or 0) < 100 then return end
+    end
+    if pin then
+        if pin.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, pin.tomtom) end
+        if pin.own and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+        pin = nil
+    end
+    local map = stop and ns.Route.Transform(stop.area).map
+    if not map then return false end
+    pin = { key = key }
+    if G.HasTomTom() then
+        local ok, id = pcall(TomTom.AddWaypoint, TomTom, map, stop.mx / 100, stop.my / 100,
+            { title = G.StopTitle(stop), from = "Idiot Leveling", persistent = false, minimap = true, world = true, crazy = true })
+        pin.tomtom = ok and id or nil
+    elseif C_Map.SetUserWaypoint and UiMapPoint then
+        pin.own = pcall(function()
+            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, stop.mx / 100, stop.my / 100))
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+        end)
+    end
+    return (pin.tomtom or pin.own) and true or false
+end
+
+---------------------------------------------------------------------------------------------- the class page
+
+-- What the class page shows, or nil and why not. page: a spec of the class
+function G.ClassPage(page)
+    local _, class = UnitClass("player")
+    local c = ns.CLASSES[class]
+    if not c then return nil, class end
+    local key = page or G.Mine().page or c.pages[ns.TalentTree()] or c.order[1]
+    local spec, level = c[key], UnitLevel("player")
+    if not spec then key, spec = c.order[1], c[c.order[1]] end
+    local out = { key = key, spec = spec, class = c, level = level, now = {}, later = {}, before = {}, always = {}, notes = {} }
+    local function Add(list, to)
+        for _, e in ipairs(list) do
+            if level < e[2] then
+                out.later[#out.later + 1] = e
+            elseif not e["until"] or level < e["until"] then
+                to[#to + 1] = e
+            end
+        end
+    end
+    Add(spec.before, out.before)
+    Add(spec.fight, out.now)
+    Add(c.always, out.always)
+    table.sort(out.later, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
+    for _, n in ipairs(spec.notes) do if level >= n[1] - 1 then out.notes[#out.notes + 1] = n[2] end end
+    local ok, ranks = pcall(ns.Talents.Ranks)
+    out.ranks = ok and ranks or nil
+    if out.ranks then
+        out.talents = ns.Talents.Next(class, spec.talents, out.ranks, 14)
+    else
+        out.talents = ns.Talents.Next(class, spec.talents, {}, 51)          -- unknown: the whole order
+        for i = #out.talents, 1, -1 do if out.talents[i].level <= level then table.remove(out.talents, i) end end
+    end
+    return out
+end
+
+function G.SpellName(e)
+    return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(e[1]) or "Spell " .. e[1]
+end
+
+---------------------------------------------------------------------------------------------- events
+
+ns.On("PLAYER_LOGIN", function()
+    if G.On() and (G.Mine().tracker or G.Mine().arrow) then C_Timer.After(5, function() G.Replan() end) end
+end)
+for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
+    ns.On(e, function(unit)
+        if e == "UNIT_QUEST_LOG_CHANGED" and unit ~= "player" then return end
+        G.UpdateSoon()
+    end)
+end
+ns.On("QUEST_TURNED_IN", function()
+    if G.plan and G.On() and ns.Route.HereZone(G.plan) == G.Mine().zone then G.Mine().started = true end
+end)
+ns.On("PLAYER_LEVEL_UP", function() if G.plan and G.On() then C_Timer.After(2, function() G.Replan() end) end end)

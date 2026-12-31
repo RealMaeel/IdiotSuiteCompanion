@@ -18,7 +18,7 @@ short, and ask before anything hard to undo.
 
 | Path | What |
 |---|---|
-| `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (shared, chatfilter, play, mobstats, gear), `gui/`, `vendor/` |
+| `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (shared, chatfilter, play, mobstats, gear, guide), `gui/`, `vendor/` |
 | `addons/` | The five addons as shipped: IdiotChat (`Filter/`, `Notes/`), IdiotCombat (`Range/`, `MobStats/`), IdiotGear, IdiotLeveling, IdiotProfessions. The parts in folders each have a Lua table of their own. Saved variables keep their first names (`IdiotFilterDB`, `IdiotStashDB`...). Each addon also carries the shared `IdiotSuiteButton.lua` (minimap button and the page with a switch per part; loads first) and a `Parts.lua` that lists its parts; `addon-tests/toc_tests.lua` checks that the copies match |
 | `addon-shared/` | `IdiotSuiteStyle.lua`: the addons' shared look (flat, dark, green accents). Edit it here, then copy it into every addon (listed right after `IdiotSuiteButton.lua` in each `.toc`); the tests fail if a copy differs |
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
@@ -63,9 +63,9 @@ companion version so installed copies update.
 - **Never delete or overwrite a player's other addons or their settings without a backup**, and only change them while WoW is closed
   (`library.swap`, `othercomputers._write`).
 - **Never overwrite what the companion learned** when updating addons: `IdiotChat/Filter/LearnedModel.lua`,
-  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua` and the `Synced.lua` files (see `core/addons.py`).
+  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua` and the `Synced.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.
-- **Credit MIT code**: WoWSims Forever (sim engine) and WowSimsExporter (talent export in
+- **Credit MIT code**: WoWSims Forever (sim engine; talent trees in `IdiotLeveling/TalentTrees.lua`, made by `tools/gen_talent_trees.py`) and WowSimsExporter (talent export in
   `IdiotGear/Talents.lua`), What's Training? and LibProfessionDB (recipe data in `IdiotProfessions/`), each with its license file.
 - No personal data in the repo (real names, account names, character names in fixtures: use made-up ones). The owner is
   RealMaeel everywhere.

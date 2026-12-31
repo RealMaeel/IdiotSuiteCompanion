@@ -167,6 +167,18 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   finishes the quest; only those show at first. A "Send All Zones" button makes one combined list,
   for shopping for many zones in one trip. Vendor items stay off the lists unless asked for.
   Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first, so players don't overpay. An item only the other faction's vendors sell counts as an auction house item.
+- **Leveling guide** (Idiot Leveling, `/ilevel guide`): all of it in game, with one switch. `Route.lua` goes through each zone's open quests
+  the way a player would (nearest stop with the most to do), adds up XP and time, and plans up to six zones ahead, a bit per frame.
+  Time per mob depends on the class, on what Mob Stats learned in the player's own fights (resists, deaths, silences) and, without that, on
+  the mob's name for casters. A quest reward that beats what is worn counts as time saved later; stat values come from the companion's
+  sims when there are any (`Rewards.lua`). Group, elite and dungeon quests are listed but not routed. All times are estimates, only
+  meant to compare zones. Quests come from the player's QuestieDB at run time, never bundled. `Classes.lua` holds talent order and
+  spell advice per class in the project's own words (paladin so far); trees and level 60 builds are WoWSims Forever's (MIT), and a test
+  checks that every point can be taken when it's its turn. The local LLM will only pick, and is switched off (`READY` in
+  `modules/guide.py`) until a model has done well on it: `modules/guide.py` gives it up to five zones that are
+  all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the
+  pick again, shows only reasons that are true, and never lets it move the player out of a zone they've started or override their own pick.
+  `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
   and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the

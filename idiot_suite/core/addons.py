@@ -21,6 +21,7 @@ GENERATED = {
                                                   ("Filter", "Synced.lua"), ("Notes", "Synced.lua"))),
     "IdiotCombat": (os.path.join("MobStats", "MobStatsLearned.lua"),),
     "IdiotGear": ("GearWeights.lua",),
+    "IdiotLeveling": ("GuidePicks.lua",),
 }
 
 

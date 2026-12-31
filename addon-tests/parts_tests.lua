@@ -50,7 +50,8 @@ local combat = { Range = { modules = { range = { Refresh = Refresh }, reminders 
                  MobStats = { db = { settings = { enabled = true } }, Display = { Update = Refresh } } }
 IdiotCheckGearDB, IdiotPrepDB, IdiotStashDB = {}, {}, { tooltip = true, vendors = true, panel = true }
 local suites = { IdiotChat = chat, IdiotCombat = combat, IdiotGear = {},
-  IdiotLeveling = { Plates = { Refresh = Refresh }, TurnOnShopping = function(v) IdiotPrepDB.shopping = v end },
+  IdiotLeveling = { Plates = { Refresh = Refresh }, TurnOnShopping = function(v) IdiotPrepDB.shopping = v end,
+                    TurnOnGuide = function(v) IdiotPrepDB.guide = v end },
   IdiotProfessions = { NotifySoon = Refresh, TurnOnPlan = function(v) IdiotStashDB.shopPlan = v end } }
 for _, a in ipairs({ "IdiotProfessions", "IdiotChat", "IdiotCombat", "IdiotGear", "IdiotLeveling" }) do
   assert(loadfile("addons/" .. a .. "/IdiotSuiteButton.lua"))(a, suites[a])

@@ -274,7 +274,7 @@ end
 
 -- Quests that aren't in the game now: finished world events, duplicates. QuestieDB doesn't say, but Questie keeps
 -- lists, so ask it when it is there. Without Questie, or if it changes, nothing is left out.
-local function NotInGame()
+function ns.NotInGame()
     local ok, hidden, war = pcall(function()
         return QuestieLoader:ImportModule("QuestieCorrections").hiddenQuests,
             QuestieLoader:ImportModule("QuestieQuestBlacklist").AQWarEffortQuests
@@ -289,7 +289,7 @@ function ns.Scan(done)
     if not lib then return false end
     ns.scanToken = (ns.scanToken or 0) + 1
     local token, ids, me = ns.scanToken, lib.Quest.GetAllIds(), ns.Character(lib)
-    local ahead, found, i, gone = IdiotPrepDB.ahead, {}, 1, NotInGame()
+    local ahead, found, i, gone = IdiotPrepDB.ahead, {}, 1, ns.NotInGame()
     ns.scanning, ns.stale = true, false
     local function Step()
         if token ~= ns.scanToken then return end       -- a newer scan took over

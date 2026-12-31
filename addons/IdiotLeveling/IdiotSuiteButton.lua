@@ -26,6 +26,7 @@ B.ENTRIES = {
     { addon = "IdiotGear", name = "Idiot Gear", slash = "/igear", items = {
         { "What's saved for the companion", "IDIOTCHECKGEAR", "" }, { "Options", "IDIOTCHECKGEAR", "options" } } },
     { addon = "IdiotLeveling", name = "Idiot Leveling", slash = "/ilevel", items = {
+        { "Leveling guide", "IDIOTPREP", "guide", "guide" }, { "Talents and spells", "IDIOTPREP", "class", "guide" },
         { "Shopping lists by zone", "IDIOTPREP", "", "shopping" }, { "Quest icon options", "IDIOTPREP", "options" } } },
     { addon = "IdiotProfessions", name = "Idiot Professions", slash = "/iprof", items = {
         { "Open window", "IDIOTSTASH", "" }, { "Shopping plan", "IDIOTSTASH", "plan", "plan" },
