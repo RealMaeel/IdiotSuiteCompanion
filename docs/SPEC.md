@@ -100,7 +100,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   8,192-token window (a longer prompt is silently cut). The LLM stays optional.
 - **Play Tips**: the companion counts your own casts in the combat log and shows tips with the
   count behind each, plus a macro to copy where one helps. Tips and macros are fixed rules in `modules/play.py`, not
-  written by the LLM, and a macro you already have hides its tip. A box to ask the LLM
+  written by the LLM, and a macro you already have hides its tip. Press and hold
+  doesn't seem to repeat macros (player reports, not confirmed by Blizzard), so each macro says so, and a spell you spam (20 or more
+  casts and 15% of all your casts) gets plain advice or no tip instead of a macro. Ground-target, focus and interrupt
+  macros are always offered. A box to ask the LLM
   about your play was tried and left out: phi4-mini sorted only 12 of 20 new questions right. General tips work for every class; the
   ground-target, focus, channel and mana tips are mage only so far. Spell names and error texts are matched in English.
   The log has no key presses, macros used or current target, and no reason for a stopped cast, so tips say so.
