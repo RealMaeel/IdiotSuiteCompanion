@@ -10,6 +10,17 @@ local function Say(color, text) return IdiotSuiteStyle.text[color] .. text .. "|
 
 ---------------------------------------------------------------------------------------------- what to show
 
+-- Two units at most: "83g 15s", "5s", "50c"
+local function Money(copper)
+    copper = math.floor(copper + 0.5)
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local out = {}
+    if g > 0 then out[1] = g .. "g" end
+    if s > 0 then out[#out + 1] = s .. "s" end
+    if c > 0 and g == 0 or #out == 0 then out[#out + 1] = c .. "c" end
+    return table.concat(out, " ")
+end
+
 local function Items(list)
     local out = {}
     for item, n in pairs(list) do out[#out + 1] = { n = math.ceil(n - 0.001), name = ns.ItemName(item) } end
@@ -27,9 +38,9 @@ local function LearnText(s)
     local spots, kind = ns.WhereTo(s.id)
     local place = spots[1] and ns.VendorText(spots) or nil
     if l.how == "have" then return "read the recipe one of your characters has" end
-    if l.how == "buy" then return "recipe from the auction house, " .. ns.Money(l.fee) end
+    if l.how == "buy" then return "recipe from the auction house, " .. Money(l.fee) end
     if l.how == "trainer" then
-        return (kind == "trainer" and place or "any trainer") .. ", " .. ns.Money(l.fee)
+        return (kind == "trainer" and place or "any trainer") .. ", " .. Money(l.fee)
     end
     return place or "sold by a vendor"
 end
@@ -37,7 +48,7 @@ end
 -- "~": part of it is a guess, as the auction house or vendor price isn't known yet
 local function CostText(s)
     if s.cost < 1 then return Say("good", "free") end
-    return s.guess > 0 and Say("dim", "~" .. ns.Money(s.cost)) or Say("white", ns.Money(s.cost))
+    return s.guess > 0 and Say("dim", "~" .. Money(s.cost)) or Say("white", Money(s.cost))
 end
 
 local function StepEntry(s, first)
@@ -47,6 +58,10 @@ local function StepEntry(s, first)
     e.range = ("%d to %d, about %d %s"):format(s.from, s.to, e.crafts, e.crafts == 1 and "craft" or "crafts")
     local function Line(color, label, text) e.details[#e.details + 1] = Say(color, label .. ":") .. " " .. Say("white", text) end
     if s.learn then Line("need", "Learn first", LearnText(s)) end
+    table.sort(s.parts, function(a, b) return a.id < b.id end)
+    for _, p in ipairs(s.parts) do
+        Line("need", "Learn too", ns.RecipeName(p.id) .. ", " .. LearnText({ id = p.id, learn = { how = "trainer", fee = p.fee } }))
+    end
     local names = {}
     for name in pairs(s.mail) do names[#names + 1] = name end
     table.sort(names)
@@ -71,7 +86,7 @@ function ns.Guide(line)
             g.notice = { can = level >= tier.level, text = table.concat(lines, "\n", 2) }
             g.notice.title = g.notice.can and ("You can learn %s now"):format(tier.name)
                 or ("%s needs level %d, you are %d"):format(tier.name, tier.level, level)
-            if g.notice.can and tier.cost then g.notice.title = g.notice.title .. ", " .. ns.Money(tier.cost) end
+            if g.notice.can and tier.cost then g.notice.title = g.notice.title .. ", " .. Money(tier.cost) end
         end
     end
     if not ns.HasRoute(line) then
@@ -90,7 +105,7 @@ function ns.Guide(line)
             first = false
         elseif s.tier then
             local t = s.tier
-            local text = "skill " .. t.skill .. (t.level > 0 and ", level " .. t.level or "") .. (t.cost and ", " .. ns.Money(t.cost) or "")
+            local text = "skill " .. t.skill .. (t.level > 0 and ", level " .. t.level or "") .. (t.cost and ", " .. Money(t.cost) or "")
             g.entries[#g.entries + 1] = { kind = "tier", name = ("Learn %s by %d"):format(t.name, s.at), range = text,
                                           short = level < t.level }
         else
@@ -99,7 +114,7 @@ function ns.Guide(line)
         end
     end
     local cost, crafts, guess, gap = ns.RouteTotal(steps)
-    g.summary = ("To 300: %s, about %d crafts."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. ns.Money(cost), crafts)
+    g.summary = ("To 300: %s, about %d crafts."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts)
     if guess > 0 then g.summary = g.summary .. " ~ is a guess: no price seen yet." end
     if gap > 0 then g.summary = g.summary .. (" %d points have no recipe."):format(gap) end
     if not (Auctionator and Auctionator.API) then g.summary = "Install Auctionator for prices. Without it every cost is a guess." end

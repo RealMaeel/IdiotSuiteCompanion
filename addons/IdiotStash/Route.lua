@@ -114,13 +114,26 @@ local function World(makers)
     return w
 end
 
-local function New() return { used = {}, fromMade = {}, buy = {}, make = {}, guess = {} } end
+local function New() return { used = {}, fromMade = {}, buy = {}, make = {}, guess = {}, learn = {} } end
 local function Copy(d)
     local c = New()
     for k, t in pairs(d) do for i, n in pairs(t) do c[k][i] = n end end
     return c
 end
 local function Add(t, item, n) t[item] = (t[item] or 0) + n end
+
+-- Comes with the profession: nobody teaches it
+local function Starter(id)
+    local _, skill, item, _, ways = ns.RecipeFacts(id)
+    return ways == "" and not item and skill <= 1
+end
+
+-- What it costs to be able to make a part: nothing if you can, a trainer's price, or nil
+local function PartFee(w, id, d)
+    if w.Known(id) or d.learn[id] or Starter(id) then return 0 end
+    local _, _, _, _, ways, fee = ns.RecipeFacts(id)
+    return ways and ways:find("t") and fee or nil
+end
 
 -- Takes n of an item from what was made on the way and what there is, then buys or makes the rest, whichever is
 -- cheaper. Fills d, d.guess with the part of the cost that is only guessed; returns the whole cost.
@@ -134,8 +147,10 @@ local function Obtain(w, item, n, d, depth, skill)
     local cost = price * n
     if depth < DEEP then
         for _, maker in ipairs(w.makers[item] or {}) do
-            if maker.skill <= skill and w.Known(maker.id) and not w.Waits(maker.id) then
-                local try, sum = Copy(d), 0
+            local fee = maker.skill <= skill and not w.Waits(maker.id) and PartFee(w, maker.id, d)
+            if fee then
+                local try, sum = Copy(d), fee
+                if fee > 0 then try.learn[maker.id] = fee end
                 for _, m in ipairs(maker.mats) do
                     sum = sum + Obtain(w, m.id, m.need * n / maker.makes, try, depth + 1, skill)
                 end
@@ -157,7 +172,7 @@ local function Learning(w, r)
     if w.Known(r.id) then return 0 end
     local _, _, item, tradable, ways, fee = ns.RecipeFacts(r.id)
     if not ways then return nil end
-    if ways == "" and not item and r.skill <= 1 then return 0 end          -- comes with the profession
+    if Starter(r.id) then return 0 end
     if item and tradable and w.Left(item, New()) > 0 then return 0, { how = "have", item = item } end
     if ways:find("t") and fee then return fee, { how = "trainer", fee = fee, item = item } end
     if not item then return nil end
@@ -188,10 +203,15 @@ local function Commit(w, step, d)
     end
     for item, n in pairs(d.buy) do Add(step.buy, item, n) end
     for item, n in pairs(d.make) do Add(step.make, item, n) end
+    for id, fee in pairs(d.learn) do
+        w.known[id] = true
+        step.parts[#step.parts + 1] = { id = id, fee = fee }
+    end
 end
 
 -- The steps from `rank` (with the tier you have ending at `cap`) to 300:
---   { id, recipe, from, to, crafts, cost, guess (the part of cost without a known price), learn, own, buy, make = { [item] = n }, mail = { [name] = { [item] = n } } }
+--   { id, recipe, from, to, crafts, cost, guess (the part of cost without a known price), learn, own, buy, make = { [item] = n }, mail = { [name] = { [item] = n } },
+--     parts = recipes for parts to learn at a trainer, { { id, fee }, ... } }
 --   { tier = the tier to learn there, at = skill }
 --   { gap = true, from, to } where nothing known gives skill
 -- choices, if given: { { id, from, to }, ... }, recipes picked elsewhere (the companion). One is only followed where this
@@ -241,7 +261,7 @@ function ns.Route(line, rank, cap, choices)
             local r = best.r
             if not current or current.id ~= r.id then
                 current = { id = r.id, recipe = r, from = s, crafts = 0, cost = 0, guess = 0, learn = best.learn,
-                            own = {}, buy = {}, make = {}, mail = {} }
+                            own = {}, buy = {}, make = {}, mail = {}, parts = {} }
                 steps[#steps + 1] = current
             end
             Commit(w, current, best.d)
@@ -262,6 +282,7 @@ function ns.RouteTotal(steps)
     local cost, crafts, guess, gap = 0, 0, 0, 0
     for _, s in ipairs(steps) do
         if s.id then cost, crafts, guess = cost + s.cost, crafts + math.ceil(s.crafts - 0.001), guess + s.guess end
+        if s.tier then cost = cost + (s.tier.cost or 0) end
         if s.gap then gap = gap + s.to - s.from end
     end
     return cost, crafts, guess, gap

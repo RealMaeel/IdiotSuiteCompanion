@@ -425,6 +425,10 @@ got = Route(200, 225)
 check("route: a gap where nothing gives skill, a tier on the way", got:find("^gap 200%-225, learn Artisan at 225, gap 225%-270, ") ~= nil, got)
 got = Route(270, 300)
 check("route: green gives less, and what it made is used later", got == "Weave Bolt 270-280 x59 3515, Shirt 280-300 x20 200", got)
+LEARNED[901] = nil
+s = ns.Route(999, 280, 300)[1]
+check("route: learns to make a part when that pays off", s.parts[1].id == 901 and s.cost == 1500 and #s.parts == 1, s.cost)
+LEARNED[901] = true
 pim.bags = { [1] = 6 }
 BAGS[0] = { { 1, 4 } }
 got = Route(280, 300)
@@ -473,11 +477,11 @@ ns.panel.swap:_OnClick()
 got = GuideText(ns.guidePanel)
 check("guide: beside the profession window, instead of the recipe", ns.guidePanel:IsShown() and not ns.panel:IsShown())
 check("guide: steps, the first one open", got == [[Weaving 280 / 300
-To 300: 0g 7s 0c, about 20 crafts.
+To 300: 7s, about 20 crafts.
 Robe | 280 to 290, about 10 crafts | free
 Mail from Pim Vale: 6 Silk Cloth
 You have: 4 Silk Cloth
-Shirt | 290 to 300, about 10 crafts | 0g 7s 0c]], got)
+Shirt | 290 to 300, about 10 crafts | 7s]], got)
 ns.guidePanel.rows[2]:_OnClick()
 got = GuideText(ns.guidePanel)
 check("guide: a click opens a step", got:find("Get: 20 Linen, 10 Fine Thread\nMake: 10 Bolt", 1, true) ~= nil, got)
@@ -499,7 +503,7 @@ got = GuideText(ns.guide)
 check("guide: a tier your level is too low for", got:find("Artisan needs level 35, you are 10", 1, true) ~= nil, got)
 UnitLevel = function() return 40 end
 ns.RefreshGuide()
-check("guide: or that you can learn now", GuideText(ns.guide):find("You can learn Artisan now, 5g 0s 0c", 1, true) ~= nil, GuideText(ns.guide))
+check("guide: or that you can learn now", GuideText(ns.guide):find("You can learn Artisan now, 5g", 1, true) ~= nil, GuideText(ns.guide))
 ns.guide.swap:_OnClick()
 check("guide: next profession, one that's gathered", GuideText(ns.guide):find("^Herbalism 10 / 75\nLeveled by gathering") ~= nil, GuideText(ns.guide))
 SKILLS[182], SKILLS[999] = nil, { name = "Weaving", rank = 300, maxRank = 300 }
