@@ -133,7 +133,7 @@ class Ctl:
         self.calls.append(("msg", t))
 
 
-def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
+def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     from idiot_suite.engine import Engine
     from idiot_suite.gui import common, main_window, setup_wizard
 
@@ -297,6 +297,27 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     tab._undo(eng.fixes.all[0]["id"])
     assert [f["id"] for f in tab.found] == [oid] and not eng.fixes.all
 
+    # what suits this PC: shown first, used on a click
+    from idiot_suite.core import specs
+    laptop = {"model": "phi4-mini", "playing": False, "facts": "a card", "why": "It fits.",
+              "models": [dict(m, fits=f) for m, f in (({"name": "phi4-mini", "maker": "A, B", "download": 2.5}, "logout"),
+                                                      ({"name": "tiny:1b", "maker": "C, D", "download": 1.0}, "play"))]}
+    monkeypatch.setattr(specs, "advice_for", lambda wow_dir: laptop)
+    from idiot_suite.modules import guide_words
+    monkeypatch.setattr(guide_words, "GOOD", {"tiny:1b"}, raising=False)
+    eng.settings.llm.update(model="other", parts={"guide": "play"})
+    st.show_advice()
+    assert eng.settings.llm["model"] == "other"
+    st.use_advice()
+    assert eng.settings.llm["model"] == "phi4-mini" and eng.settings.llm["parts"]["guide"] == "logout"
+    if qt == "real":
+        assert st.parts["guide"].currentData() == "logout" and "It fits." in st.advice_note.text()
+        assert st.models.rows["phi4-mini"].isChecked()
+        assert [n for n, r in st.models.rows.items() if "typed quest notes" in r.text()] == ["tiny:1b"]
+        st.models.rows["tiny:1b"].click()               # the player's own pick from the list
+        assert eng.settings.llm["model"] == "tiny:1b" and st.models.rows["tiny:1b"].isChecked()
+        st.use_advice()
+
     # wizard
     wiz = setup_wizard.SetupWizard(eng, None)
     wiz.p_wow.edit.setText(str(fake_wow))
@@ -307,7 +328,15 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
         wiz.p_wow.wow_dir = lambda: str(fake_wow)
         wiz.p_acct.account = lambda: "TESTACCT"
         wiz.p_import.folder = lambda: ""
+    else:       # the first setup starts from the recommendation
+        assert wiz.p_llm.when.currentData() == "logout" and "It fits." in wiz.p_llm.pc_note.text()
+        wiz.p_llm.models.rows["tiny:1b"].click()        # picking another model also sets when it can work
+        assert wiz.p_llm.model.currentText() == "tiny:1b" and wiz.p_llm.when.currentData() == "play"
     wiz.accept()
+    if qt == "real":
+        assert eng.settings.llm["parts"]["guide"] == eng.settings.llm["parts"]["chat"] == "play"
+        wiz.p_llm.initializePage()      # setup again: the player's choices stay
+        assert wiz.p_llm.when.currentData() == ""
     assert eng.settings.get("first_run_done") is True
     assert eng.settings.wow_dir == str(fake_wow)
     assert common.ago(None) == "never"

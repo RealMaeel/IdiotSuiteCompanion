@@ -356,6 +356,7 @@ def ask(system, user, model, url, keep_alive, timeout):
         "model": model,
         "stream": False,
         "format": "json",
+        "think": False,  # a model that can think out loud answers directly
         "keep_alive": keep_alive,  # free the GPU soon after the run so the game isn't affected
         "options": {"temperature": 0, "num_ctx": NUM_CTX},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],

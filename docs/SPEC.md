@@ -35,6 +35,13 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   the new addons' names, brings over what it learned, and takes the old folders out, because old and new must never load
   together. If a step fails the old addons go back. A half the player didn't have starts turned off, so nobody gets chat
   or combat logging they never chose.
+- **AI model advice** (`core/specs.py`): setup and Settings read the graphics card and its memory (DXGI), the RAM and WoW's
+  graphics settings (`WTF/Config.wtf`, only read), and recommend a model and whether it can work beside the game. What WoW uses is
+  estimated from quality, screen size and render scale, set to match one measurement (3.9 GB at 1920x1200, quality 7). Only models
+  that did well in `tests/try_*_llm.py` are recommended, because the prompts are tuned per model. "No model" is a valid answer
+  for a weak PC. The first setup starts from the recommendation; after that it only changes something when the player clicks. It
+  never turns the LLM on and never downloads. The player picks the model: the list shows every tested one with its maker,
+  country, size and whether it fits this PC, and the recommendation is only marked.
 - **Updates:** a check at every start plus "Check for updates"; **Update now** downloads the installer, checks it
   against the release's SHA-256 list, installs and restarts (only when the player presses it). Releases are
   published automatically when `VERSION` changes on `main`.
@@ -488,7 +495,7 @@ Pawn export: the Gear tab also shows each character’s weights as a Pawn scale 
 The LLM is a shared service the modules may call; it is off by default and no feature depends on it.
 
 - **Runtime:** Ollama, already used by the trainer. The app checks that it answers on `127.0.0.1:11434` and warns if it is reachable from other machines. It checks both the OLLAMA\_HOST setting and the address port 11434 is actually listening on, flagging 0.0.0.0 or a network address; both checks stay on this PC.
-- **Models:** phi4-mini default, ministral-3 3B as the alternative (Microsoft and Mistral models preferred). The model picker lists only models already installed; the app never downloads one without asking.
+- **Models:** the player's choice from the tested ones (`core/specs.py`), phi4-mini when nothing was chosen. The app never downloads one without asking.
 - **Resources:** `keep_alive` stays short so the model unloads after a run, and LLM work runs after logout by default like everything else.
 - **v1 uses:** Chat Filter labeling only.
 - **Later uses:** plain-language reasons for Gear scores (“this ring wins because Haste is your top stat right now”), summaries in session reports, answers from the player’s own guide notes.

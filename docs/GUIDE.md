@@ -278,9 +278,11 @@ Everything except the Chat Filter tab's own learning works without it, and Idiot
 
 The model runs on your PC through [Ollama](https://ollama.com), and your chat never leaves your computer for it.
 
+**Which model:** setup looks at your graphics card, your memory and WoW's graphics settings, and recommends a model and whether it can work while you play. In Settings, **What suits this PC?** does the same later, for example after you change your graphics settings. It only reads, and nothing is downloaded until you say so.
+
 **Let the companion set it up:** in Settings, tick **Use a local LLM** and **Let the companion download and install Ollama and AI models**, then press **Install Ollama / download the model**. Ollama is about 1 GB and the model a few GB more. Ollama comes from its official release and is only installed if its checksum and signature are right. Like any Ollama install, it starts with Windows.
 
-**Or do it yourself:** install Ollama, run `ollama pull phi4-mini`, and press **Check Ollama** in Settings. `ministral-3:3b` also works.
+**Or do it yourself:** install Ollama, run `ollama pull phi4-mini` (or the model recommended for your PC), and press **Check Ollama** in Settings.
 
 ## Playing on several computers
 

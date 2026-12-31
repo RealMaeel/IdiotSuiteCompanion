@@ -3,7 +3,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QPushButton, QVBoxLayout, QWizard, QWizardPage)
 
-from ..core import llm, migrate, paths
+from ..core import llm, migrate, paths, specs
+from ..core.settings import LLM_PARTS, LLM_WHEN
+from .model_list import ModelList
 
 
 class WowPage(QWizardPage):
@@ -183,12 +185,16 @@ class ImportPage(QWizardPage):
 
 
 class LlmPage(QWizardPage):
-    def __init__(self, eng):
+    def __init__(self, eng, wow_page):
         super().__init__()
-        self.eng = eng
+        self.eng, self.wow_page = eng, wow_page
+        self.advice = None
         self.setTitle("Local LLM (optional)")
         self.setSubTitle("Everything works without it. With it, Chat Filter also labels your chat log to learn faster.")
         lay = QVBoxLayout(self)
+        self.pc_note = QLabel("")
+        self.pc_note.setWordWrap(True)
+        lay.addWidget(self.pc_note)
         self.cb = QCheckBox("Use a local LLM through Ollama (runs on this PC only)")
         self.cb.setChecked(bool(eng.settings.llm.get("enabled")))
         lay.addWidget(self.cb)
@@ -202,17 +208,42 @@ class LlmPage(QWizardPage):
         row.addWidget(self.model, 1)
         row.addWidget(test)
         lay.addLayout(row)
+        self.models = ModelList(self._pick)
+        lay.addWidget(self.models)
+        self.model.currentTextChanged.connect(self.models.mark)
+        row = QHBoxLayout()
+        self.when = QComboBox()
+        row.addWidget(QLabel("It works:"))
+        row.addWidget(self.when, 1)
+        lay.addLayout(row)
         self.install = QCheckBox("If Ollama or the model is missing, download and install them for me")
         self.install.setChecked(bool(eng.settings.llm.get("allow_install")))
         self.install.setToolTip("Ollama (about 1 GB) comes from its official release on GitHub and must be signed by "
                                 "Ollama; the model (a few GB) is downloaded by Ollama. Leave this off to install them "
                                 "yourself.")
         lay.addWidget(self.install)
-        self.note = QLabel("phi4-mini (Microsoft) is the default; ministral-3:3b (Mistral) also works. "
-                           "Ollama runs on this PC only.")
+        self.note = QLabel("You can change all of this later in Settings.")
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
         lay.addStretch(1)
+
+    def initializePage(self):
+        """Look at this PC. The first setup starts from what suits it; a later one keeps the player's own choices."""
+        self.advice = a = specs.advice_for(self.wow_page.wow_dir())
+        self.pc_note.setText(specs.text(a))
+        first = not self.eng.settings.get("first_run_done")
+        if a["model"] and first:
+            self.model.setCurrentText(a["model"])
+        self.models.show_for(a, str(self.model.currentText()))
+        self.when.clear()
+        for text, value in ([] if first else [("As set in Settings", "")]) + [(LLM_WHEN[w], w) for w in ("logout", "play")]:
+            self.when.addItem(text, value)
+        self.when.setCurrentIndex(max(0, self.when.findData(("play" if a["playing"] else "logout") if first else "")))
+
+    def _pick(self, name):
+        self.model.setCurrentText(name)
+        how = next(m["fits"] for m in self.advice["models"] if m["name"] == name)
+        self.when.setCurrentIndex(max(0, self.when.findData("play" if how == "play" else "logout")))
 
     def _check(self):
         self.note.setText("Checking...")
@@ -223,11 +254,10 @@ class LlmPage(QWizardPage):
             cur = self.model.currentText()
             self.model.clear()
             self.model.addItems(r["models"] or [cur])
-            match = [m for m in r["models"] if m.split(":")[0] == cur.split(":")[0]]
-            self.model.setCurrentText(match[0] if match else cur)
+            self.model.setCurrentText(llm.pick_installed(r["models"], cur))
             msgs.append(f"Ollama is running with {len(r['models'])} model(s).")
         else:
-            msgs.append(r["error"] + " Install Ollama from ollama.com, then run: ollama pull phi4-mini")
+            msgs.append(r["error"] + " Install Ollama from ollama.com, then run: ollama pull " + str(self.model.currentText()))
         msgs += r["warnings"]
         self.note.setText("\n".join(msgs))
 
@@ -242,10 +272,10 @@ class SetupWizard(QWizard):
         self.p_acct = AccountPage(eng, self.p_wow)
         self.p_addons = AddonsPage(eng, self.p_wow)
         self.p_import = ImportPage(eng)
-        self.p_llm = LlmPage(eng)
+        self.p_llm = LlmPage(eng, self.p_wow)
         for p in (self.p_wow, self.p_acct, self.p_addons, self.p_import, self.p_llm):
             self.addPage(p)
-        self.resize(620, 460)
+        self.resize(640, 520)
 
     def accept(self):
         s = self.eng.settings
@@ -261,6 +291,10 @@ class SetupWizard(QWizard):
         s.llm["enabled"] = bool(self.p_llm.cb.isChecked())
         s.llm["allow_install"] = bool(self.p_llm.install.isChecked())
         s.llm["model"] = str(self.p_llm.model.currentText()).strip() or "phi4-mini"
+        when = str(self.p_llm.when.currentData() or "")
+        if when:    # one choice for every part; Settings has them one by one
+            s.llm["parts"] = {**(s.llm.get("parts") or {}),
+                              **{p: when for p, allowed in LLM_PARTS.items() if when in allowed and s.llm_when(p) != "off"}}
         s.data["first_run_done"] = True
         s.save()
         self.eng.activity.add("Setup finished.", "app")
