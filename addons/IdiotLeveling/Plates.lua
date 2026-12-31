@@ -218,6 +218,81 @@ local function FightsMe(unit)
   return ns.Read(UnitAffectingCombat, unit) and true or false -- can't tell who it fights: keep its bar
 end
 
+---------------------------------------------------------------- nameplates are off: no icon can show, so say so
+local SHOW = { "nameplateShowEnemies", "nameplateShowAll" } -- without the second one only mobs in a fight have one
+local offSince, turnOn, asked, askWindow
+
+function P.Off()
+  if not (IdiotPrepDB.marks and IdiotPrepDB.marks.questIcons and GetCVar) then return false end
+  for _, cvar in ipairs(SHOW) do if ns.Read(GetCVar, cvar) == "0" then return true end end
+  return false
+end
+
+function P.TurnOn()
+  if ns.Read(InCombatLockdown) then -- the game doesn't allow it in a fight
+    if not turnOn then ns.Print("nameplates come on after this fight.") end
+    turnOn = true
+    return
+  end
+  turnOn = nil
+  for _, cvar in ipairs(SHOW) do if ns.Read(GetCVar, cvar) == "0" then pcall(SetCVar, cvar, "1") end end
+  P.Refresh()
+end
+
+local function NeedsMobs()
+  local L = C_QuestLog
+  if not (L and L.GetNumQuestLogEntries and L.GetInfo and L.GetQuestObjectives) then return false end
+  for i = 1, ns.Read(L.GetNumQuestLogEntries) or 0 do
+    local info = ns.Read(L.GetInfo, i)
+    if info and not info.isHeader and info.questID then
+      for _, o in ipairs(ns.Read(L.GetQuestObjectives, info.questID) or {}) do
+        if (o.type == "monster" or o.type == "item") and not o.finished then return true end
+      end
+    end
+  end
+  return false
+end
+
+local function Ask()
+  local S = IdiotSuiteStyle
+  if not S then return end
+  if not askWindow then
+    local w = S.Window({ name = "IdiotLevelingNameplates", w = 330, h = 112, title = "Quest icons" })
+    askWindow = w
+    w:ClearAllPoints()
+    w:SetPoint("TOP", UIParent, "TOP", 0, -140)
+    local text = S.Text(w.body)
+    text:SetPoint("TOPLEFT", 12, -12)
+    text:SetWidth(306)
+    text:SetWordWrap(true)
+    text:SetText("Nameplates are off, so the icon on mobs your quests need can't show. Turn them on?")
+    local yes = S.Button(w.body, "Turn on", 110, 22, true)
+    yes:SetPoint("BOTTOMRIGHT", -10, 9)
+    yes:SetScript("OnClick", function() w:Hide(); P.TurnOn() end)
+    local no = S.Button(w.body, "Don't ask again", 120, 22)
+    no:SetPoint("RIGHT", yes, "LEFT", -8, 0)
+    no:SetScript("OnClick", function() IdiotPrepDB.marks.dontAsk = true; w:Hide() end)
+    w.yes, w.no = yes, no
+  end
+  askWindow:Show()
+end
+
+-- asked once per login, and only when nameplates have been off for a while and a quest needs mobs
+local function CheckOff(s, now)
+  if turnOn and not ns.Read(InCombatLockdown) then P.TurnOn() end
+  local off = P.Off()
+  if off ~= (offSince ~= nil) then
+    offSince = off and now or nil
+    if not off and askWindow then askWindow:Hide() end
+    if ns.GuideRefresh then ns.GuideRefresh() end
+  end
+  if off and not asked and not s.dontAsk and P.ready and now - offSince >= 10
+      and not ns.Read(InCombatLockdown) and not InInstance() and NeedsMobs() then
+    asked = true
+    Ask()
+  end
+end
+
 ---------------------------------------------------------------- the update
 function P.Refresh()
   local s = IdiotPrepDB and IdiotPrepDB.marks
@@ -290,6 +365,7 @@ function P.SetBars(mode)
   s.hideBars = mode
   if mode ~= "show" then s.lastHide = mode end
   P.Refresh()
+  if ns.GuideRefresh then ns.GuideRefresh() end
 end
 
 function P.Init()
@@ -305,7 +381,11 @@ function P.Init()
   local ticker = CreateFrame("Frame")
   ticker:SetScript("OnUpdate", function(_, dt)
     acc = acc + dt
-    if acc >= 0.5 then acc = 0; P.Refresh() end
+    if acc >= 0.5 then
+      acc = 0
+      P.Refresh()
+      CheckOff(IdiotPrepDB.marks, GetTime and GetTime() or 0)
+    end
   end)
   P.ticker = ticker
 end

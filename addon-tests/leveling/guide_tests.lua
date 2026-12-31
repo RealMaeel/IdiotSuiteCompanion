@@ -46,6 +46,24 @@ do
   ns.GuideRefresh()
 end
 
+-- nameplates: a tick, or a button while they are off
+do
+  local off, mode, on = false, nil, false
+  ns.Plates = { Off = function() return off end, TurnOn = function() on = true end, SetBars = function(m) mode = m; IdiotPrepDB.marks.hideBars = m; ns.GuideRefresh() end }
+  IdiotPrepDB.marks = { hideBars = "combat" }
+  ns.GuideRefresh()
+  check("the tick for health bars is on", win.bars.shown and win.bars.checked and not win.plates.shown)
+  win.bars:SetChecked(false); win.bars.scripts.OnClick(win.bars)
+  check("unticked: bars always show", mode == "show" and not win.bars.checked)
+  win.bars:SetChecked(true); win.bars.scripts.OnClick(win.bars)
+  check("ticked: only in combat", mode == "combat" and win.bars.checked)
+  off = true; ns.GuideRefresh()
+  win.plates.scripts.OnClick(win.plates)
+  check("nameplates off: a button instead", on and win.plates.shown and not win.bars.shown)
+  ns.Plates, IdiotPrepDB.marks = nil, nil
+  ns.GuideRefresh()
+end
+
 -- the player's choice
 r = Row(win.leftWell.list, "Westhill")
 r.scripts.OnClick(r)

@@ -255,7 +255,7 @@ local function Message(text, button, fn)
     win.empty:SetText(text)
     win.emptyButton:SetShown(button and true or false)
     if button then win.emptyButton:SetText(button); win.emptyButton:SetScript("OnClick", fn) end
-    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs, win.arrow, win.shop }) do if f then f:Hide() end end
+    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs, win.arrow, win.shop, win.bars, win.plates }) do if f then f:Hide() end end
 end
 
 local function Build()
@@ -282,6 +282,15 @@ local function Build()
     win.shop:SetPoint("TOPRIGHT", -S.PAD, -8)
     win.shop:SetScript("OnClick", function() ns.OpenShopping(win.shopZone) end)
     S.Tip(win.shop, "Shopping list", "Quest items you can buy or gather before you go to a zone.")
+    -- nameplates: one tick, or a button when they are off
+    win.bars = S.Check(win.body, "Health bars only in combat")
+    win.bars:SetPoint("LEFT", win.tabs, "RIGHT", 16, 0)
+    win.bars:SetScript("OnClick", function(self) ns.Plates.SetBars(self:GetChecked() and "combat" or "show") end)
+    S.Tip(win.bars, "Nameplates", "Mobs show a health bar only when they fight you or you target them, so bars don't block your view. Names and quest icons stay.")
+    win.plates = S.Button(win.body, "Turn on nameplates", 150, 22, true)
+    win.plates:SetPoint("LEFT", win.tabs, "RIGHT", 16, 0)
+    win.plates:SetScript("OnClick", function() ns.Plates.TurnOn() end)
+    S.Tip(win.plates, "Nameplates are off", "The icon on mobs your quests need sits on their nameplates, so it can't show now.")
     win.empty = S.Text(win.body, "normal", S.color.dim)
     win.empty:SetPoint("CENTER", 0, 20)
     win.empty:SetWidth(460)
@@ -311,6 +320,15 @@ local function Build()
         if not G.plan and not G.busy then G.Replan() end
         ns.GuideRefresh()
     end)
+end
+
+local function ShowPlates(on)
+    local P, marks = ns.Plates, IdiotPrepDB.marks
+    on = on and P and marks and true or false
+    local off = on and P.Off()
+    win.plates:SetShown(off)
+    win.bars:SetShown(on and not off)
+    if on then win.bars:SetChecked(marks.hideBars == "combat") end
 end
 
 local function ShowRoute()
@@ -352,6 +370,7 @@ local function ShowRoute()
     for _ in pairs(mine.skip or {}) do n = n + 1 end
     win.unskip:SetShown(n > 0)
     win.unskip:SetText(("Bring back %d skipped"):format(n))
+    ShowPlates(true)
     win.arrow:Show()
     win.arrow:SetLabel(G.HasTomTom() and "TomTom arrow" or "Map pin")
     win.arrow:SetChecked(mine.arrow and true or false)
@@ -365,6 +384,7 @@ local function ShowClass()
     win.shop:Hide()
     win.next:Hide()
     win.arrow:Hide()
+    ShowPlates(false)
     local page, class = G.ClassPage()
     if not page then
         return Message(("There is no page for %ss yet."):format(

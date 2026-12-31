@@ -274,4 +274,43 @@ Load()
 check("crowd from before moves to only in combat", IdiotPrepDB.marks.hideBars == "combat")
 ns.Plates.SetBars("crowd"); Load()
 check("...once: crowd chosen now sticks", IdiotPrepDB.marks.hideBars == "crowd")
+
+-- nameplates off: one question, one click
+dofile("addon-shared/IdiotSuiteStyle.lua")
+CVARS = { nameplateShowFriendlyNpcs = "0", nameplateShowEnemies = "0", nameplateShowAll = "1" }
+LOG = { { questID = 90 } }
+local kind = { type = "object", finished = false }
+C_QuestLog.GetQuestObjectives = function() return { kind } end
+ns.lib = nil
+local real = GetLibQuestieDB
+IdiotPrepDB = { marks = {} }
+IdiotLevelingNameplates = nil
+Load()
+local refreshed = 0
+ns.GuideRefresh = function() refreshed = refreshed + 1 end
+Fire("QUEST_LOG_UPDATE")
+for _ = 1, 30 do Tick() end
+check("nameplates off, but no quest needs mobs: not asked", ns.Plates.Off() and not IdiotLevelingNameplates and refreshed == 1)
+kind.type = "monster"
+COMBAT = true; Tick()
+check("not asked in a fight", not IdiotLevelingNameplates)
+COMBAT = false; Tick()
+check("asked once a quest needs mobs", IdiotLevelingNameplates and IdiotLevelingNameplates._shown)
+local w = IdiotLevelingNameplates
+COMBAT = true; w.yes._OnClick(w.yes)
+check("Turn on in a fight waits for its end", CVARS.nameplateShowEnemies == "0" and not w._shown)
+COMBAT = false; Tick(); Tick()
+check("...then they come on, and the guide window hears of it", CVARS.nameplateShowEnemies == "1" and not ns.Plates.Off() and refreshed == 2)
+CVARS.nameplateShowEnemies = "0"
+for _ = 1, 30 do Tick() end
+check("off again: not asked twice in one login", not w._shown)
+Load(); Fire("QUEST_LOG_UPDATE")
+for _ = 1, 30 do Tick() end
+w = IdiotLevelingNameplates
+check("asked again at the next login", w._shown)
+w.no._OnClick(w.no); Load(); Fire("QUEST_LOG_UPDATE")
+for _ = 1, 30 do Tick() end
+check("...unless told not to", IdiotLevelingNameplates == w and not w._shown and IdiotPrepDB.marks.dontAsk)
+ns.Plates.TurnOn()
+check("no errors along the way (2)", not ns.errShown, printed[#printed])
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))
