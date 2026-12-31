@@ -24,7 +24,9 @@ DEFAULTS = {
     "close_quits": False,  # closing the window quits the companion and stops Ollama (instead of the tray)
     # auto_update: update the bundled Idiot Suite addons you have when the companion starts
     # checkup_kept: overlaps between your addons that you want to keep (see core/checkup.py)
-    "addons": {"auto_update": True, "checkup_kept": []},
+    # github: {addon: what the companion installed from GitHub}; github_auto: update those once a day (downloads)
+    # compare: show this PC's addons to your other computers, and share the settings you pick (needs sharing)
+    "addons": {"auto_update": True, "checkup_kept": [], "github": {}, "github_auto": False, "compare": False},
     "sharing": {"folder": ""},        # a synced folder to share with your other computers ("" = off)
     "old_companion_dir": "",          # where the old scripts lived (for the one-time import)
     "llm": {

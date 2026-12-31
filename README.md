@@ -57,8 +57,8 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 - Your logs and what the app learns stay on your PC. There is no account, no tracking and no cloud AI.
 - The app reads files WoW writes, and writes files the addons load. It never touches the running game.
-- It goes online to check for updates, and to download the gear simulator or the AI model if you agree to that.
-- If you play on several computers, you can share your filter, notes and learned data through a folder that Google Drive, OneDrive or similar syncs. This is off until you pick a folder.
+- It goes online to check for updates, and to download the gear simulator or the AI model if you agree to that. If you update other addons with it, it asks GitHub for those too.
+- If you play on several computers, you can share your filter, notes, learned data and the settings of addons you pick through a folder that Google Drive, OneDrive or similar syncs. This is off until you pick a folder.
 - **Good to know:** two addons turn on WoW's own log files at login. The chat log holds everything in your chat window, whispers included. You can turn both off; [the guide says how](docs/GUIDE.md#wows-log-files).
 
 ## Good to know

@@ -3,6 +3,7 @@ import getpass
 import sys
 import os
 import threading
+import time
 
 from PySide6.QtCore import QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -93,6 +94,8 @@ class AppController:
         self.eng.activity.add("Started.", "app")
         self.update_addons()
         threading.Thread(target=self._start_ollama, daemon=True).start()
+        self.stopping = threading.Event()
+        threading.Thread(target=self._github_addons, daemon=True).start()
         self.eng.runner.start()
         if self.eng.settings.get("check_updates", True):
             threading.Thread(target=self._check_updates, daemon=True).start()
@@ -167,6 +170,24 @@ class AppController:
                 self.bridge.tray.emit("Updated your Idiot Suite addons.")
         except Exception as e:  # never stop the app from starting
             self.eng.activity.add(f"Couldn't check the addons: {e}", "app")
+
+    def _github_addons(self):
+        """The player's other addons that come from GitHub: once a day, if they turned that on."""
+        from ..core import github_addons, library
+        first = True
+        while not self.stopping.wait(0 if first else 60):
+            s = self.eng.settings
+            try:
+                if first and s.wow_dir:
+                    library.recover(s.wow_dir)
+                done = github_addons.daily(s, s.wow_dir, self.eng.data_dir, lambda t: self.eng.activity.add(t, "app"))
+                names = [n for n, v, _ in done or [] if v]
+                if names:
+                    self.bridge.tray.emit(f"Updated {', '.join(names)}.")
+            except Exception as e:  # never stop the app
+                self.eng.activity.add(f"Couldn't update addons from GitHub: {e}", "app", "error")
+                s.data.setdefault("addons", {})["github_next"] = time.time() + 3600
+            first = False
 
     def run_setup(self, parent):
         from .setup_wizard import SetupWizard
@@ -249,6 +270,7 @@ class AppController:
             if ollama_setup.stop():
                 self.eng.activity.add("Stopped Ollama.", "app")
         self.eng.activity.add("Quitting.", "app")
+        self.stopping.set()
         self.eng.runner.stop()
         self.tray.hide()
         self.server.close()

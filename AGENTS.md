@@ -52,12 +52,16 @@ companion version so installed copies update.
 - **Addons stay free and readable**: no obfuscation, no ads, no in-game donation asks.
 - **The companion stays local.** No cloud AI: chat logs hold other players' messages. The one way out is sharing between
   the player's own computers (`core/sharing.py`): off until they pick a synced folder, plain files only, and never the
-  chat log or who said something. The LLM (Ollama) is
+  chat log or who said something. The settings of other addons go there only for the addons the player picked, and never if
+  they hold chat lines (`modules/othercomputers.py`). The LLM (Ollama) is
   always optional and only ever talks to `127.0.0.1`; never install for, or send to, any other address.
 - **No scraping** of Wowhead, Icy Veins, Blizzard or similar. Downloads only from the WoWSims Forever GitHub
-  repo/releases, Ollama's official GitHub releases, and this repo's releases, and only after the player
-  agreed (settings `gear.downloads_ok`, `llm.allow_install`). Verify checksums/signatures before running
+  repo/releases, Ollama's official GitHub releases, this repo's releases, and the GitHub releases of addons the player updates or adds
+  (`core/github_addons.py`), and only after the player agreed (settings `gear.downloads_ok`, `llm.allow_install`, `addons.github_auto`,
+  or a press of the button). Never from CurseForge, by API or otherwise: its terms rule out other addon managers. Verify checksums/signatures before running
   anything downloaded.
+- **Never delete or overwrite a player's other addons or their settings without a backup**, and only change them while WoW is closed
+  (`library.swap`, `othercomputers._write`).
 - **Never overwrite what the companion learned** when updating addons: `IdiotChat/Filter/LearnedModel.lua`,
   `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua`, `IdiotLeveling/GuideFixes.lua` and the `Synced.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.

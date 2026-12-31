@@ -14,7 +14,7 @@ import time
 from . import atomic, wowproc
 
 KEEP = 20           # fixes that can still be undone
-LOCK = threading.RLock()
+LOCK = threading.RLock()    # held while changing addons' saved settings, here and in modules/othercomputers.py
 
 
 class CantFix(Exception):
