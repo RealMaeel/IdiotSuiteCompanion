@@ -43,6 +43,7 @@ local TOOLS = { [2901] = true, [7005] = true, [12709] = true, [19901] = true, [5
 local db, me                    -- the saved table, and this character in it
 local cache, waiting = {}, false
 local uses, shares, stacks = {}, {}, {}                 -- for materials: who needs them, how the stacks are shared out, verdicts
+local before = {}               -- the last verdict per bag slot, shown until the new one is there: { link, verdict }
 local function CountAgain() wipe(uses); wipe(shares); wipe(stacks) end
 
 ---------------------------------------------------------------------------------------------- small things
@@ -212,7 +213,7 @@ local function ForMe(it)
     local level = UnitLevel("player")
     if not B.CanUse(class, math.max(level, it.need), it.class, it.sub) then return "no" end
     if not PawnIsItemAnUpgrade then return "unknown" end
-    if not PawnIsReady() then return nil end
+    if not PawnIsReady() then waiting = true; return nil end
     if not SLOTS[it.equip] or OtherHands(it.equip, GetInventoryItemLink("player", 16)) then return "unknown" end
     local scored = false
     for name, s in pairs(PawnCommon.Scales) do
@@ -545,7 +546,7 @@ function B.Judge(bag, slot)
         end
         if not v then return nil end                      -- drawn again when the answer comes in
         v.quality, v.price, v.id, v.link = quality or 1, price, c.itemID, c.hyperlink
-        store[key] = v
+        store[key], before[bag * 100 + slot] = v, { c.hyperlink, v }
     end
     return v
 end
@@ -553,6 +554,7 @@ end
 ---------------------------------------------------------------------------------------------- the icons
 
 -- drawn from pictures every client has; the auction house gets letters, as a hammer reads as "needs repair"
+-- Only our own icons are ever redrawn: asking a bag addon to refresh makes every item in the bags blink.
 local ICONS = {
     sell = { "Interface\\Icons\\INV_Misc_Coin_01", 1, 0.82, 0 }, auction = { "AH", 0.3, 0.75, 1, letters = true },
     send = { "Interface\\Icons\\INV_Letter_15", 0.35, 0.95, 0.5 }, keep = { "Interface\\Icons\\INV_Misc_Key_03", 0.85, 0.5, 1 },
@@ -562,6 +564,7 @@ B.ICONS = ICONS
 function B.NewIcon(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(16, 16)
+    f.button = parent
     f.edge = f:CreateTexture(nil, "BACKGROUND")
     f.edge:SetAllPoints()
     f.picture = f:CreateTexture(nil, "ARTWORK")
@@ -574,12 +577,18 @@ function B.NewIcon(parent)
     return f
 end
 
--- true: shown. false: nothing to show. nil: not known yet
+-- true: there is something to show. While the verdict isn't known, what was there before stays.
 function B.Paint(icon, bag, slot)
     local v = B.Judge(bag, slot)
-    if v == nil then return nil end
+    if waiting then B.Soon() end
+    if v == nil then
+        local old, c = before[bag * 100 + slot], C_Container.GetContainerItemInfo(bag, slot)
+        v = old and c and old[1] == c.hyperlink and old[2]
+    end
     local look = v and v.what and ICONS[v.what]
     if not look then return false end
+    if icon.look == look then return true end
+    icon.look = look
     if look.letters then
         icon.picture:SetColorTexture(0.05, 0.05, 0.06, 1)
     else
@@ -602,7 +611,7 @@ local function PaintFrame(frame)
             icon:SetFrameLevel(button:GetFrameLevel() + 3)
             own[button] = icon
         end
-        icon:SetShown(B.Paint(icon, button:GetBagID(), button:GetID()) == true)
+        icon:SetShown(B.Paint(icon, button:GetBagID(), button:GetID()))
     end
 end
 
@@ -618,23 +627,48 @@ local function HookOwnBags()
 end
 
 local inBaganator = false
+local drawn = setmetatable({}, { __mode = "k" })        -- Baganator's: [icon] = the item it was last asked about
+
+-- Baganator shows one icon per corner. If ours comes later than another one there, that one makes room.
+local function Uncover(icon, show)
+    if show == icon:IsShown() then return end
+    icon:SetShown(show)
+    if not show then
+        if icon.covers then icon.covers:Show(); icon.covers = nil end
+        return
+    end
+    for _, other in pairs(icon.button.cornerPlugins or {}) do
+        if other ~= icon and other:IsShown() and other:GetPoint() == icon:GetPoint() then other:Hide(); icon.covers = other end
+    end
+end
+
+local function PaintDrawn()
+    for icon, details in pairs(drawn) do
+        local at = icon.button and icon.button.BGR == details and details.itemLocation
+        if at and at.bagID and at.slotIndex then           -- else the button shows another item by now
+            local c = C_Container.GetContainerItemInfo(at.bagID, at.slotIndex)
+            if c and not issecret(c) and not issecret(c.itemID) and c.itemID == details.itemID then
+                Uncover(icon, B.Paint(icon, at.bagID, at.slotIndex))
+            end
+        end
+    end
+end
+
 local function HookBaganator()
     local api = Baganator and Baganator.API
     if inBaganator or not (api and api.RegisterCornerWidget) then return end
     inBaganator = pcall(api.RegisterCornerWidget, "Idiot Gear: sell, auction, send, keep", "idiot_gear_bags", function(icon, details)
+        drawn[icon], icon.covers = nil, nil
         local at = details and details.itemLocation       -- none when you look at another character's bags
         if not (at and at.bagID and at.slotIndex) or at.bagID < 0 or at.bagID > bagLast then return false end
-        local shown = B.Paint(icon, at.bagID, at.slotIndex)
-        if waiting then B.Soon() end
-        return shown or false
+        drawn[icon] = details
+        return B.Paint(icon, at.bagID, at.slotIndex)       -- never nil: Baganator would hide its other icons and ask every frame
     end, B.NewIcon, { corner = "bottom_left", priority = 1 })
 end
 
 function B.Refresh()
     for _, frame in ipairs(frames) do if frame:IsShown() then pcall(PaintFrame, frame) end end
-    if inBaganator and Baganator.API.RequestItemButtonsRefresh then
-        pcall(Baganator.API.RequestItemButtonsRefresh, { Baganator.Constants.RefreshReason.ItemWidgets })
-    end
+    pcall(PaintDrawn)
 end
 
 -- Draws everything again shortly; many changes at once become one
