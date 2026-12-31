@@ -120,7 +120,7 @@ More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 Good to know: times are estimates. Quests for a group or a dungeon aren't part of the route, but the guide lists them under **Only with a group**. The route needs the QuestieDB addon.
 
-**Talents and spells.** The second tab (`/ilevel class`) says which talent points to take next, counting the ones you have, and what to cast before and during a fight at your level. Pick another spec at the top right. Paladin is done; the other classes follow.
+**Talents and spells.** The second tab (`/ilevel class`) says which talent points to take next, counting the ones you have, and what to cast before and during a fight at your level. Pick another spec at the top right. Every class and spec has a page; druids have one for Cat and one for Bear.
 
 **Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. If nameplates block your view, type `/ilevel bars crowd` to hide the bars when many mobs are around and keep just the quest icons; `/ilevel bars` switches back. Your target and mobs fighting you always keep their bars. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. Neither works inside instances.
 

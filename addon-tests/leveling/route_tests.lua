@@ -83,6 +83,9 @@ for class, c in pairs(ns.CLASSES) do
     end
     check(name .. ": every point can be taken when it's its turn", not bad, bad)
     check(name .. ": 51 points", sum == 51, sum)
+    for _, list in ipairs({ spec.before, spec.fight }) do
+      for _, e in ipairs(list) do if e["until"] and e["until"] <= e[2] then check(name .. ": no spell ends before it starts", false, e[1]) end end
+    end
     if spec.build then
       local out = {}
       for i, tree in ipairs(trees) do
@@ -90,13 +93,23 @@ for class, c in pairs(ns.CLASSES) do
         for _, t in ipairs(tree) do s = s .. (have[t] or 0) end
         out[i] = s:gsub("0+$", "")
       end
-      check(name .. ": ends in the build it names", table.concat(out, "-") == spec.build, table.concat(out, "-"))
+      check(name .. ": ends in the build it names", table.concat(out, "-"):gsub("%-+$", "") == spec.build, table.concat(out, "-"))
     end
     for _, list in ipairs({ spec.before, spec.fight, c.always }) do
       for _, e in ipairs(list) do if type(e[1]) ~= "number" or type(e[2]) ~= "number" or type(e[3]) ~= "string" then check(name .. ": spells are complete", false, e[1]) end end
     end
   end
 end
+local classes = 0
+for class, c in pairs(ns.CLASSES) do
+  classes = classes + 1
+  for tree = 1, 3 do
+    local points = { 0, 0, 0 }
+    for _, step in ipairs(c[c.pages[tree]].talents) do points[step[1]] = points[step[1]] + step[3] end
+    check(class .. ": points in tree " .. tree .. " open a page for that tree", points[tree] == math.max(points[1], points[2], points[3]), c.pages[tree])
+  end
+end
+check("all nine classes have pages", classes == 9, classes)
 local order = ns.CLASSES.PALADIN.retribution.talents
 local first = ns.Talents.Next("PALADIN", order, {}, 6)
 check("the first point comes at level 10", first[1].level == 10 and first[1].rank == 1 and first[6].level == 15)
