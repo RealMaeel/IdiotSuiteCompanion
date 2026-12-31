@@ -82,7 +82,7 @@ function ns.Error(err)
     err = tostring(err)
     if seenErrors[err] then return end
     seenErrors[err] = true
-    ns.Print("|cffff6060error|r " .. err)
+    ns.Print("|cffff7070error|r " .. err)
 end
 
 ------------------------------------------------------------------------

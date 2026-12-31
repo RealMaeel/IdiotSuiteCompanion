@@ -38,6 +38,8 @@ methods = {
   SetText = function(s, t) s._text = t end, GetText = function(s) return s._text or "" end,
   SetScript = function(s, k, f) s["_" .. k] = f end, GetScript = function(s, k) return s["_" .. k] end,
   GetChecked = function() return true end,
+  GetFrameLevel = function() return 1 end, GetValue = function() return 0 end,
+  GetWidth = function() return 100 end, GetHeight = function() return 100 end, GetStringWidth = function() return 50 end,
   GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end,
   SetElementInitializer = function(s, tmpl, init) s._init = init end,
   SetDataProvider = function(s, dp)
@@ -133,6 +135,7 @@ C_LFGList = {
   GetApplicantMemberInfo = function(id, i) return APPLICANTS[id][i] end,
 }
 
+dofile("addon-shared/IdiotSuiteStyle.lua")
 FILES = { "LearnedModel.lua", "Core.lua", "Model.lua", "Seed.lua", "Signals.lua", "Topics.lua", "UI.lua", "Settings.lua" }
 function LoadAddon(login)
   ns = {}

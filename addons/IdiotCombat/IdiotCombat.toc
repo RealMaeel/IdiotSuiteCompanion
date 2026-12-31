@@ -6,6 +6,7 @@
 ## SavedVariables: IdiotCheckRangeDB, IdiotCheckMobStatsDB, IdiotSuiteButtonDB
 
 IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Range\Core.lua
 Range\Range.lua
 Range\Reminders.lua

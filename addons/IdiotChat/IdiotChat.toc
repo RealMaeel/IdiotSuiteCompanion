@@ -6,6 +6,7 @@
 ## SavedVariables: IdiotFilterDB, IdiotFilterNotesDB, IdiotSuiteButtonDB
 
 IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Filter\LearnedModel.lua
 Filter\Synced.lua
 Filter\Core.lua

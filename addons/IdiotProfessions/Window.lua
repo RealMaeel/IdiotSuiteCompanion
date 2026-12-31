@@ -1,8 +1,9 @@
 -- The Idiot Professions window: search everything your characters have, and the settings.
 local _, ns = ...
 
-local W, H, ROW, MOST = 480, 440, 20, 200
-local GRAY = "|cff9a9a9a"
+local W, H, ROW, MOST = 500, 460, 26, 200
+local WHO, WIDE = 262, W - 34     -- where the last column starts, and how wide a row is
+local GRAY = "|cff929ca6"
 local win
 
 -- Everything on this character and the ones it can trade mail with: { { id, name, total, who }, ... } by name.
@@ -53,23 +54,15 @@ function ns.CharacterText()
         .. "Log in to a character once for its bags, and open its bank once for the bank.|r"
 end
 
-local function Text(parent, font)
-    local t = parent:CreateFontString(nil, "ARTWORK", font or "GameFontHighlightSmall")
-    t:SetJustifyH("LEFT")
-    return t
-end
-
-local function Check(label, key)
-    local box = CreateFrame("CheckButton", nil, win, "UICheckButtonTemplate")
-    box:SetSize(22, 22)
-    local t = Text(box)
-    t:SetPoint("LEFT", box, "RIGHT", 2, 0)
-    t:SetText(label)
+local function Check(label, key, tip)
+    local S = IdiotSuiteStyle
+    local box = S.Check(win.footer, label)
     box.key = key
     box:SetScript("OnClick", function(self)
         IdiotStashDB[key] = self:GetChecked() and true or false
         ns.NotifySoon()
     end)
+    S.Tip(box, label, tip)
     win.checks[#win.checks + 1] = box
     return box
 end
@@ -77,26 +70,30 @@ end
 local function Row(i)
     local r = win.rows[i]
     if not r then
-        r = CreateFrame("Frame", nil, win.child)
-        r:SetSize(W - 50, ROW)
+        local S = IdiotSuiteStyle
+        r = S.Row(CreateFrame("Frame", nil, win.child))
+        r:SetSize(WIDE, ROW)
         r:EnableMouse(true)
-        r.icon = r:CreateTexture(nil, "ARTWORK")
-        r.icon:SetSize(16, 16)
-        r.icon:SetPoint("LEFT", 2, 0)
-        r.name = Text(r)
-        r.name:SetPoint("LEFT", 24, 0)
-        r.name:SetWidth(190)
+        r.icon = S.Icon(r, 20)
+        r.icon:SetPoint("LEFT", 8, 0)
+        r.name = S.Text(r)
+        r.name:SetPoint("LEFT", 36, 0)
+        r.name:SetWidth(170)
         r.name:SetWordWrap(false)
-        r.who = Text(r)
-        r.who:SetPoint("LEFT", 220, 0)
-        r.who:SetWidth(W - 275)
+        r.total = S.Text(r, "small", S.color.dim)
+        r.total:SetPoint("RIGHT", r, "LEFT", WHO - 12, 0)
+        r.total:SetJustifyH("RIGHT")
+        r.who = S.Text(r)
+        r.who:SetPoint("LEFT", WHO, 0)
+        r.who:SetPoint("RIGHT", -6, 0)
         r.who:SetWordWrap(false)
         r:SetScript("OnEnter", function(self)
+            self:Hover(true)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(self.item)
             GameTooltip:Show()
         end)
-        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        r:SetScript("OnLeave", function(self) self:Hover(false); GameTooltip:Hide() end)
         win.rows[i] = r
     end
     r:Show()
@@ -104,59 +101,43 @@ local function Row(i)
 end
 
 local function Build()
-    win = CreateFrame("Frame", "IdiotStashWindow", UIParent, "BasicFrameTemplateWithInset")
+    local S = IdiotSuiteStyle
+    win = S.Window({ name = "IdiotStashWindow", w = W, h = H, title = "Idiot Professions", footer = true })
     ns.win = win
     win.rows, win.checks = {}, {}
-    win:SetSize(W, H)
-    win:SetPoint("CENTER")
-    win:SetFrameStrata("HIGH")
-    win:SetClampedToScreen(true)
-    win:SetMovable(true)
-    win:EnableMouse(true)
-    win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", win.StartMoving)
-    win:SetScript("OnDragStop", win.StopMovingOrSizing)
-    win:Hide()
-    tinsert(UISpecialFrames, "IdiotStashWindow")
-    local title = Text(win, "GameFontNormal")
-    title:SetPoint("TOP", 0, -5)
-    title:SetText("Idiot Professions")
-    win.search = CreateFrame("EditBox", nil, win, "SearchBoxTemplate")
-    win.search:SetSize(170, 20)
-    win.search:SetPoint("TOPLEFT", 18, -32)
-    win.search:SetAutoFocus(false)
+    local body = win.body
+    win.search = S.Input(body, 200, "Search all your characters", true)
+    win.search:SetPoint("TOPLEFT", 10, -10)
     win.search:HookScript("OnTextChanged", function() ns.RefreshWindow() end)
-    win.status = Text(win)
+    win.status = S.Text(body, "small", S.color.dim)
     win.status:SetPoint("LEFT", win.search, "RIGHT", 10, 0)
-    win.level = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    win.level:SetSize(110, 22)
-    win.level:SetPoint("TOPRIGHT", -12, -31)
-    win.level:SetText("Leveling guide")
+    win.level = S.Button(body, "Leveling guide", 110, 22)
+    win.level:SetPoint("TOPRIGHT", -10, -10)
     win.level:SetScript("OnClick", function() ns.ToggleGuide() end)
-    win.level:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Leveling guide")
-        GameTooltip:AddLine("The cheapest route to level your professions, step by step.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    win.level:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -60)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 84)
-    win.child = CreateFrame("Frame", nil, scroll)
-    win.child:SetSize(W - 50, 10)
-    scroll:SetScrollChild(win.child)
-    win.chars = Text(win)
-    win.chars:SetPoint("BOTTOMLEFT", 14, 40)
-    win.chars:SetWidth(W - 150)
-    win.plan = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    win.plan:SetSize(110, 22)
-    win.plan:SetPoint("BOTTOMRIGHT", -12, 44)
-    win.plan:SetText("Shopping plan")
+    S.Tip(win.level, "Leveling guide", "The cheapest route to level your professions, step by step.")
+    for _, head in ipairs({ { "Item", 36, "LEFT" }, { "Total", WHO - 12, "RIGHT" }, { "Who has it", WHO, "LEFT" } }) do
+        local t = S.Text(body, "small", S.color.dim)
+        t:SetPoint("TOP" .. head[3], body, "TOPLEFT", 11 + head[2], -42)
+        t:SetText(head[1])
+    end
+    local well = S.Well(body)
+    well:SetPoint("TOPLEFT", 10, -58)
+    well:SetPoint("BOTTOMRIGHT", -10, 40)
+    local scroll = S.Scroll(well)
+    scroll:SetPoint("TOPLEFT", 1, -1)
+    scroll:SetPoint("BOTTOMRIGHT", -13, 1)
+    win.child = scroll.child
+    win.child:SetWidth(WIDE)
+    win.chars = S.Text(body)
+    win.chars:SetPoint("BOTTOMLEFT", 12, 8)
+    win.chars:SetWidth(W - 24)
+    win.chars:SetSpacing(2)
+    win.plan = S.Button(win.footer, "Shopping plan", 110, 24)
+    win.plan:SetPoint("RIGHT", -9, 0)
     win.plan:SetScript("OnClick", function() ns.TogglePlan() end)
-    Check("Characters in item tooltips", "tooltip"):SetPoint("BOTTOMLEFT", 10, 10)
-    Check("Vendors in tooltips", "vendors"):SetPoint("BOTTOMLEFT", 190, 10)
-    Check("Panel at recipes", "panel"):SetPoint("BOTTOMLEFT", 335, 10)
+    Check("Item tooltips", "tooltip", "Which of your characters has an item, in its tooltip."):SetPoint("LEFT", 10, 0)
+    Check("Vendors", "vendors", "Who sells an item, in its tooltip."):SetPoint("LEFT", 128, 0)
+    Check("Recipe panel", "panel", "Where to get what a recipe needs, beside the profession window."):SetPoint("LEFT", 218, 0)
     win:SetScript("OnShow", function() ns.RefreshWindow() end)
 end
 
@@ -169,8 +150,10 @@ function ns.RefreshWindow()
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
         r.item = it.id
-        r.icon:SetTexture(C_Item.GetItemIconByID(it.id) or 134400)
-        r.name:SetText(("%s  %sx%d|r"):format(it.name, GRAY, it.total))
+        r:Look(i)
+        r.icon:SetItem(it.id)
+        r.name:SetText(it.name)
+        r.total:SetText(it.total)
         r.who:SetText(it.who)
     end
     for i = #found + 1, #win.rows do win.rows[i]:Hide() end

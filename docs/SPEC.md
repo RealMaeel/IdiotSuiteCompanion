@@ -14,6 +14,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 
 ## Current behavior
 
+- **One look for all addons**: flat, dark, green accents, drawn by one shared file (`addon-shared/IdiotSuiteStyle.lua`) that
+  every addon carries. Windows use its pieces instead of drawing their own. Item tooltips and the game's own Settings pages
+  keep WoW's look, because other addons share them.
 - **Addons ship inside the companion.** Setup installs them; the Addons tab and each
   start update the ones a player has, never overwriting what the companion learned.
 - **Five addons, one per job** (from 0.17.0): Idiot Chat (filter, player notes), Idiot Combat (range, Mob Stats), Idiot Gear,

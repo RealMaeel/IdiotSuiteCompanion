@@ -182,7 +182,7 @@ function ns.ChatBadge(tag, imported)
     local k = ns.KINDS[c.kind] or ns.KINDS.neutral
     return format("%s|cff%s%s%s|r", icon, k.color, c.name, imported and "*" or "")
   end
-  return icon .. (imported and "|cff999999*|r" or "")
+  return icon .. (imported and "|cff929ca6*|r" or "")
 end
 
 ---------------------------------------------------------------- entries

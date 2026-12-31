@@ -6,8 +6,8 @@
 ## OptionalDeps: QuestieDB, WhatsTraining, Auctionator
 ## SavedVariables: IdiotStashDB, IdiotSuiteButtonDB
 
-IdiotSuiteStyle.lua
 IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Core.lua
 Vendors.lua
 RecipeData.lua

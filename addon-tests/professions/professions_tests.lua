@@ -312,7 +312,7 @@ check("panel: back once there is room", Side() == "TOPLEFT")
 SlashCmdList.IDIOTSTASH("silk")
 local function Rows()
   local t = {}
-  for _, r in ipairs(ns.win.rows) do if r:IsShown() then t[#t + 1] = r.name:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. " = " .. r.who:GetText() end end
+  for _, r in ipairs(ns.win.rows) do if r:IsShown() then t[#t + 1] = r.name:GetText() .. "  x" .. r.total:GetText() .. " = " .. r.who:GetText() end end
   return table.concat(t, "; ")
 end
 check("search", Rows() == "Silk Cloth  x26 = You 2, Pim Vale 24", Rows())
@@ -320,7 +320,7 @@ SlashCmdList.IDIOTSTASH("nothing like it")
 check("search without results", Rows() == "" and ns.win.status:GetText() == "0 items")
 SlashCmdList.IDIOTSTASH("rare")
 check("found in another bank", Rows() == "Rare Dust  x5 = Pim Vale 5", Rows())
-check("says whose bank is missing", ns.CharacterText():find("Mira Vale|cff9a9a9a (bank not seen yet)", 1, true) ~= nil
+check("says whose bank is missing", ns.CharacterText():find("Mira Vale|cff929ca6 (bank not seen yet)", 1, true) ~= nil
   and not ns.CharacterText():find("Grum"), ns.CharacterText())
 
 -- learning recipes: a real one with its pattern; the people and places are made up

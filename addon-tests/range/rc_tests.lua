@@ -43,6 +43,7 @@ UnitLevel = function() return 60 end
 issecretvalue = nil
 Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
 
+dofile("addon-shared/IdiotSuiteStyle.lua")
 -- spellbook per class: { name, maxRange, harmful, helpful, hasRange }
 local BOOKS = {
   WARRIOR = { { "Heroic Strike", 0, true, false, true }, { "Mortal Strike", 0, true, false, true },
