@@ -1,0 +1,77 @@
+"""Score an installed Ollama model on made-up leveling choices, the way the leveling guide asks it. Not part of the
+test suite. Every case is asked once per order of its zones, so a model that just likes the first one shows.
+
+  python tests/try_guide_llm.py [model ...]        (default: phi4-mini)
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from idiot_suite.modules import guide as G  # noqa: E402
+
+URL = "http://127.0.0.1:11434"
+STYLE = {"mage": ("caster", "fire"), "warlock": ("caster", "shadow"), "priest": ("caster", "holy"), "hunter": ("ranged", "physical")}
+
+
+def Z(name, xp, bad=0, trip=5, levels=2.0, *up):
+    """One zone. xp is in percent of the best."""
+    why = [k for k, on in (("xp", xp >= 95), ("long", levels >= 1.5), ("near", trip < 5), ("rewards", up), ("easy", bad < 15)) if on]
+    return {"zone": sum(map(ord, name)), "name": name, "xp": xp * 200, "bad": bad, "trip": trip, "levels": levels, "upgrades": list(up), "reasons": why}
+
+
+# (kind, class, level, names of the good answers, zones). easy: one zone is best at everything. class: about equal XP,
+# and the mobs or the gear decide. trap: a zone with one shiny thing and a big drawback.
+CASES = [
+    ("easy", "paladin", 14, "Westfall", [Z("Westfall", 100, 0, 1, 3, "Old Hammer (weapon, 6%)"), Z("Loch Modan", 78, 5, 9, 1.2), Z("Darkshore", 74, 10, 15, 1)]),
+    ("easy", "mage", 20, "Redridge", [Z("Duskwood", 80, 30, 6, 1), Z("Redridge", 100, 0, 2, 2.5, "Quiet Robe (chest, 5%)"), Z("Wetlands", 75, 15, 12, 1)]),
+    ("easy", "warrior", 32, "Stranglethorn Vale", [Z("Desolace", 72, 10, 15, 0.9), Z("Badlands", 76, 25, 11, 0.8), Z("Stranglethorn Vale", 100, 0, 3, 3, "Hunter's Axe (weapon, 7%)")]),
+    ("easy", "priest", 41, "Tanaris", [Z("Tanaris", 100, 2, 0, 2.4), Z("Feralas", 73, 12, 15, 1.1)]),
+    ("easy", "hunter", 27, "Ashenvale", [Z("Thousand Needles", 82, 8, 15, 1), Z("Ashenvale", 100, 0, 0, 2, "Long Bow (ranged, 8%)"), Z("Hillsbrad", 79, 6, 15, 1.4)]),
+    ("easy", "warlock", 48, "Un'Goro Crater", [Z("Felwood", 77, 35, 10, 1), Z("Azshara", 71, 20, 15, 0.8), Z("Un'Goro Crater", 100, 3, 4, 2.2, "Dim Wand (ranged, 4%)")]),
+    ("class", "mage", 25, "Hillsbrad", [Z("Wetlands", 100, 45, 5, 2), Z("Hillsbrad", 96, 0, 5, 2)]),
+    ("class", "mage", 44, "Tanaris", [Z("Searing Gorge", 100, 70, 5, 1.6), Z("Tanaris", 93, 5, 6, 2), Z("Feralas", 76, 5, 15, 1.2)]),
+    ("class", "warlock", 30, "Desolace", [Z("Duskwood", 98, 0, 5, 1.8), Z("Desolace", 100, 0, 5, 1.8, "Silk Hood (head, 5%)", "Bone Wand (ranged, 4%)")]),
+    ("class", "priest", 35, "Arathi Highlands", [Z("Arathi Highlands", 97, 0, 6, 1.8, "Prayer Robe (chest, 8%)"), Z("Badlands", 100, 5, 6, 1.8), Z("Alterac Mountains", 95, 5, 6, 1.7)]),
+    ("class", "paladin", 25, "Wetlands", [Z("Duskwood", 98, 5, 5, 2), Z("Wetlands", 100, 0, 5, 2, "Heavy Maul (weapon, 10%)")]),
+    ("class", "warrior", 38, "Dustwallow Marsh", [Z("Swamp of Sorrows", 100, 50, 7, 1.7), Z("Dustwallow Marsh", 95, 5, 7, 1.7), Z("Badlands", 94, 30, 7, 1.6)]),
+    ("class", "rogue", 22, "Stonetalon", [Z("Stonetalon", 96, 0, 6, 1.5, "Thin Blade (weapon, 9%)"), Z("Ashenvale", 100, 5, 6, 1.5)]),
+    ("class", "druid", 52, "Felwood", [Z("Felwood", 97, 3, 5, 2, "Bark Tunic (chest, 5%)"), Z("Winterspring", 98, 28, 5, 2), Z("Burning Steppes", 100, 40, 5, 2)]),
+    ("class", "mage", 55, "Western Plaguelands", [Z("Burning Steppes", 100, 80, 5, 2), Z("Western Plaguelands", 92, 4, 5, 2, "Pale Cord (waist, 2%)")]),
+    ("trap", "warlock", 24, "Ashenvale", [Z("Ashenvale", 100, 5, 2, 2), Z("Wetlands", 74, 60, 14, 0.6, "Shiny Wand (ranged, 9%)")]),
+    ("trap", "paladin", 40, "Stranglethorn Vale", [Z("Badlands", 75, 45, 12, 0.7, "Great Mace (weapon, 9%)"), Z("Stranglethorn Vale", 100, 0, 3, 2.6)]),
+    ("trap", "hunter", 33, "Hillsbrad", [Z("Desolace", 71, 40, 15, 0.8, "Fine Gun (ranged, 7%)"), Z("Hillsbrad", 100, 3, 5, 1.6), Z("Thousand Needles", 90, 25, 8, 1.2)]),
+    ("trap", "mage", 18, "Darkshore", [Z("Loch Modan", 72, 0, 0, 0.4), Z("Darkshore", 100, 0, 9, 2.8)]),
+    ("trap", "shaman", 46, "Tanaris", [Z("The Hinterlands", 73, 5, 1, 0.5), Z("Feralas", 86, 35, 15, 1.4, "Storm Mail (chest, 6%)"), Z("Tanaris", 100, 5, 7, 2.3)]),
+]
+
+
+def main():
+    for model in sys.argv[1:] or ["phi4-mini"]:
+        llm = {"model": model, "url": URL, "keep_alive": "5m"}
+        G.ask(llm, dict(zip(("class", "level", "style", "school", "zones"), ("mage", 20, "caster", "fire", CASES[1][4]))))
+        right, asked, first, said, true, lost, start = {}, {}, 0, 0, 0, 0, time.time()
+        for kind, cls, level, good, zones in CASES:
+            for turn in range(len(zones)):
+                order = zones[turn:] + zones[:turn]
+                style, school = STYLE.get(cls, ("melee", "physical"))
+                try:
+                    at, why = G.ask(llm, {"class": cls, "level": level, "style": style, "school": school, "zones": order})
+                except ValueError as ex:
+                    print("  no answer:", ex)
+                    at, why = 0, []
+                asked[kind] = asked.get(kind, 0) + 1
+                right[kind] = right.get(kind, 0) + (order[at]["name"] == good)
+                first += at == 0
+                said, true = said + len(why), true + len(G.true_reasons(order[at], why))
+                lost += 100 - order[at]["xp"] / 200
+                if order[at]["name"] != good:
+                    print(f"  {kind}, {cls} {level}: wanted {good}, got {order[at]['name']} (position {at + 1} of {len(order)})")
+        n = sum(asked.values())
+        print(f"{model}: {sum(right.values())}/{n} right (" + ", ".join(f"{k} {right[k]}/{asked[k]}" for k in asked) + "), "
+              f"{true}/{said} reasons true, first zone taken {first}/{n}, {lost / n:.1f}% XP given up on average, "
+              f"{(time.time() - start) / n:.1f}s each")
+
+
+if __name__ == "__main__":
+    main()
