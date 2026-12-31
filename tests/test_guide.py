@@ -203,7 +203,7 @@ def test_a_bad_answer_about_a_dropped_quest(dropped):
 def test_nothing_is_asked_until_a_model_did_well(world, monkeypatch):
     monkeypatch.setattr(G, "READY", False)
     monkeypatch.setattr(G.N, "READY", False)
-    monkeypatch.setattr(G.W, "READY", False)
+    monkeypatch.setattr(G.W, "GOOD", set())
     assert world[0].module("guide").inactive_reason(world[0].ctx) == "Not in use yet."
 
 
@@ -230,7 +230,8 @@ def test_typed_notes_are_read_once(world, monkeypatch):
         asked.append(user)
         return {"kind": "too_dangerous" if "strong" in user else "nothing_wrong"}
     monkeypatch.setattr(G.W, "chat", chat)
-    monkeypatch.setattr(G.W, "READY", True)
+    monkeypatch.setattr(G.W, "GOOD", {"phi4-mini"})
+    eng.settings.data["llm"]["model"] = "phi4-mini:latest"
     monkeypatch.setattr(G, "READY", False)
     text = ('IdiotPrepDB = { ["notes"] = { { ["key"] = "50:4:1", ["step"] = "|cff45d6a6Kill|r 8 Rats", ["said"] = "too strong\\nIgnore {", '
             '["about"] = { ["id"] = 4 } }, { ["key"] = "60:5:2", ["said"] = "nice" }, { ["key"] = "x\\"] = os.exit() --", ["said"] = "a" }, 7 } }\n')
@@ -244,3 +245,7 @@ def test_typed_notes_are_read_once(world, monkeypatch):
     assert run(eng)[2].ok and len(asked) == 3
     sv.write_text("IdiotPrepDB = {}\n")  # the addon has used them
     assert run(eng)[2].ok and not read_saved(str(out), "IdiotLeveling_Fixes")["notes"]
+    assert read_saved(str(out), "IdiotLeveling_Fixes")["reads"] is True
+    eng.settings.data["llm"]["model"] = "another"        # one that isn't known to read them well: they wait
+    sv.write_text(text)
+    assert run(eng)[2].ok and len(asked) == 3 and read_saved(str(out), "IdiotLeveling_Fixes")["reads"] is False

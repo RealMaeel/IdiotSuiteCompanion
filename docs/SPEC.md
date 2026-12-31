@@ -236,7 +236,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   characters too where it's a fact about the quest, and the last pick can be undone in the same menu; "Bring back" in the guide window takes all of
   them back. A quest that's too hard comes back two levels later; said for casters or melee it only goes for characters of that kind. One that's fine
   with world buffs is in the route from the level it was said at while such a buff lasts another five minutes, comes sooner than the rest, and its step names the buff. "Something else..." takes a typed note. The companion's local LLM (`modules/guide_words.py`) sorts it into one of those entries or none,
-  after a /reload, and the addon applies it at the next login or /reload and says how it was read. `tests/try_guide_words_llm.py` scores a model.
+  reading it twice in different ways and only going by what both say,
+  after a /reload, and the addon applies it at the next login or /reload and says how it was read. `tests/try_guide_words_llm.py` scores a model,
+  and only models that did well there are used (`GOOD` in guide_words.py; phi4-mini isn't one). With another model, or none, the menu doesn't offer typed notes.
 - **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
   game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game

@@ -434,6 +434,12 @@ function L.Write(text, about, step)
     return true
 end
 
+-- Does the companion have an AI that can read them?
+function L.Reads()
+    local file = IdiotLeveling_Fixes
+    return type(file) == "table" and file.format == 1 and file.reads == true
+end
+
 -- What the AI made of this character's notes. Called when there is a plan to correct.
 function L.ReadNotes()
     local file, list = IdiotLeveling_Fixes, IdiotPrepDB.notes

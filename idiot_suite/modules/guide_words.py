@@ -9,7 +9,9 @@ import re
 from .gear_advice import chat
 
 MOST = 30
-READY = False    # off until a model has done well in tests/try_guide_words_llm.py
+# The models that did well in tests/try_guide_words_llm.py: on 42 notes that weren't used to word the question, qwen3.5:4b got 36 right and
+# would have changed the wrong thing once (39 and 3 when asked only once). phi4-mini: 30 and 2, too few.
+GOOD = {"qwen3.5:4b"}
 # what the model chooses from: { its name for it: (entry of the menu, what it is) }
 KINDS = {
     "wrong_place": ("where", 'the monster, item or person isn\'t there, or is somewhere else: "no boars around this spot", '
@@ -36,6 +38,11 @@ _LEVELS = re.compile(r"\blevels? (?:above|over|higher)|\bhigher level\b|\btoo lo
 _WHO = r"\b(?:for|as|on|a|my) (?:a |an |any |my |us |me as a )?(?:squishy |low |lowbie )?"
 _CASTER = re.compile(_WHO + r"(?:casters?|clothies|clothie|mages?|warlocks?|locks?|priests?)\b", re.I)
 _MELEE = re.compile(_WHO + r"(?:melee|warriors?|rogues?)\b", re.I)
+
+
+def ready(llm):
+    """Can the model that is chosen now read notes?"""
+    return str(llm.get("model") or "").strip().lower().removesuffix(":latest") in GOOD
 
 
 def _line(v, most):

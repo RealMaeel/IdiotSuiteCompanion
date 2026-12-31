@@ -616,7 +616,7 @@ end
 -- what can be said about a step
 local function StepMenu(owner, line)
     local L = ns.Learn
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return AskNote(line) end
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return L.Reads() and AskNote(line) end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("What's wrong with this step?")
         for _, kind in ipairs(L.Choices(line)) do
@@ -627,7 +627,7 @@ local function StepMenu(owner, line)
                 root:CreateButton(L.WORDS[kind], function() L.Say(kind, L.About(line)) end)
             end
         end
-        root:CreateButton("Something else...", function() AskNote(line) end)
+        if L.Reads() then root:CreateButton("Something else...", function() AskNote(line) end) end
         if L.last then
             root:CreateDivider()
             root:CreateButton(("Undo: %s, %s"):format(L.last.name, L.WORDS[L.last.kind]:lower()), L.Undo)

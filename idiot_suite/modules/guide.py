@@ -144,7 +144,7 @@ class Guide(Module):
     run_while_wow_open = True    # saved data is written at logout or /reload, and the picks are only read then
 
     def inactive_reason(self, ctx):
-        return super().inactive_reason(ctx) if READY or N.READY or W.READY else "Not in use yet."
+        return super().inactive_reason(ctx) if READY or N.READY or W.ready(ctx.settings.llm) else "Not in use yet."
 
     def _saved(self, ctx):
         found = [p for p in paths.saved_variables(ctx.wow_dir, ctx.settings.get("account"), self.addon + ".lua") if os.path.isfile(p)]
@@ -162,8 +162,8 @@ class Guide(Module):
         """Has the unclear quests judged and writes GuideFixes.lua. Returns how many corrections are new."""
         old, now = st.get("fixes") or {}, {}
         on = isinstance(db, dict) and db.get("guide") is not False
-        read, words = st.get("words") or {}, {}
-        for note in W.waiting(db.get("notes") if on and W.READY else None):
+        read, words, reads = st.get("words") or {}, {}, W.ready(ctx.settings.llm)
+        for note in W.waiting(db.get("notes") if on and reads else None):
             words[note["key"]] = read.get(note["key"]) or W.read(ctx.settings.llm, note)
         for note in N.unclear(db.get("learn") if on and N.READY else None):
             facts = json.dumps([ctx.settings.llm.get("model"), note], sort_keys=True)
@@ -171,18 +171,19 @@ class Guide(Module):
             if was.get("facts") != facts:
                 was = {"facts": facts, "say": N.decide(ctx.settings.llm, note)}
             now[str(note["id"])] = was
-        if now != old or words != read:
+        if now != old or words != read or reads != bool(st.get("reads")):
             with addons.LOCK:
-                atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), N.OUT), N.fixes_lua(now, words))
+                atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), N.OUT), N.fixes_lua(now, words, reads))
             st.set("fixes", now)
             st.set("words", words)
+            st.set("reads", reads)
         return (sum(1 for k, v in now.items() if v["say"] and (old.get(k) or {}).get("say") != v["say"])
                 + sum(1 for k, v in words.items() if v != "other" and k not in read))
 
     def run(self, ctx):
         st, say, sig = self.state(ctx), ctx.say(self.id), self._signature(ctx)
         db = read_saved(sig[0], "IdiotPrepDB") if sig[0] else None
-        if N.READY or W.READY:
+        if N.READY or W.ready(ctx.settings.llm):
             try:
                 fixed = self._notes(ctx, st, db)
             except (OSError, ValueError) as ex:

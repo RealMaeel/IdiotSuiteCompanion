@@ -270,6 +270,9 @@ do
   for _, r in ipairs(box.rows) do if r.shown and r.step and r.step.kind == "work" then row = r end end
   local step = row.step
   row.menu.scripts.OnClick()
+  check("typed notes aren't offered while no AI can read them", menu[#menu].text == "Leave it out")
+  IdiotLeveling_Fixes = { format = 1, reads = true }
+  row.menu.scripts.OnClick()
   check("each step has its menu", row.menu.shown and menu[1].text == "It isn't here" and menu[#menu].text == "Something else...", #menu)
   local hard
   for _, m in ipairs(menu) do if m.text == "Too hard" then hard = m.more end end

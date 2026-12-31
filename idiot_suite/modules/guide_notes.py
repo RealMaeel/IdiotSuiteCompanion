@@ -69,11 +69,12 @@ def decide(llm, n):
     return kind != "ordinary"
 
 
-def fixes_lua(fixes, words=()):
-    """fixes: {quest ID as text: {"say": True to leave it out}}; words: {key of a note: which entry of the step's menu it means}"""
+def fixes_lua(fixes, words=(), reads=False):
+    """fixes: {quest ID as text: {"say": True to leave it out}}; words: {key of a note: which entry of the step's menu it means};
+    reads: can the model read notes? Without that the addon doesn't offer to type any."""
     lines = ["-- Written by the Idiot Suite Companion: quests you dropped that the local AI found bad for leveling alone.",
              "-- Read at login or /reload; Idiot Leveling checks each against the quest data.",
-             f"IdiotLeveling_Fixes = {{ format = 1, generated = {int(time.time())}, quests = {{"]
+             f"IdiotLeveling_Fixes = {{ format = 1, generated = {int(time.time())}, reads = {str(reads).lower()}, quests = {{"]
     for qid in sorted(fixes, key=int):
         if fixes[qid]["say"]:
             lines.append(f'  [{int(qid)}] = "leave",')
