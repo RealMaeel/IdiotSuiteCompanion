@@ -61,19 +61,26 @@ def _dxgi_cards():
 
 
 def _ram():
+    """What is built in, in bytes."""
     import ctypes
-
-    class Mem(ctypes.Structure):
-        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(f"m{i}", ctypes.c_ulonglong) for i in range(7)]
-
-    m = Mem(size=ctypes.sizeof(Mem))
-    return int(m.m0) if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else 0
+    kb = ctypes.c_ulonglong()
+    return kb.value * 1024 if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) else 0
 
 
 def _screen():
+    """The main screen in real pixels, whatever Windows' display scaling is."""
     import ctypes
-    size = ctypes.windll.user32.GetSystemMetrics
-    return size(0), size(1)
+    from ctypes import wintypes
+    user, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+    user.GetDC.restype = wintypes.HDC
+    user.GetDC.argtypes = [wintypes.HWND]
+    user.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    gdi.GetDeviceCaps.argtypes = [wintypes.HDC, ctypes.c_int]
+    dc = user.GetDC(None)
+    try:
+        return gdi.GetDeviceCaps(dc, 118), gdi.GetDeviceCaps(dc, 117)      # DESKTOPHORZRES, DESKTOPVERTRES
+    finally:
+        user.ReleaseDC(None, dc)
 
 
 def read_pc():
@@ -146,7 +153,7 @@ def advise(pc, wow, models=None):
 
     if vram is None or ram is None:
         return say(models[0]["name"], False, "Windows didn't say enough about this PC, so this is the careful choice.")
-    if ram + 0.7 < MIN_RAM:     # Windows reports a little less than what is built in
+    if ram < MIN_RAM:
         return say(None, False, "This PC has little memory for an AI model. Everything else works without one.")
     left = vram - game_needs(wow, pc["screen"])
     for m in models:
@@ -158,7 +165,7 @@ def advise(pc, wow, models=None):
             return say(m["name"], False, f"{m['name']} fits on your graphics card, but not beside WoW: it needs about {m['gpu']:.0f} GB "
                                          f"and WoW leaves about {max(0, left):.0f}. So it works after you log out.")
     for m in models:
-        if ram + 0.7 >= m["ram"]:
+        if ram >= m["ram"]:
             return say(m["name"], False, f"Your graphics card is too small for {m['name']}, so the processor runs it: slowly, and only "
                                          "after you log out.")
     return say(None, False, "This PC is too small for an AI model that works well here. Everything else works without one.")

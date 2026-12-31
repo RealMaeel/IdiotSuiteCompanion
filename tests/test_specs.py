@@ -9,7 +9,7 @@ CONFIG = ('SET graphicsQuality "7"\nSET RAIDgraphicsQuality "4"\nSET GxWindowedR
           'SET RenderScale "1"\n')
 
 
-def pc(vram, ram=15.7, screen=(1920, 1200), card="Card"):
+def pc(vram, ram=16, screen=(1920, 1200), card="Card"):
     return {"card": card, "vram": vram, "ram": ram, "screen": screen}
 
 
@@ -41,8 +41,8 @@ def test_advice_per_pc(tmp_path):
     assert S.advise(pc(6), dict(w, quality=1, scale=0.5))["playing"]        # low settings give room
     a = S.advise(pc(0.1), w)                                                # built-in graphics
     assert a["model"] == "phi4-mini" and "slowly" in a["why"] and "0 GB" not in a["facts"]
-    assert S.advise(pc(0.1, ram=7.8), w)["model"] is None
-    assert S.advise(pc(8, ram=3.9), w)["model"] is None
+    assert S.advise(pc(0.1, ram=8), w)["model"] is None
+    assert S.advise(pc(8, ram=4), w)["model"] is None
     a = S.advise(pc(None, card=""), w)                                      # unknown: the careful choice
     assert (a["model"], a["playing"]) == ("phi4-mini", False)
 
@@ -55,7 +55,7 @@ def test_best_model_that_fits_beside_the_game(tmp_path):
     assert pick(8) == ("mid", True)
     assert pick(6) == ("small", True)
     assert pick(4) == ("mid", False)
-    assert pick(0.1, ram=7.8) == ("small", False)
+    assert pick(0.1, ram=8) == ("small", False)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="asks Windows")
