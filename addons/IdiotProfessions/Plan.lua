@@ -376,13 +376,21 @@ function ns.RefreshPlan()
     win.hint:SetText(sending and not ns.mailOpen and "Go to a mailbox to send." or "")
 end
 
+function ns.TurnOnPlan(on)
+    IdiotStashDB.shopPlan = on
+    if not on and win then win:Hide() end
+    ns.NotifySoon()
+end
+
 function ns.TogglePlan(show)
+    if IdiotStashDB.shopPlan == false then return IdiotSuiteButton.SayOff("The shopping plan") end
     if not win then Build() end
     if show == nil then show = not win:IsShown() end
     win:SetShown(show)
 end
 
 function ns.MailOpened()
+    if IdiotStashDB.shopPlan == false then return end
     local wanted = #ns.ToSend() > 0
     for _, e in ipairs(ns.ShareOut()) do
         if e.plan.guid == UnitGUID("player") then
@@ -417,6 +425,7 @@ f:SetScript("OnEvent", function(_, event, a, b, c)
         if b or #IdiotStashDB.plans == 0 then return end  -- a /reload
         C_Timer.After(5, function()
             if ns.reminded then return end
+            if IdiotStashDB.shopPlan == false then return end
             ns.reminded = true
             ns.RecordOwn()
             local text = ns.Reminder()
@@ -428,7 +437,7 @@ f:SetScript("OnEvent", function(_, event, a, b, c)
         lastCast = b
         p.made = p.made + 1
         if p.made >= p.want then
-            ns.Print(("plan finished: %d x %s."):format(p.want, p.name))
+            if IdiotStashDB.shopPlan ~= false then ns.Print(("plan finished: %d x %s."):format(p.want, p.name)) end
             ns.EndPlan(p)
         end
         ns.NotifySoon()

@@ -203,7 +203,7 @@ local liveFrame = CreateFrame("Frame")
 local okReg = pcall(liveFrame.RegisterEvent, liveFrame, "COMBAT_LOG_EVENT_UNFILTERED")
 L.liveRegistered = okReg
 liveFrame:SetScript("OnEvent", function()
-  if not ns.db or L.liveBlocked then return end
+  if not ns.db or not ns.db.settings.enabled or L.liveBlocked then return end
   if not CombatLogGetCurrentEventInfo then L.liveBlocked = true; return end
   local ok, err = pcall(function() L.OnCombatEvent(CombatLogGetCurrentEventInfo()) end)
   if not ok then L.liveBlocked = true end

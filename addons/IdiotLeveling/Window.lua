@@ -407,6 +407,12 @@ SlashCmdList.IDIOTPREP = function(msg)
     local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(%S*)")
     if cmd == "bars" then return ns.Plates.Command(rest) end
     if cmd == "options" or cmd == "settings" then return ns.OpenOptions() end
+    if IdiotPrepDB.shopping == false then return IdiotSuiteButton.SayOff("Shopping lists by zone") end
     if not win then Build() end
     win:SetShown(not win:IsShown())
+end
+
+function ns.TurnOnShopping(on)
+    IdiotPrepDB.shopping = on
+    if not on and win then win:Hide() end
 end

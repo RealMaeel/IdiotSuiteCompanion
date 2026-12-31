@@ -116,8 +116,10 @@ class Shared(Module):
         at = os.path.getmtime(p) if p else 0
         for doc, (part, var, out, items) in DOCS.items():
             db = read_saved(p, var) if p else None
-            if db is None:  # not played here yet, or being written right now
-                never = never_saved(p, var)
+            # a part the move into the new addons turned off has nothing but that in its file until you play
+            unplayed = db is not None and set(db) == {"parts"}
+            if db is None or unplayed:  # not played here yet, or being written right now
+                never = unplayed or never_saved(p, var)
                 if never and os.path.isdir(paths.addon_dir(ctx.wow_dir, ADDON)) and c.live(doc):
                     first = [paths.SUITE_ADDONS[ADDON]]
                 if never:

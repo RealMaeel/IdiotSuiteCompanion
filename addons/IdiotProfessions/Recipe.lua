@@ -243,7 +243,7 @@ function ns.RefreshRecipe()
     panel.title:SetText(plan and "Cheapest next" or "Where to get it")
     panel.swap:SetText(plan and "This recipe" or "Cheapest next")
     for _, w in ipairs({ panel.less, panel.count, panel.more }) do w:SetShown(not plan) end
-    panel.plan:SetShown(not plan and #needs > 0)
+    panel.plan:SetShown(not plan and #needs > 0 and IdiotStashDB.shopPlan ~= false)
     panel.plan:SetText(not p and "Start plan" or left ~= times and "Update plan" or "Show plan")
     local y = plan and 34 or 60
     for i, m in ipairs(needs) do

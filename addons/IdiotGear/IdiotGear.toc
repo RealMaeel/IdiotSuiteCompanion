@@ -6,6 +6,7 @@
 ## OptionalDeps: Pawn
 ## SavedVariables: IdiotCheckGearDB, IdiotSuiteButtonDB
 
+IdiotSuiteButton.lua
 GearWeights.lua
 Talents.lua
 Core.lua
@@ -13,4 +14,4 @@ Pawn.lua
 SetBonus.lua
 Picks.lua
 Options.lua
-IdiotSuiteButton.lua
+Parts.lua

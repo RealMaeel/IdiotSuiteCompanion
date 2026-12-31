@@ -626,6 +626,19 @@ for _, r in ipairs(ns.planWin.rows) do if r:IsShown() and r.plan then r.done:_On
 check("plan: End ends it", #IdiotStashDB.plans == 0)
 table.insert(IdiotStashDB.plans, { guid = "P-2", recipe = 1, name = "x", want = 1, made = 0, mats = {} })
 
+-- the shopping plan turned off: nothing pops up, and it's all there once it's back on
+local off
+IdiotSuiteButton = { SayOff = function(n) off = n end }
+ns.StartPlan(200, 1, "Widget"); ns.TogglePlan(true); Settle()
+ns.TurnOnPlan(false); Settle()
+check("plan off: its window closes", not ns.planWin:IsShown())
+SlashCmdList.IDIOTSTASH("plan"); Mail("MAIL_SHOW")
+check("plan off: no window at the mailbox or by command", not ns.planWin:IsShown() and off == "The shopping plan", off)
+check("plan off: no button at recipes", ns.panel.plan:IsShown() == false)
+Mail("MAIL_CLOSED"); ns.TurnOnPlan(true); Settle(); ns.TogglePlan(true)
+Has("plan on again: still there", "1 x Widget")
+ns.EndPlan(ns.PlanFor(200)); Settle()
+
 SlashCmdList.IDIOTSTASH("forget Pim Vale"); Settle()
 check("a forgotten character's plans go too", #IdiotStashDB.plans == 0)
 check("forget a character", IdiotStashDB.chars["P-2"] == nil and #ns.Others(1) == 1)

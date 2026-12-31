@@ -273,5 +273,13 @@ ns.Scan(); Settle()
 check("race masks past 32 bits don't crash or match", find("Warriors") ~= nil and not find("Horde Only"))
 check("money", ns.Money(12345) == "1g 23s" and ns.Money(50) == "50c" and ns.Money(20000) == "2g")
 
+local off
+IdiotSuiteButton = { SayOff = function(n) off = n end }
+ns.TurnOnShopping(false)
+SlashCmdList.IDIOTPREP("")
+check("shopping lists turned off: the command only says so", off == "Shopping lists by zone", off)
+ns.TurnOnShopping(true); off = nil
+check("and back on", pcall(SlashCmdList.IDIOTPREP, "") and off == nil)
+
 io.write(fails == 0 and "ALL PASS\n" or (fails .. " FAILED\n"))
 os.exit(fails == 0 and 0 or 1)
