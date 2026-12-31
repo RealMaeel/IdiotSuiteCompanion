@@ -1078,7 +1078,7 @@ function R.Progress(plan, zone)
     local done, all = 0, 0
     for _, q in ipairs(ours) do
         if C_QuestLog.IsQuestFlaggedCompleted(q.id) then done, all = done + 1, all + 1
-        elseif not (plan.skip and plan.skip[q.id] or q.leave) then
+        elseif not (plan.skip and plan.skip[q.id] or q.leave or q.aside) then
             local other = false                                          -- the other choice was taken
             for _, x in ipairs(q.exclusive or {}) do other = other or C_QuestLog.IsQuestFlaggedCompleted(x) end
             if not other then all = all + 1 end
