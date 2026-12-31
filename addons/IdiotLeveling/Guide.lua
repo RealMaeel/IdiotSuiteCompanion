@@ -176,6 +176,7 @@ function G.Update()
         local s = ns.Route.Start(plan)
         G.from, G.inside = s.pos, ns.Route.HereZone(plan)
         if G.inside ~= first.zone then ns.Route.Arrive(s, first.zone) end
+        s.way = first.way
         s.aim = first.stops[1]                                          -- what you're on your way to
         stay = ns.Route.BestStay(plan, s, first.zone, breathe)
     end, function(err)
@@ -405,6 +406,9 @@ function G.BoxLines(stop, stay)
             .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "") }
     end
     if after then out[#out + 1] = { T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" } end
+    if stay.putoff and stay.stops[1] == stop then
+        out[#out + 1] = { T.dim .. ("Wait with %s: more quests open for that area first"):format(stay.putoff[1].name) .. "|r" }
+    end
     local later = notes.later
     if later[1] and not (after and after.trip) then
         out[#out + 1] = { T.dim .. "Hand in later: " .. later[1] .. (#later > 1 and (" and %d more"):format(#later - 1) or "") .. "|r" }
