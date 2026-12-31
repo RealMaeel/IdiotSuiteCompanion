@@ -142,7 +142,8 @@ local LIB = {
 local contract
 local ns = {}
 dofile("addon-shared/IdiotSuiteStyle.lua")
-for _, file in ipairs({ "Core.lua", "Quests.lua", "Window.lua" }) do assert(loadfile(DIR .. "/" .. file))("IdiotLeveling", ns) end
+time, GetTime = time or os.time, GetTime or os.clock
+for _, file in ipairs({ "IdiotSuiteSynced.lua", "Core.lua", "Quests.lua", "Window.lua" }) do assert(loadfile(DIR .. "/" .. file))("IdiotLeveling", ns) end
 local ev = frames[2]  -- the first is for the nameplates (plates_tests.lua)
 ev:_OnEvent("ADDON_LOADED", "IdiotLeveling")
 

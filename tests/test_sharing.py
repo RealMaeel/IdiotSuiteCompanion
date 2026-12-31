@@ -452,3 +452,19 @@ def test_off_by_default_and_bad_folders(pcs, tmp_path):
     assert "doesn't exist" in folder_problem(str(tmp_path / "nope"), str(a.wow), str(a.data))
     # picking our own folder inside the synced one works too
     assert sharing.shared_dir(str(a.drive / sharing.FOLDER)) == sharing.shared_dir(str(a.drive))
+
+
+@needs_lua
+def test_topic_words_taught_on_both_are_put_together(pcs):
+    a, b = pcs
+    a.play(START), b.play(START)
+    a.share(START + 1), b.share(START + 2)
+    a.sync(), b.sync(), a.sync(), b.play(START + 50), b.sync(), a.sync()
+    a.play(START + 100, "ns.db.topics.sports.tokens.touchdown = { 3, 1 }; ns.db.topics.sports.tokens.puck = { 1, 0 }")
+    b.play(START + 200, "ns.db.topics.sports.tokens.touchdown = { 1, 2 }; ns.db.topics.sports.tokens.goalie = { 1, 0 }")
+    for i in range(3):
+        a.sync(), b.sync(), a.sync()
+        a.play(START + 300 + i), b.play(START + 300 + i)
+    for pc in (a, b):
+        words = pc.filter()["topics"]["sports"]["tokens"]
+        assert (words["touchdown"], words["puck"], words["goalie"]) == ([3, 2], [1, 0], [1, 0])

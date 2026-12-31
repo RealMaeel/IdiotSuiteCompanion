@@ -2,6 +2,7 @@
 -- with the skill it was made at, for all characters together. The guide starts from its own estimate and moves away from
 -- it as results add up, so a few lucky or unlucky crafts change little.
 -- IdiotStashDB.skillups = { [recipe] = { [skill] = { crafts, points } } }
+-- IdiotProfessions_OtherCrafts is the same from your other computers (SyncedCrafts.lua), counted along but never saved here.
 local _, ns = ...
 
 local TRUST = 10         -- the estimate counts as much as this many skill points that went exactly as expected
@@ -69,17 +70,19 @@ local function Tally()
     if seen then return seen end
     seen = { crafts = 0 }
     for c = 0, 2 do seen[c] = { all = { 0, 0 } } end
-    for id, skills in pairs(IdiotStashDB and IdiotStashDB.skillups or {}) do
-        local r = ns.FindRecipe(id)
-        for skill, n in pairs(r and skills or {}) do
-            local group = seen[ns.SkillColor(r, skill)]
-            if group then
-                local mine = group[id] or { 0, 0, 0 }
-                group[id] = mine
-                local expected = n[1] * Base(r, skill)
-                mine[1], mine[2], mine[3] = mine[1] + n[2], mine[2] + expected, mine[3] + n[1]
-                group.all[1], group.all[2] = group.all[1] + n[2], group.all[2] + expected
-                seen.crafts = seen.crafts + n[1]
+    for _, all in ipairs({ IdiotStashDB and IdiotStashDB.skillups or {}, type(IdiotProfessions_OtherCrafts) == "table" and IdiotProfessions_OtherCrafts or {} }) do
+        for id, skills in pairs(all) do
+            local r = ns.FindRecipe(id)
+            for skill, n in pairs(r and skills or {}) do
+                local group = seen[ns.SkillColor(r, skill)]
+                if group then
+                    local mine = group[id] or { 0, 0, 0 }
+                    group[id] = mine
+                    local expected = n[1] * Base(r, skill)
+                    mine[1], mine[2], mine[3] = mine[1] + n[2], mine[2] + expected, mine[3] + n[1]
+                    group.all[1], group.all[2] = group.all[1] + n[2], group.all[2] + expected
+                    seen.crafts = seen.crafts + n[1]
+                end
             end
         end
     end

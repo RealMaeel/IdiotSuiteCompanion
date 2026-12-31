@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QHBoxLayout
 
 from ..core import github_addons as GA
 from ..core import library as L
+from ..core import samefiles
 
 ELSEWHERE = "Update elsewhere"
 ELSEWHERE_TIP = ("The companion doesn't know a GitHub page for this addon, so update it where you got it, for example "
@@ -26,6 +27,16 @@ SAME_ASK = (
     "{name} will use the same settings on all your computers that compare addons. What you change on one shows on the "
     "others once WoW has closed on both and your sync app has caught up.\n\nIf the settings differ now, you'll be asked "
     "which ones to keep. Go ahead?")
+SAME_ALL_ASK = (
+    "Every addon will have the same version and the same settings on all your computers that have this on. The companion "
+    "copies them through your shared folder:\n\n"
+    "- An addon or a newer version that only one PC has goes to the others\n"
+    "- The settings of all addons, which can hold what an addon recorded, such as character names, gold or other players' "
+    "names. Addons that save your chat keep their settings to themselves\n"
+    "- Which addons are turned on for each character\n\n"
+    "It all happens while WoW is closed, and what gets replaced is backed up first. If you remove an addon on one PC, the others "
+    "ask before they do the same.\n\n"
+    "Turn this on on your other PC too. If settings differ then, you pick once which PC's to keep. Go ahead?")
 AUTO_ASK = ("Once a day, with WoW closed, the companion will ask GitHub for new versions of the addons marked "
             "\"GitHub\", and download and install them. The version you had is kept, so you can go back.\n\nGo ahead?")
 
@@ -96,6 +107,7 @@ class LibraryView(QWidget):
         self.add_btn = self._button(row, "Add from GitHub...", lambda: self.add())
         self.back_btn = self._button(row, "Put back...", lambda: self.put_back())
         self.compare_btn = self._button(row, "Compare my computers...", lambda: self.compare())
+        self.same_all_btn = self._button(row, "Same addons on all PCs...", lambda: self.toggle_all())
         row.addStretch(1)
         lay.addLayout(row)
         self.auto = QCheckBox("Update addons from GitHub once a day, while WoW is closed")
@@ -131,7 +143,8 @@ class LibraryView(QWidget):
         ctx, st = self.eng.ctx, self.mod.state(self.eng.ctx)
         on = self.comparing()
         key = repr([self.wow, L.stamp(self.wow) if self.wow else 0, on, ctx.sharing.version("addons"),
-                    ctx.sharing.version("settings"), [st.get(k) for k in ("clashes", "waiting", "problems", "picks")],
+                    ctx.sharing.version("settings"), [st.get(k) for k in ("clashes", "waiting", "problems", "picks", "gone", "want", "coming", "bad", "cant")],
+                    self.mod.same_on(ctx), ctx.sharing.reachable(),
                     self.cfg.get("github"), sorted((a, r["tag"]) for a, r in self.found.items()), sorted(self.bad)])
         if key == self._drawn and not force:
             return
@@ -140,7 +153,7 @@ class LibraryView(QWidget):
         self.pcs = self.mod.computers(ctx)[:3] if on else []
         self.rows = self._rows()
         self._fill()
-        self._clashes(st.get("clashes") or {} if on else {})
+        self._clashes(st.get("clashes") or {} if on else {}, samefiles.asked(ctx, st, self.lib) if self.mod.same_on(ctx) else {})
         self._buttons()
 
     def _updates(self, aid, sources):
@@ -207,27 +220,61 @@ class LibraryView(QWidget):
         lines = [f"{_count(len(self.lib), 'addon')} on this PC, not counting the Idiot Suite."]
         if self.comparing():
             lines += self.lines or ["Nothing from another computer yet. Turn on Compare my computers there too."]
+        if self.mod.same_on(self.eng.ctx):
+            lines += self._same_lines()
         self.info.setText("\n".join(lines) if self.wow else "Set your WoW Forever folder in Settings first.")
 
-    def _clashes(self, clashes):
+    def _same_lines(self):
+        """How far keeping everything the same is."""
+        ctx, st = self.eng.ctx, self.mod.state(self.eng.ctx)
+        if not ctx.sharing.reachable():
+            return ["The shared folder isn't there right now, so nothing is copied. Is your sync app running?"]
+        coming = {}
+        for _, _, name, pc in st.get("coming") or []:
+            coming.setdefault(pc, []).append(name)
+        lines = [f"On the way from {pc}: {', '.join(names)}. " + ("They go in once WoW is closed." if len(names) > 1 else
+                                                                 "It goes in once WoW is closed.") for pc, names in sorted(coming.items())]
+        name = lambda aid: self.lib[aid]["name"] if aid in self.lib else aid
+        lines += [f"Couldn't take over {name(aid)}: {b['text']}" for aid, b in sorted((st.get("bad") or {}).items())]
+        lines += [f"Can't be copied to your other computers: {name(aid)}, because {why}" for aid, why in sorted((st.get("cant") or {}).items())]
+        own = [name(aid) for aid, p in sorted((st.get("problems") or {}).items()) if "chat" in p]
+        if own:
+            lines.append(f"Settings that stay on each PC, because they hold your chat: {', '.join(own)}.")
+        return lines or ["Your addons are kept the same on all PCs that have this on."]
+
+    def _card(self, text, buttons):
+        card = QFrame()
+        card.setFrameShape(QFrame.StyledPanel)
+        v = QVBoxLayout(card)
+        v.addWidget(_wrap(text))
+        row = QHBoxLayout()
+        for label, fn in buttons:
+            self._button(row, label, fn)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.clash_box.addWidget(card)
+        self.clash_cards.append(card)
+
+    def _clashes(self, clashes, removed=None):
         for card in self.clash_cards:
             self.clash_box.removeWidget(card)
             card.hide()
             card.deleteLater()
         self.clash_cards = []
-        for aid, c in sorted(clashes.items()):
-            card = QFrame()
-            card.setFrameShape(QFrame.StyledPanel)
-            v = QVBoxLayout(card)
-            v.addWidget(_wrap(f"{c['name']}: its settings changed on more than one computer. Which should all of them use?"))
-            row = QHBoxLayout()
-            self._button(row, f"This PC's ({_day(c['at'])})", lambda a=aid: self.settle(a, None))
-            for cid, o in c["with"].items():
-                self._button(row, f"{o['name']}'s ({_day(o['at'])})", lambda a=aid, i=cid: self.settle(a, i))
-            row.addStretch(1)
-            v.addLayout(row)
-            self.clash_box.addWidget(card)
-            self.clash_cards.append(card)
+        for aid, r in sorted((removed or {}).items()):
+            self._card(f"{r['name']} was removed on {r['computer']}. Remove it here too?",
+                       [("Remove here too", lambda a=aid: self.remove(a)), ("Keep it on all PCs", lambda a=aid: self.keep(a))])
+        if len(clashes) > 1:
+            pcs = {i: o["name"] for c in clashes.values() for i, o in c["with"].items()}
+            names = ", ".join(c["name"] for _, c in sorted(clashes.items()))
+            self._card(f"{len(clashes)} addons have different settings on your computers. Which PC's should all of them use?\n{names}",
+                       [("This PC's", lambda: self.settle_all(None)),
+                        *((f"{n}'s", lambda i=i: self.settle_all(i)) for i, n in sorted(pcs.items(), key=lambda x: x[1]))])
+        # one by one as well, unless that would fill the page
+        for aid, c in sorted(clashes.items()) if len(clashes) <= 2 else ():
+            self._card(f"{c['name']}: its settings changed on more than one computer. Which should all of them use?",
+                       [(f"This PC's ({_day(c['at'])})", lambda a=aid: self.settle(a, None)),
+                        *((f"{o['name']}'s ({_day(o['at'])})", lambda a=aid, i=cid: self.settle(a, i)) for cid, o in c["with"].items())])
 
     def _picked(self):
         items = self.table.selectedItems()
@@ -255,6 +302,7 @@ class LibraryView(QWidget):
         for b in (self.check_btn, self.all_btn, self.add_btn, self.back_btn):
             b.setEnabled(bool(self.wow) and not busy)
         self.compare_btn.setText("Stop comparing" if on else "Compare my computers...")
+        self.same_all_btn.setText("Stop keeping them the same" if self.mod.same_on(self.eng.ctx) else "Same addons on all PCs...")
 
     # ------------------------------------------------------------ work in the background
     def _start(self, fn, done):
@@ -374,18 +422,19 @@ class LibraryView(QWidget):
             self._say(f"Installed {got.name} {got.version}.")
 
     # ------------------------------------------------------------ removing and putting back
-    def remove(self):
-        a = self.lib.get(self.selected)
+    def remove(self, aid=None):
+        aid = aid or self.selected
+        a = self.lib.get(aid)
         if not a:
             return False
-        needed = L.needed_by(self.lib, self.selected)
+        needed = L.needed_by(self.lib, aid)
         text = (f"Remove {a['name']} from this PC? A copy is kept, so Put back brings it back, and its settings stay.")
         if needed:
             text += f"\n\nThese need it and will stop working: {', '.join(needed)}."
         if not self._ask("Remove this addon?", text):
             return False
         try:
-            L.remove(self.wow, self.eng.data_dir, self.selected)
+            L.remove(self.wow, self.eng.data_dir, aid)
         except L.LibraryError as e:
             self._say(f"Couldn't remove {a['name']}: {e}")
             return False
@@ -433,6 +482,30 @@ class LibraryView(QWidget):
         self.refresh(force=True)
         return True
 
+    def toggle_all(self):
+        ctx = self.eng.ctx
+        if self.mod.same_on(ctx):
+            self.mod.turn(ctx, True)
+            self.msg.setText("Off. This PC keeps the addons and settings it has now.")
+        elif not ctx.sharing.on():
+            self.msg.setText("First pick a shared folder in Settings, under Share between your computers.")
+            return False
+        elif self._ask("Same addons on all PCs?", SAME_ALL_ASK):
+            self.mod.turn(ctx, True, same=True)
+            self.msg.setText("On. Turn it on in the companion on your other PC too, and keep both open until they're done.")
+        else:
+            return False
+        self.eng.runner.sync_now()
+        self.refresh(force=True)
+        return True
+
+    def keep(self, aid):
+        samefiles.keep(self.mod.state(self.eng.ctx), aid)
+        self.msg.setText(f"{self.lib[aid]['name']} goes back to your other computers.")
+        self.eng.runner.sync_now()
+        self.refresh(force=True)
+        return True
+
     def toggle_same(self):
         ctx, aid = self.eng.ctx, self.selected
         now = self.mod.picks(ctx).get(aid)
@@ -447,9 +520,15 @@ class LibraryView(QWidget):
         self.refresh(force=True)
         return True
 
+    def settle_all(self, computer):
+        return self.settle(None, computer)
+
     def settle(self, aid, computer):
         try:
-            self.mod.settle(self.eng.ctx, aid, computer)
+            if aid:
+                self.mod.settle(self.eng.ctx, aid, computer)
+            else:
+                self.mod.settle_all(self.eng.ctx, computer)
         except L.LibraryError as e:
             self.msg.setText(str(e))
             return False

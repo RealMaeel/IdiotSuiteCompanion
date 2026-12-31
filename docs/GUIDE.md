@@ -203,7 +203,7 @@ The same lines show in every item's tooltip, so it also works for quest items. T
 - What you sent counts as on its way, until the crafter takes it out of the mail. Crafting counts the number down, and the plan goes away when you're done.
 - To change the number, set a new one at the recipe and press **Update plan**. **End** in the plan window stops it. You can have several plans at once.
 
-A plan covers the recipe's own materials. If one of those has to be crafted first, give it a plan too. Characters on different WoW accounts or computers don't see each other's plans.
+A plan covers the recipe's own materials. If one of those has to be crafted first, give it a plan too. Characters on different WoW accounts don't see each other's plans; those on your other computers do if you share between them.
 
 To fill it, log in to each character once and open its bank once. After that it keeps itself up to date. It leaves out soulbound items, and characters of another realm or faction, because those can't be mailed.
 
@@ -305,9 +305,11 @@ The model runs on your PC through [Ollama](https://ollama.com), and your chat ne
 
 In Settings, under **Share between your computers**, pick a folder that Google Drive, OneDrive or similar syncs. Pick the same folder on each computer. Start with the one whose filter you like best.
 
-Shared: your filter's rules, topics, settings and what it learned, the text of messages you confirmed or rescued, player notes with names, mob data, and play tip counts with your comments. Not shared: the chat log, who said something, your WoW folder and account, and gear simulations.
+Shared: your filter's rules, topics, settings and what it learned, the text of messages you confirmed or rescued, player notes with names, mob data, play tip counts with your comments, the switches and settings of all Idiot Suite addons, what the leveling and profession guides learned, and your characters' gear, bags and bank, so bag tips and materials know all of them. What was learned on different computers is put together; if the same thing changed on two of them, the newest counts. Not shared: the chat log, who said something, your WoW folder and account, window places, and simmed stat weights.
 
-**Your other addons:** on the Addons tab, under **All addons**, press **Compare my computers** on each PC. The list then shows what's missing, older or newer on the others. With **Same settings on all PCs** you pick the addons whose settings should match. Close WoW on one computer and let your sync app finish before you play on the other. If the settings changed on both, the companion asks which to keep. Addons that save your chat, like Prat, are left out.
+**The same addons everywhere:** on the Addons tab, under **All addons**, press **Same addons on all PCs** on each PC. Missing addons, newer versions and settings are then copied through your shared folder while WoW is closed. What gets replaced is backed up. If settings differ, you pick once which PC's to keep. If you remove an addon on one PC, the others ask before they do the same. Let your sync app finish before you play on the other PC.
+
+**Or pick them yourself:** press **Compare my computers** on each PC. The list then shows what's missing, older or newer on the others. With **Same settings on all PCs** you pick the addons whose settings should match. Close WoW on one computer and let your sync app finish before you play on the other. If the settings changed on both, the companion asks which to keep. Addons that save your chat, like Prat, are left out.
 
 Everyone who can open that folder can read this, so use a private one. Keep the companion on the same version on all your computers.
 

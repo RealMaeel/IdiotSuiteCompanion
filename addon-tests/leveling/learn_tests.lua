@@ -185,8 +185,29 @@ do
   check("and not more with every new plan", math.abs(G.plan.me.pace - usual * 1.5) < 0.01)
   for i = 1, #list do list[i] = 9 end
   check("within limits", L.Pace() == 1.7)
+  local mine = L.Tally().pace
+  local all, few = { table.unpack(mine) }, 10
+  for i = #mine, few + 1, -1 do mine[i] = nil end
+  for i = 1, few do mine[i] = 1 end
+  check("too few kills to tell", not L.Pace())
+  IdiotLeveling_OtherPace = { [UnitGUID("player")] = { 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5 }, someone = { 3 } }
+  check("kills on your other computer count along", L.Pace() == 1.25 and #mine == few, L.Pace())
+  IdiotLeveling_OtherPace = nil
+  for i, v in ipairs(all) do mine[i] = v end
   local t = L.Tally()
   check("what was seen is counted", t.moved > 30 and IdiotPrepDB.learnTally["Player-1-1"].took >= 5 and IdiotPrepDB.learnTally["Player-1-1"].handed == 6, IdiotPrepDB.learnTally["Player-1-1"].handed)
+end
+-- putting what two computers learned in order
+do
+  local place = { zone = 130, mx = 10.04, my = 20 }
+  local db = { learn = { a = { [1] = { hard = 5, bad = { [1] = { place }, start = {} } }, [2] = { name = "x", at = 1, spots = {} }, [3] = { dropped = true, done = 4, out = "slow" } } } }
+  L.Tidy(db); L.Tidy(db)
+  local r = db.learn.a
+  check("wrong places are kept by where they are", r[1].bad[1]["130:100:200"] == place and not r[1].bad.start)
+  check("whom it was too hard for is always said", r[1].style == false and r[1].buffs == false)
+  check("a quest nothing is known about is dropped", r[2] == nil)
+  check("done on one, dropped on the other: done", r[3].done == 4 and not r[3].dropped)
+  L.Tidy({})
 end
 -- what the player says about a step
 do

@@ -93,8 +93,10 @@ local function Load(class)
   ns = {}
   IdiotCheckRangeDB = nil
   local n0 = #frames
-  for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do
-    assert(loadfile(DIR .. "/" .. f))("IdiotCombat", { Range = ns })
+  local suite = { Range = ns }
+assert(loadfile("addon-shared/IdiotSuiteSynced.lua"))("IdiotCombat", suite)
+for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do
+    assert(loadfile(DIR .. "/" .. f))("IdiotCombat", suite)
   end
   local ev
   for i = n0 + 1, #frames do if frames[i]._OnEvent then ev = frames[i]; break end end
@@ -161,7 +163,9 @@ SetClass("PRIEST")
 IdiotCheckRangeDB = { pos = {}, range = { tracked = { "Smite" }, custom = false } }
 ns = {}
 local n0 = #frames
-for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do assert(loadfile(DIR .. "/" .. f))("IdiotCombat", { Range = ns }) end
+local suite = { Range = ns }
+assert(loadfile("addon-shared/IdiotSuiteSynced.lua"))("IdiotCombat", suite)
+for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do assert(loadfile(DIR .. "/" .. f))("IdiotCombat", suite) end
 local ev; for i = n0 + 1, #frames do if frames[i]._OnEvent then ev = frames[i]; break end end
 ev._OnEvent(ev, "ADDON_LOADED", "IdiotCombat"); ev._OnEvent(ev, "PLAYER_LOGIN")
 check("carried-over auto picks are redone (heal added)", tracked():find("Flash Heal") or tracked():find("Renew"), tracked())

@@ -48,6 +48,27 @@ end
 -- did the player say something about it?
 function L.Said(rec) return rec.hard or rec.long or rec.bad or rec.did end
 
+-- A wrong place is kept under where it is, so that what two computers know about a quest can be put together
+local function PlaceKey(p) return ("%d:%d:%d"):format(p.zone or 0, math.floor((p.mx or 0) * 10 + 0.5), math.floor((p.my or 0) * 10 + 0.5)) end
+
+-- Puts what was learned in order: before your other computers' part is added (saved data from before 2.5 had lists of wrong
+-- places), and after it (what is left of a quest may say nothing any more).
+function L.Tidy(db)
+    for _, list in pairs(db.learn or {}) do
+        for id, rec in pairs(list) do
+            if rec.hard then rec.style, rec.buffs = rec.style or false, rec.buffs or false end
+            for side, places in pairs(rec.bad or {}) do
+                local by = {}
+                for _, p in pairs(places) do by[PlaceKey(p)] = p end
+                rec.bad[side] = next(by) and by or nil
+            end
+            for _, key in ipairs({ "bad", "spots", "did" }) do if rec[key] and not next(rec[key]) then rec[key] = nil end end
+            if rec.done then rec.dropped = nil end                       -- dropped on one computer, but done on the other
+            if not (L.Said(rec) or rec.spots or rec.out or rec.dropped) then list[id] = nil end
+        end
+    end
+end
+
 -- why the guide doesn't have this quest in the zone it is in now; nil when it has it, or when the zone isn't the guide's
 local function LeftOut(plan, id)
     local stay = plan.stays and plan.stays[1]
@@ -109,10 +130,13 @@ end
 -- How long a kill takes this character next to what is usual for the class; nil until enough was seen. The average, not the middle:
 -- mobs that die together make many short times and a long one after them.
 function L.Pace()
-    local list, sum = L.Tally().pace, 0
-    if #list < PACE_MIN then return nil end
-    for _, v in ipairs(list) do sum = sum + math.min(v, 3) end           -- one long search doesn't say much
-    return math.min(math.max(sum / #list, 0.6), 1.7)
+    local other = type(IdiotLeveling_OtherPace) == "table" and IdiotLeveling_OtherPace[UnitGUID("player") or "?"] or {}
+    local sum, n = 0, 0
+    for _, list in ipairs({ L.Tally().pace, other }) do                  -- here, and on your other computers (SyncedPace.lua)
+        for _, v in ipairs(list) do sum, n = sum + math.min(v, 3), n + 1 end                -- one long search doesn't say much
+    end
+    if n < PACE_MIN then return nil end
+    return math.min(math.max(sum / n, 0.6), 1.7)
 end
 
 local function Count()
@@ -211,7 +235,7 @@ end
 function Forget(q, side, places)
     local spots = q[side] or q.work[side] and q.work[side].spots
     for i = #(spots or {}), 1, -1 do
-        for _, b in ipairs(places) do
+        for _, b in pairs(places) do
             local at = ns.Route.Place(b.zone, { b.mx, b.my })
             if at and not spots[i].learned and ns.Route.Dist(at, spots[i]) < SAME and (#spots > 1 or not q[side]) then table.remove(spots, i) break end
         end
@@ -394,7 +418,8 @@ function L.Say(kind, about)
             undo.was = { rec.hard, rec.style, rec.buffs }
             -- "fine with world buffs" goes with who it was too hard for, if that's this kind of character
             if kind ~= "buffs" then rec.style = kind ~= "hard" and kind or nil elseif rec.style ~= plan.me.style then rec.style = nil end
-            rec.hard, rec.buffs = UnitLevel("player"), kind == "buffs" or nil
+            rec.hard, rec.buffs = UnitLevel("player"), kind == "buffs"
+            rec.style = rec.style or false                               -- said, not unknown: your other computers take it over too
         elseif kind == "long" then rec.long = true
         elseif kind == "done" then rec.did = rec.did or {}; rec.did[about.side] = true
         elseif kind == "here" then
@@ -403,7 +428,8 @@ function L.Say(kind, about)
         else
             rec.bad = rec.bad or {}
             rec.bad[about.side] = rec.bad[about.side] or {}
-            table.insert(rec.bad[about.side], { zone = about.zone, mx = about.mx, my = about.my })
+            undo.place = PlaceKey(about)
+            rec.bad[about.side][undo.place] = { zone = about.zone, mx = about.mx, my = about.my }
         end
         L.Apply(plan)
     end
@@ -423,7 +449,9 @@ function L.Undo()
         if u.was then rec.hard, rec.style, rec.buffs = u.was[1], u.was[2], u.was[3] end
         local key = ({ where = "bad", here = "spots", done = "did" })[u.kind]
         if key and rec[key] then
-            if u.kind == "where" and #(rec.bad[u.side] or {}) > 1 then table.remove(rec.bad[u.side]) else rec[key][u.side] = nil end
+            local places = u.kind == "where" and rec.bad[u.side]
+            if places then places[u.place] = nil end
+            if not places or not next(places) then rec[key][u.side] = nil end
             if not next(rec[key]) then rec[key] = nil end
         elseif not u.was then rec[u.kind] = nil end
         if not (L.Said(rec) or rec.spots or rec.out or rec.dropped) then L.Mine()[u.id] = nil end

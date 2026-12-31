@@ -373,6 +373,8 @@ end
 ------------------------------------------------------------------------
 ns.On("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
+    IdiotCheckRangeDB = IdiotCheckRangeDB or {}
+    suite.TakeSynced(IdiotCheckRangeDB, IdiotCombat_SyncedRange)
     ns.loadedSaved = type(IdiotCheckRangeDB) == "table" and IdiotCheckRangeDB.pos ~= nil
     -- each spell entry now records whether it's an attack or a heal: rescan instead of trusting old picks
     if type(IdiotCheckRangeDB) == "table" and IdiotCheckRangeDB.range and not IdiotCheckRangeDB.range.v2 then

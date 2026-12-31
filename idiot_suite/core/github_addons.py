@@ -134,8 +134,9 @@ def _download(rel, dest):
         raise LibraryError("The download doesn't match what GitHub lists, so it wasn't installed.")
 
 
-def unpack(path, dest):
-    """Unpack an addon zip. Returns {folder: toc}. Raises LibraryError for anything that isn't just addon folders."""
+def unpack(path, dest, any_game=False):
+    """Unpack an addon zip. Returns {folder: toc}. Raises LibraryError for anything that isn't just addon folders.
+    any_game: also one that doesn't say it's for Forever (the player already uses it on another computer)."""
     try:
         with zipfile.ZipFile(path) as z:
             infos = [i for i in z.infolist() if not i.is_dir()]
@@ -162,7 +163,7 @@ def unpack(path, dest):
     tocs = {n: library.read_toc(os.path.join(dest, n)) for n in sorted(os.listdir(dest))}
     if not tocs or not all(tocs.values()):
         raise LibraryError("That zip isn't a packed addon.")
-    if not any(t["forever"] for t in tocs.values()):
+    if not any_game and not any(t["forever"] for t in tocs.values()):
         raise LibraryError("That release doesn't say it works on WoW: Forever.")
     for n in tocs:
         if n.lower() in library.OURS or n.lower().startswith("blizzard_"):

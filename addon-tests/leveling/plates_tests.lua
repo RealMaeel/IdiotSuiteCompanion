@@ -60,7 +60,7 @@ local ns
 local function Load()
   ns = {}
   local n0 = #frames
-  for _, f in ipairs({ "Core.lua", "Quests.lua", "Window.lua", "Plates.lua", "Options.lua" }) do
+  for _, f in ipairs({ "IdiotSuiteSynced.lua", "Core.lua", "Quests.lua", "Window.lua", "Plates.lua", "Options.lua" }) do
     assert(loadfile(DIR .. "/" .. f))("IdiotLeveling", ns)
   end
   for i = n0 + 1, #frames do

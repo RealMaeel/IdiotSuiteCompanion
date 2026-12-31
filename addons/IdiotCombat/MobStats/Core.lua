@@ -129,6 +129,7 @@ ns.On("ADDON_LOADED", function(name)
   if name ~= ADDON then return end
   IdiotCheckMobStatsDB = IdiotCheckMobStatsDB or {}
   local db = IdiotCheckMobStatsDB
+  suite.TakeSynced(db, IdiotCombat_SyncedMobStats)
   db.settings = db.settings or {}
   CopyDefaults(DEFAULTS, db.settings)
   db.mobs = db.mobs or {}        -- npcId -> { name, live tallies, maxHP by level }

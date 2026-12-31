@@ -20,7 +20,7 @@ short, and ask before anything hard to undo.
 |---|---|
 | `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (shared, chatfilter, play, mobstats, gear, guide), `gui/`, `vendor/` |
 | `addons/` | The five addons as shipped: IdiotChat (`Filter/`, `Notes/`), IdiotCombat (`Range/`, `MobStats/`), IdiotGear, IdiotLeveling, IdiotProfessions. The parts in folders each have a Lua table of their own. Saved variables keep their first names (`IdiotFilterDB`, `IdiotStashDB`...). Each addon also carries the shared `IdiotSuiteButton.lua` (minimap button and the page with a switch per part; loads first) and a `Parts.lua` that lists its parts; `addon-tests/toc_tests.lua` checks that the copies match |
-| `addon-shared/` | `IdiotSuiteStyle.lua`: the addons' shared look (flat, dark, green accents). Edit it here, then copy it into every addon (listed right after `IdiotSuiteButton.lua` in each `.toc`); the tests fail if a copy differs |
+| `addon-shared/` | `IdiotSuiteStyle.lua`: the addons' shared look (flat, dark, green accents). Edit it here, then copy it into every addon (listed right after `IdiotSuiteButton.lua` in each `.toc`); the tests fail if a copy differs. `IdiotSuiteSynced.lua` (every addon but Idiot Chat): takes over what other computers changed. A new saved value is shared by itself; list it in `core/savedata.py` if it belongs to one PC or needs to go deeper than one item |
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
 | `tests/` | Companion tests (pytest; a stand-in Qt when PySide6 isn't installed) |
 | `installer/` | Inno Setup script (per-user install, no admin) |
@@ -52,7 +52,7 @@ companion version so installed copies update.
 - **Addons stay free and readable**: no obfuscation, no ads, no in-game donation asks.
 - **The companion stays local.** No cloud AI: chat logs hold other players' messages. The one way out is sharing between
   the player's own computers (`core/sharing.py`): off until they pick a synced folder, plain files only, and never the
-  chat log or who said something. The settings of other addons go there only for the addons the player picked, and never if
+  chat log or who said something. Other addons and their settings go there only if the player picked them or turned on "Same addons on all PCs" (`core/samefiles.py`), and settings never if
   they hold chat lines (`modules/othercomputers.py`). The LLM (Ollama) is
   always optional and only ever talks to `127.0.0.1`; never install for, or send to, any other address.
 - **No scraping** of Wowhead, Icy Veins, Blizzard or similar. Downloads only from the WoWSims Forever GitHub
@@ -63,7 +63,7 @@ companion version so installed copies update.
 - **Never delete or overwrite a player's other addons or their settings without a backup**, and only change them while WoW is closed
   (`library.swap`, `othercomputers._write`).
 - **Never overwrite what the companion learned** when updating addons: `IdiotChat/Filter/LearnedModel.lua`,
-  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua`, `IdiotLeveling/GuideFixes.lua` and the `Synced.lua` files (see `core/addons.py`).
+  `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua`, `IdiotLeveling/GuideFixes.lua` and the `Synced*.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.
 - **Credit MIT code**: WoWSims Forever (sim engine; talent trees in `IdiotLeveling/TalentTrees.lua`, made by `tools/gen_talent_trees.py`) and WowSimsExporter (talent export in
   `IdiotGear/Talents.lua`), What's Training? and LibProfessionDB (recipe data in `IdiotProfessions/`), each with its license file.

@@ -71,14 +71,17 @@ CLEU = {}
 CombatLogGetCurrentEventInfo = function() return table.unpack(CLEU) end
 
 local ns = {}
+time, GetTime = time or os.time, GetTime or os.clock
 local function Load(withLearned)
   ns = {}
   IdiotCheckMobStats_Learned = nil
   local n0 = #frames
   dofile("addon-shared/IdiotSuiteStyle.lua")
   if withLearned then dofile(withLearned) end
+  local suite = { MobStats = ns }
+  assert(loadfile("addon-shared/IdiotSuiteSynced.lua"))("IdiotCombat", suite)
   for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Bags.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
-    assert(loadfile(DIR .. "/" .. f))("IdiotCombat", { MobStats = ns })
+    assert(loadfile(DIR .. "/" .. f))("IdiotCombat", suite)
   end
   local ev = ns.EventFrame
   ev._OnEvent(ev, "ADDON_LOADED", "IdiotCombat")

@@ -6,20 +6,25 @@ versions go into the shared folder, and the saved settings of the addons the pla
 A settings file is taken over from another PC only if that PC had this PC's version and changed it since. If both
 changed it, nothing is overwritten: the player picks one. Files are only written while WoW is closed (the game
 writes them all when it closes), and the old one is backed up first. The checkup's "Fix for me" writes the same files:
-both hold checkup_fix.LOCK from reading a file until it's written."""
+both hold checkup_fix.LOCK from reading a file until it's written.
+
+With "the same addons on all PCs" (core/samefiles.py) that goes for every addon, and the addons themselves follow too."""
 import hashlib
+import json
 import os
 import re
 import shutil
 import time
 import uuid
 
-from ..core import atomic, checkup_fix, library, paths, wowproc
+from ..core import atomic, checkup_fix, library, paths, samefiles, wowproc
 from ..core.module import Module, RunResult
 
 MAX_FILE = 40 << 20
 QUIET = 10        # seconds: a file saved more recently than this may still be being written
 KEEP_BACKUPS = 5  # per addon
+MAX_ALL = 150 << 20  # all settings together: core/sharing.py reads files up to 200 MB
+ENABLED = "AddOns.txt"  # which addons a character has turned on: shared like one addon's settings
 HISTORY = 60      # earlier versions remembered per file
 CHAT = re.compile(rb"\|Hplayer:|\|HBNplayer:")  # chat lines the game made: an addon that saved the player's chat
 
@@ -42,6 +47,8 @@ def _old(*lists):
 def _path_ok(rel, folders):
     """account/<addon>.lua or char/<realm>/<name>/<addon>.lua, for one of the addon's own folders."""
     parts = str(rel).split("/")
+    if parts[-1] == ENABLED:
+        return len(parts) == 4 and parts[0] == "char" and ENABLED in folders and all(library.NAME.match(p) for p in parts)
     return (len(parts), parts[0]) in ((2, "account"), (4, "char")) and all(library.NAME.match(p) for p in parts) \
         and parts[-1].endswith(".lua") and parts[-1][:-4] in folders
 
@@ -81,45 +88,90 @@ class OtherComputers(Module):
         parts = rel.split("/")
         if parts[0] == "account":
             return os.path.join(base, "SavedVariables", parts[1])
+        if parts[3] == ENABLED:
+            return os.path.join(base, *parts[1:])
         return os.path.join(base, parts[1], parts[2], "SavedVariables", parts[3])
 
+    _lib = (None, {})
+
+    def _installed(self, ctx):
+        """library.installed(), read again only when a folder changed: this is asked for at every look."""
+        stamp = [ctx.wow_dir, library.stamp(ctx.wow_dir)]
+        if self._lib[0] != stamp:
+            self._lib = (stamp, library.installed(ctx.wow_dir))
+        return self._lib[1]
+
     @staticmethod
-    def _files(base, folders):
-        """{rel: path} of an addon's settings on this PC, for the account and each character."""
-        out = {}
+    def _spots(base):
+        """[(prefix, folder, {file names in it})]: where settings are, for the account and each character."""
         spots = [("account", os.path.join(base, "SavedVariables"))]
         for realm in _dirs(base):
             if realm.lower() != "savedvariables":
                 spots += [(f"char/{realm}/{c}", os.path.join(base, realm, c, "SavedVariables"))
                           for c in _dirs(os.path.join(base, realm))]
+        out = []
         for prefix, folder in spots:
+            try:
+                names = {e.name.lower() for e in os.scandir(folder)}
+            except OSError:
+                names = set()
+            out.append((prefix, folder, names))
+        return out
+
+    @staticmethod
+    def _files(base, folders, spots=None):
+        """{rel: path} of an addon's settings on this PC."""
+        out = {}
+        spots = OtherComputers._spots(base) if spots is None else spots
+        if ENABLED in folders:
+            return {f"{p}/{ENABLED}": os.path.join(os.path.dirname(d), ENABLED) for p, d, _ in spots[1:]
+                    if os.path.isfile(os.path.join(os.path.dirname(d), ENABLED))}
+        for prefix, folder, names in spots:
             for f in folders:
                 path = os.path.join(folder, f + ".lua")
-                if os.path.isfile(path):
+                if f.lower() + ".lua" in names and os.path.isfile(path):
                     out[f"{prefix}/{f}.lua"] = path
         return out
 
     # ------------------------------------------------------------ which addons share their settings
-    def picks(self, ctx):
-        """{addon: {"on", "at", "folders", "name"}}, the newest choice from any of the computers."""
-        out = {}
+    @staticmethod
+    def same_on(ctx):
+        """Did the player ask for the same addons on all computers, here?"""
+        cfg = ctx.settings.data.get("addons", {})
+        return bool(cfg.get("compare") and cfg.get("same"))
+
+    def picks(self, ctx, lib=None):
+        """{addon: {"on", "at", "folders", "name"}}, the newest choice from any of the computers. With the same addons
+        everywhere, every addon is on ("auto") unless the player turned it off."""
+        out, same = {}, self.same_on(ctx)
+        if same:
+            lib = self._installed(ctx) if lib is None else lib
+            out = {aid: {"on": True, "at": 0, "folders": list(a["folders"]), "name": a["name"], "auto": True}
+                   for aid, a in lib.items()}
+            out[ENABLED] = {"on": True, "at": 0, "folders": [ENABLED], "name": "Which addons are turned on", "auto": True}
         for table in [self.state(ctx).get("picks") or {}, *(d.get("on") or {} for d in ctx.sharing.others("settings"))]:
             for aid, p in table.items() if isinstance(table, dict) else ():
                 if not (isinstance(p, dict) and library.NAME.match(aid) and aid.lower() not in library.OURS
                         and isinstance(p.get("at"), (int, float)) and isinstance(p.get("folders"), list)):
                     continue
+                if p.get("auto") and not same:
+                    continue
                 folders = [f for f in p["folders"] if isinstance(f, str) and library.NAME.match(f)
                            and f.lower() not in library.OURS and not f.lower().startswith("blizzard_")]
                 if aid not in out or p["at"] > out[aid]["at"]:
                     out[aid] = {"on": bool(p.get("on")), "at": p["at"], "folders": folders,
-                                "name": str(p.get("name") or aid)[:80]}
+                                "name": str(p.get("name") or aid)[:80], **({"auto": True} if p.get("auto") else {})}
         return out
+
+    @staticmethod
+    def _chosen(picks):
+        return {aid: p for aid, p in picks.items() if not p.get("auto")}
 
     def pick(self, ctx, aid, on, addon):
         st = self.state(ctx)
         table = self.picks(ctx)
         table[aid] = {"on": bool(on), "at": time.time(), "folders": list(addon["folders"]), "name": addon["name"]}
-        st.set("picks", table)
+        st.set("picks", self._chosen(table))
         st.set("signature", None)
         st.save()
 
@@ -127,9 +179,10 @@ class OtherComputers(Module):
     def _signature(self, ctx):
         base = self._account(ctx)
         sig = [library.stamp(ctx.wow_dir), base, ctx.sharing.picked, ctx.sharing.version("settings"),
-               ctx.sharing.version("addons")]
+               ctx.sharing.version("addons"), self.same_on(ctx), ctx.sharing.reachable()]
+        spots = self._spots(base) if base else []
         for aid, p in sorted(self.picks(ctx).items()):
-            files = self._files(base, p["folders"]) if p["on"] and base else {}
+            files = self._files(base, p["folders"], spots) if p["on"] and base else {}
             sig.append([aid, p["on"], sorted([rel, *_stat(path)] for rel, path in files.items())])
         return sig
 
@@ -137,9 +190,12 @@ class OtherComputers(Module):
         st = self.state(ctx)
         if st.get("waiting") and not wowproc.forever_running(ctx.wow_dir):
             return True
+        if samefiles.due(st) or samefiles.arrived(st) and not wowproc.forever_running(ctx.wow_dir):
+            return True
         return st.get("signature") != self._signature(ctx)
 
     def run(self, ctx):
+        samefiles.sync(ctx, self.state(ctx), self.same_on(ctx), ctx.say(self.id))  # the addons first: new settings may need them
         with checkup_fix.LOCK:
             return self._run(ctx)
 
@@ -147,9 +203,11 @@ class OtherComputers(Module):
         st, sharing, say = self.state(ctx), ctx.sharing, ctx.say(self.id)
         signature = self._signature(ctx)
         lib = library.installed(ctx.wow_dir)
-        sharing.put("addons", {"list": {i: {"name": a["name"], "version": a["version"]} for i, a in lib.items()}})
-        picks = self.picks(ctx)
-        st.set("picks", picks)
+        sharing.put("addons", {"list": {i: {"name": a["name"], "version": a["version"]} for i, a in lib.items()},
+                               **samefiles.offer(st, self.same_on(ctx))})
+        picks = self.picks(ctx, lib)
+        st.set("picks", self._chosen(picks))
+        older = samefiles.older_here(ctx, lib) if self.same_on(ctx) else set()
         base = self._account(ctx)
         table = atomic.read_json(st.file("files.json"))
         running = wowproc.forever_running(ctx.wow_dir)
@@ -169,16 +227,28 @@ class OtherComputers(Module):
             known = table.setdefault(aid, {})
             for rel, (data, at) in mine.items():
                 _track(known, rel, data, at)
-            took = self._take(ctx, aid, p, base, mine, known, docs, running, clashes, waiting)
+            if aid in older:
+                problems[aid] = "Another computer has a newer version. The settings follow once that's here too."
+            took = "" if aid in older else self._take(ctx, aid, p, base, mine, known, docs, running, clashes, waiting)
             if took:
                 say(f"{p['name']}: settings taken over from {took}.")
             out[aid] = {rel: {**known[rel], "text": data.decode("utf-8", "surrogateescape")} for rel, (data, _) in mine.items()}
         if out is not None:
+            left = MAX_ALL
+            for aid in sorted(out, key=lambda a: sum(len(e["text"]) for e in out[a].values())):
+                left -= sum(len(json.dumps(e["text"])) + 5000 for e in out[aid].values())
+                if left < 0:
+                    problems[aid] = "All your addons' settings together are too big to share, so the biggest stay on this PC."
+                    del out[aid]
             sharing.put("settings", {"on": picks, "files": out})
         atomic.write_json(st.file("files.json"), table)
-        st.set("problems", problems)
-        st.set("clashes", clashes)
-        st.set("waiting", sorted(waiting))
+        if not busy:  # else what was found last time still counts
+            st.set("problems", problems)
+            if len(clashes) > len(st.get("clashes") or {}):
+                say(f"{len(clashes)} addon{' has' if len(clashes) == 1 else 's have'} other settings on another computer. "
+                    "Pick which to keep on the Addons tab.")
+            st.set("clashes", clashes)
+            st.set("waiting", sorted(waiting))
         st.set("signature", None if busy else self._signature(ctx) if out is not None else signature)
         n = len(clashes)
         return RunResult(True, f"{n} addon{'' if n == 1 else 's'} changed on two computers." if n else "Up to date.")
@@ -254,6 +324,13 @@ class OtherComputers(Module):
         with checkup_fix.LOCK:
             self._settle(ctx, aid, computer)
 
+    def settle_all(self, ctx, computer=None):
+        """The same pick for every addon that waits for one. Another computer's: only where that one has settings."""
+        with checkup_fix.LOCK:
+            for aid, c in sorted((self.state(ctx).get("clashes") or {}).items()):
+                if not computer or computer in c["with"]:
+                    self._settle(ctx, aid, computer)
+
     def _settle(self, ctx, aid, computer):
         st, base = self.state(ctx), self._account(ctx)
         p = self.picks(ctx).get(aid)
@@ -294,9 +371,11 @@ class OtherComputers(Module):
                                                      for i, a in theirs.items() if isinstance(a, dict)}))
         return sorted(out, key=lambda x: -x[1])
 
-    def turn(self, ctx, on):
-        ctx.settings.data.setdefault("addons", {})["compare"] = bool(on)
+    def turn(self, ctx, on, same=False):
+        ctx.settings.data.setdefault("addons", {}).update(compare=bool(on), same=bool(on and same))
         ctx.settings.save()
+        if not (on and same):
+            samefiles.stop(ctx, self.state(ctx))
         if not on:  # take back what this PC offered
             ctx.sharing.put("addons", None)
             ctx.sharing.put("settings", None)
