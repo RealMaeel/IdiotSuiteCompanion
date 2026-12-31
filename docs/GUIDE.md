@@ -146,7 +146,7 @@ The route starts from where you stand and follows you: quests you come past on t
 **Important quests and dungeon quests.** The list at the top left of the Route tab says what the route is for:
 
 - **All quests, for leveling** is the normal route. Class quests, mounts and keys that are open to you stand at the top under *Do these first*, and are marked in the route.
-- **Important quests** lists your class quests, mounts, and the keys that open a dungeon or another place, with the level each one starts at. Click one for the way to it, with every quest that comes before it.
+- **Important quests** lists your class quests, mounts, and the keys that open a dungeon or another place, with the level each one starts at. Click one for the way to it, with every quest that comes before it. Each one says what it's for: the spell it teaches, the item it gives, the riding skill, or the key and what it opens. The quests on the way there say what they lead to, in the route and the next-stop box too.
 - **Dungeon quests**: pick a dungeon. You see each of its quests, who gives it and where, and what has to be done first. The route takes only what is needed, in order, then goes into the dungeon and hands everything in. It works at any level, so a level 60 can still get the quests for Shadowfang Keep.
 
 The next-stop box and the arrow follow what you picked. **Back to leveling** returns to the normal route.

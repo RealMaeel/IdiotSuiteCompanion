@@ -271,7 +271,7 @@ local function FirstLines(plan)
     local lines, T = {}, IdiotSuiteStyle.text
     for i, t in ipairs(ns.Goals and plan.goals and ns.Goals.First(plan) or {}) do
         if i == 1 then lines[1] = { text = "Do these first", head = true } end
-        lines[#lines + 1] = { text = t.q.name .. "\n" .. T.dim .. ns.Goals.WORDS[t.kind] .. ", " .. ns.Goals.State(plan, nil, t.q) .. "|r",
+        lines[#lines + 1] = { text = t.q.name .. "\n" .. T.accent .. ns.Goals.What(plan, t) .. "|r\n" .. T.dim .. ns.Goals.State(plan, nil, t.q) .. "|r",
                               side = t.q.level > 0 and tostring(t.q.level) or nil, click = function() G.Choose("important", t.q.id) end }
     end
     return lines
@@ -298,7 +298,8 @@ local function GoalList(plan, choice)
         for _, t in ipairs(list) do
             local state, how = O.State(plan, nil, t.q)
             if how ~= "done" then
-                lines[#lines + 1] = { text = t.q.name .. "\n" .. T.dim .. (t.opens and "opens " .. t.opens .. "\n" or "") .. state .. "|r",
+                local gives = O.Gives(plan, t).text
+                lines[#lines + 1] = { text = t.q.name .. "\n" .. (gives and T.accent .. gives .. "|r\n" or T.dim .. "reward not known yet|r\n") .. T.dim .. state .. "|r",
                                       side = t.q.level > 0 and tostring(t.q.level) or nil, selected = choice.key == t.q.id, click = Pick(t.q.id) }
             end
         end
@@ -317,6 +318,14 @@ local function GoalDetail(plan, stay)
     local part, done, all = Part(plan, stay)
     if part then Add(("%s%s|r of its quests done"):format(T.accent, Percent(part)), { part = part, side = ("%d of %d quests"):format(done, all) }) end
     local t = goal.target
+    if t then
+        local g = O.Gives(plan, t)
+        Add("What you get", { head = true })
+        if #g.spells > 0 then Add((g.leads and "Leads to: " or "Teaches: ") .. T.accent .. table.concat(g.spells, ", ") .. "|r") end
+        if #g.items > 0 then Add((g.leads and "Leads to: " or #g.items == 1 and "Item: " or "Items, one or more of: ") .. T.accent .. table.concat(g.items, ", ") .. "|r") end
+        if t.kind == "mount" then Add("Riding skill for " .. g.noun .. ".") end
+        if not g.text then Add("Not known yet. The quest itself shows it when you talk to who gives it.", { dim = true }) end
+    end
     if t and t.opens then Add(("Opens %s."):format(t.opens) .. (t.q.id < 90000 and " That's how it is in Classic; Forever may differ." or "")) end
     if t and t.new then Add("New in Forever, and little is known about it yet. Go by the quest text where it differs.", { dim = true }) end
     if goal.dungeon and #stay.stops > 0 then Add("Get these quests first, then go in. \"The way there\" below has every step in order, and the arrow follows it.", { dim = true }) end

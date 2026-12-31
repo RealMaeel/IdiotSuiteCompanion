@@ -456,7 +456,7 @@ end
 -- what is special about a line's quest: only said in the leveling route, where it stands among others
 function G.Tag(line, stay)
     local T = IdiotSuiteStyle.text
-    return (line.group and T.need .. " (bring a group)|r" or "") .. (line.tag and not stay.goal and ns.Goals and T.accent .. " (" .. ns.Goals.WORDS[line.tag] .. ")|r" or "")
+    return (line.group and T.need .. " (bring a group)|r" or "") .. (line.tag and not stay.goal and ns.Goals and T.accent .. " (" .. ns.Goals.About(G.plan, line.q) .. ")|r" or "")
 end
 
 -- an important quest to go for that the route here doesn't have
@@ -497,7 +497,7 @@ function G.BoxLines(stop, stay)
         if i <= 2 then out[#out + 1] = { T.gold .. "With a group, also take|r " .. q.name .. T.dim .. " from " .. (q.start[1].who or "?") .. ": it's on your way|r" } end
     end
     local tip = not stay.goal and notes.tip
-    if tip then out[#out + 1] = { T.dim .. "Open to you: " .. tip.q.name .. " (" .. ns.Goals.WORDS[tip.kind] .. ")|r" } end
+    if tip then out[#out + 1] = { T.dim .. "Open to you: " .. tip.q.name .. " (" .. ns.Goals.What(G.plan, tip) .. ")|r" } end
     local later = notes.later
     if later[1] and not (after and after.trip) then
         out[#out + 1] = { T.dim .. "Hand in later: " .. later[1] .. (#later > 1 and (" and %d more"):format(#later - 1) or "") .. "|r" }

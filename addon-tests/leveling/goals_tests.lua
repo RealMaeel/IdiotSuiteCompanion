@@ -14,8 +14,11 @@ T.npcs[24].zone, T.npcs[24].inside, T.npcs[1024].zone, T.npcs[1024].inside = 500
 Q(31, 40, { set = { zoneOrSort = -141 } })                              -- class quests, the second after the first
 Q(32, 40, { after = 31, need = 12, set = { zoneOrSort = -141 } })
 Q(33, 10, { need = 40, level = 40, set = { objectivesText = { "Complete this quest to choose your first mount." } } })
-Q(5505, 10, { need = 55, level = 60 })
+Q(5505, 10, { need = 55, level = 60, reward = 777 })
 Q(80001, 10, { set = { zoneOrSort = -141, } })
+T.lib.Item.name = function(id) return "Item " .. id end
+C_Item.GetItemNameByID = function() end
+T.lib.Item.class = function(id) return id == 777 and 13 or 2 end
 local db = T.lib.Support.Get
 T.lib.Support.Get = function(what) local out = db(what); if what == "QuestXP" then out.db[80001] = nil end; return out end
 
@@ -36,7 +39,24 @@ check("what's open now is suggested", Ids(O.First(plan), true) == "32", Ids(O.Fi
 check("the quests of the chain are marked for the route", plan.quests[31].must == "class" and plan.quests[32].must == "class" and not plan.quests[1].must)
 check("the leveling route stays the first choice", G.Choice() == nil and not plan.stays[1].goal)
 local tip = T.Box(G.Target())
-check("the box says what is open", tip:find("Open to you: Quest 32 %(class quest%)"), tip)
+check("the box says what is open, and what the way there teaches", tip:find("Open to you: Quest 32 %(class quest: teaches Spell1066%)"), tip)   -- 31 is Aquatic Form's
+local function Target(id) for _, k in ipairs({ "class", "mount", "key" }) do for _, t in ipairs(plan.goals[k]) do if t.q.id == id then return t end end end end
+local function What(id) plan.gives = nil; return O.What(plan, Target(id)) end
+check("a mount quest says it's for riding", What(33) == "riding skill for your first mount", What(33))
+check("a key names itself and what it opens", What(5505) == "gives Item 777, opens Scholomance", What(5505))
+check("a step says what it teaches or leads to", O.About(plan, plan.quests[31]) == "teaches Spell1066" and G.Tag({ tag = "class", q = plan.quests[31] }, {}):find("teaches Spell1066"))
+IsPlayerSpell = function(id) return id == 1066 end
+check("a spell the character has isn't named", What(32) == "class quest", What(32))
+C_QuestInfoSystem = { GetQuestRewardSpells = function(id) return id == 32 and { 900, 901 } or {} end,
+  GetQuestRewardSpellInfo = function(_, s) return { name = "Holy " .. s, isSpellLearned = s == 900, isTradeskill = false, hideSpellLearnText = false } end }
+GetNumQuestLogRewards = function(id) return id == 32 and 1 or 0 end
+GetQuestLogRewardInfo = function() return "Old Belt" end
+check("what the game says comes first", What(32) == "class quest: teaches Holy 900, gives Old Belt", What(32))
+plan.gives = nil
+check("and a step to it says so", O.About(plan, plan.quests[31]) == "leads to Holy 900", O.About(plan, plan.quests[31]))
+C_QuestInfoSystem.GetQuestRewardSpells = function() error("secret") end
+check("the game refusing to say it doesn't hurt", What(5505):find("^gives"))
+IsPlayerSpell, C_QuestInfoSystem, GetNumQuestLogRewards, GetQuestLogRewardInfo, plan.gives = nil, nil, nil, nil, nil
 
 -- the way to an important quest
 local function Way(stay)
@@ -113,9 +133,10 @@ check("then the important ones, everything that can be done", win.mode.text == "
 local left = Text(win.leftWell.list)
 check("by kind, with what a key opens", left:find("Class quests") and left:find("Mounts") and left:find("opens Scholomance") and left:find("from level 40"), left)
 win.back.scripts.OnClick() T.Settle()
-check("back to leveling, with those first at the top", G.Choice() == nil and Text(win.leftWell.list):find("^Do these first\nQuest 32"), Text(win.leftWell.list))
+check("back to leveling, with those first at the top and what they give", G.Choice() == nil and Text(win.leftWell.list):find("^Do these first\nQuest 32\n[^\n]*class quest"), Text(win.leftWell.list))
 win.leftWell.list.rows[2].line.click() T.Settle()
 check("a click on it goes there", G.Choice().key == 32 and G.plan.stays[1].goal.name == "Quest 32")
+check("its page says what you get", Text(win.rightWell.list):find("What you get"), Text(win.rightWell.list))
 MenuUtil = { CreateContextMenu = function(_, make) local list = {}; T.menu = list
   make(nil, { CreateRadio = function(_, text, is, set) list[#list + 1] = { text = text, is = is, set = set } end }) end }
 win.mode.scripts.OnClick(win.mode)
