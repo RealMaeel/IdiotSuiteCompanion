@@ -198,11 +198,18 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.
   All of it is in game: nothing needs a switch to the companion.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
-  same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: for
+  same job at once, which to keep, and where to turn the others off. Names aren't enough: for
   example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved
   setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
   unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
   Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
+  **Fix for me** (`core/checkup_fix.py`) turns the others off for the player. It first lists every setting or addon that
+  goes off, in which addon and for which characters, what stays on, and any other character a shared setting touches;
+  nothing changes without a yes. WoW must be closed, because it rewrites these files when it closes; otherwise the fix
+  waits (also across a restart of the companion) and can be cancelled. Only that one switch in the file changes, the
+  result is read back before it's saved, a copy is kept in the backup folder, and several files change together or not at
+  all. Undo turns the same switches back on. A setting that isn't where it's expected is left to the player, with the
+  written steps.
   It also spots Questie Automatic Arrow taking TomTom's arrow away from Idiot Leveling's guide, only for characters with the
   guide's arrow on. Questie's saved data links a character's name to the id the guide saves under.
 - **"What next" card**, at the top of the Home tab, so the player doesn't have to read every tip. It covers

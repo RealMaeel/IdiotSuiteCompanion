@@ -33,6 +33,7 @@ class Runner:
         self.force_next = False
         self.sync_next = False
         self.when_closed = None  # something to do once, as soon as WoW is closed, in every run mode
+        self.fixes = None        # carries out the addon fixes that wait for WoW to close, if there are any
         self.closed_lock = threading.Lock()
         self.state = IDLE
         self.thread = None
@@ -108,6 +109,8 @@ class Runner:
             if self.when_closed and not self.wow_running():
                 todo, self.when_closed = self.when_closed, None
                 todo()
+            if self.fixes:
+                self.fixes()
 
     def step(self):
         self.check_closed()
