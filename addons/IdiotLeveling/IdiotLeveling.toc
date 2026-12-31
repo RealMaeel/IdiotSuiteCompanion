@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Idiot Leveling
+## Notes: Small icons on the mobs your quests still need, and the quest items you can buy or gather before you go to a leveling zone, as Auctionator shopping lists (needs QuestieDB). Built for World of Warcraft: Forever.
+## Author: RealMaeel
+## Version: 2.0.0
+## OptionalDeps: QuestieDB, Auctionator
+## SavedVariables: IdiotPrepDB, IdiotSuiteButtonDB
+
+Core.lua
+Quests.lua
+Window.lua
+Plates.lua
+Options.lua
+IdiotSuiteButton.lua

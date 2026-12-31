@@ -149,7 +149,7 @@ class GearTab(QWidget):
         row.addWidget(self.copy)
         row.addStretch(1)
         v.addLayout(row)
-        tip = QLabel("Idiot Check - Gear puts these weights in Pawn for you (scale \"Idiot Check: <spec>\"), merged "
+        tip = QLabel("Idiot Gear puts these weights in Pawn for you (scale \"Idiot Gear: <spec>\"), merged "
                      "with Pawn's own starter scale. The tag holds the simmed weights only and is "
                      "for adding them to Pawn by hand instead (Pawn > Scale > Import). Healer and tank specs "
                      "aren't simmed yet.")
@@ -159,7 +159,7 @@ class GearTab(QWidget):
 
         g = QGroupBox("Survival weights (optional overrides)")
         v = QVBoxLayout(g)
-        note = QLabel("In game, Idiot Check starts from Pawn's own starter scale for each character's class and "
+        note = QLabel("In game, Idiot Gear starts from Pawn's own starter scale for each character's class and "
                       "spec, and replaces only the stats the sim measures. So Stamina, Armor, Expertise, Spell "
                       "Penetration and the rest keep Pawn's values. Set a number here only to override one for all "
                       "your characters; 0 = keep Pawn's value.")
@@ -376,5 +376,5 @@ class GearTab(QWidget):
                 self.chars.item(i).setText(row_text(n, res[n]))
         self._show_char(self.chars.currentRow())
         if not names:
-            self.detail.setPlainText("No characters yet. Install Idiot Check - Gear, log in on a character, "
+            self.detail.setPlainText("No characters yet. Install Idiot Gear, log in on a character, "
                                      "and log out: the companion sims it after WoW closes.")

@@ -160,7 +160,8 @@ class AppController:
                 self.eng.activity.add(f"Waiting for WoW to close to update {', '.join(waiting)}.", "app")
                 self.bridge.tray.emit("Your addons have an update. It installs when you close WoW.")
                 return
-            res = addons.install_all(s.wow_dir, only_installed=True, say=lambda t: self.eng.activity.add(t, "app"))
+            res = addons.install_all(s.wow_dir, only_installed=True, say=lambda t: self.eng.activity.add(t, "app"),
+                                     data_dir=self.eng.data_dir)
             if any(v for _, v, _ in res):
                 self.bridge.tray.emit("Updated your Idiot Suite addons.")
         except Exception as e:  # never stop the app from starting

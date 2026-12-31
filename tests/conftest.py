@@ -56,7 +56,7 @@ COMBAT_LINES = [
 @pytest.fixture
 def fake_wow(tmp_path):
     wow = tmp_path / "World of Warcraft" / "_forever_"
-    for a in ("IdiotFilter", "IdiotCheck_MobStats", "IdiotCheck_Range"):
+    for a in ("IdiotChat/Filter", "IdiotChat/Notes", "IdiotCombat/MobStats"):
         (wow / "Interface" / "AddOns" / a).mkdir(parents=True)
     (wow / "Logs").mkdir(parents=True)
     (wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables").mkdir(parents=True)

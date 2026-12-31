@@ -16,6 +16,14 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 
 - **Addons ship inside the companion.** Setup installs them; the Addons tab and each
   start update the ones a player has, never overwriting what the companion learned.
+- **Five addons, one per job** (from 0.17.0): Idiot Chat (filter, player notes), Idiot Combat (range, Mob Stats), Idiot Gear,
+  Idiot Leveling (quest shopping lists, quest icons and nameplate bars) and Idiot Professions (materials, plans, profession
+  leveling). They replace seven whose names didn't say what they were for. An addon made of two parts keeps each in a
+  folder and a Lua table of its own (`Filter/`, `Notes/`, `Range/`, `MobStats/`). Saved variables and old commands kept their names.
+- **Moving from the seven** (`core/regroup.py`): with WoW closed, the companion backs up, puts the old saved data together under
+  the new addons' names, brings over what it learned, and takes the old folders out, because old and new must never load
+  together. If a step fails the old addons go back. A half the player didn't have starts turned off, so nobody gets chat
+  or combat logging they never chose.
 - **Updates:** a check at every start plus "Check for updates"; **Update now** downloads the installer, checks it
   against the release's SHA-256 list, installs and restarts (only when the player presses it). Releases are
   published automatically when `VERSION` changes on `main`.
@@ -27,21 +35,21 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   never writes an empty model over a learned one.
 - **Gear:** runs as soon as the player logs out to character select (Wow.exe keeps running). Simmed weights are
   merged into Pawn's own starter scale for the spec (stats the sim doesn't measure keep Pawn's values; hit and
-  expertise below 60 too), with no normalization. **Set bonuses** are scored and added to the Idiot Check score
+  expertise below 60 too), with no normalization. **Set bonuses** are scored and added to the Idiot Gear score
   in Pawn. All classes' damage specs sim: specs without a `defaults.siml` are assembled from WoWSims' rotation
   files and builds; Retribution uses its APL. Items the sim doesn't know are left out. Tank and healer specs keep
   Pawn's scales. No built-in default weight table: without the companion, Pawn's own scales apply.
 - **Mob Stats:** learns mob abilities (enrage, fear, stun, sleep, charm, extra attacks, heals, flees and more) and
   shows them as icons; says "no resists" for learned mobs that resist nothing. Shows ENRAGED while the target is.
-- **Mob Stats, one set of numbers:** Idiot Check's HP and mana numbers win on the target frame. The game's and other
+- **Mob Stats, one set of numbers:** Idiot Combat's HP and mana numbers win on the target frame. The game's and other
   addons' numbers on those bars are made invisible while ours show; no game setting is changed.
-- **Mob Stats, quest icons on nameplates** (`Plates.lua`): a small icon on mobs the player's quests still need, removed when
+- **Quest icons on nameplates** (Idiot Leveling, `Plates.lua`): a small icon on mobs the player's quests still need, removed when
   that part is done. The game's own unit tooltip says so; Questie's public API is asked where it says nothing. The game's
   raid marks aren't used: addons can't place them on their own, and there are only 8. Questie's nameplate icon is made
   invisible while ours shows. Optionally the bars of other mobs are hidden, always or in crowds (off by default), by making them
   invisible: the target, mobs fighting the player, players and raid marks stay, and nothing is hidden inside instances.
-- **Idiot Filter:** guild-recruitment topic and a limit on repeated ads.
-- **Idiot Filter Notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
+- **Chat filter:** guild-recruitment topic and a limit on repeated ads.
+- **Player notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.
 - **Notes use first and last names.** Forever's right-click menu gives the last name as
   `surname`, not `server`; reading the wrong one saved first names only, so chat icons never matched. Old
@@ -57,7 +65,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Gear follows what's current**: after the weights, the companion looks for upgrades in
   WoWSims Forever's recommended gear sets for the spec (pre-raid, raid) and its item list, and sims each one on the
   character; leveling characters get the best items for their level. Shown on the Gear tab, in item tooltips and with
-  `/icgear next`. Healers and tanks get the recommended list without gains. The lists come with the engine's
+  `/igear next`. Healers and tanks get the recommended list without gains. The lists come with the engine's
   release, so "Download new sim engine and gear list versions automatically" (off by default, about once a week) keeps rotations,
   weights and lists current together, and a new engine sims everyone again. Changes in the lists are shown.
   Not used: Warcraft Logs, because its API terms don't allow showing its data in add-ons or keeping copies, or
@@ -114,7 +122,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   (the danger list covers the mobs that hurt you). `modules/spells.py` counts, for spells that only do damage over
   time, how many enemies died before one finished and how many of its ticks landed. The tip needs 10 landed, 5 and 40%
   that died first, and at most 65% of the ticks. The rank tip compares the highest rank you cast with your level, which the
-  log doesn't have: it comes from Idiot Check - Gear, or at least from the ranks you cast. A spell also cast at its
+  log doesn't have: it comes from Idiot Gear, or at least from the ranks you cast. A spell also cast at its
   newest rank never counts, and ranks from level 60 are left out because many come from books. Hiding it hides
   just the spells and ranks shown. Ranks and ticks are in `modules/spell_data.py`, generated from WoWSims Forever's data. A death
   recap says who broke your last crowd control and with what, only if that mob then hit you; roots are left out, and other
@@ -144,23 +152,23 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Addon updates don't wait for other work.** Once WoW closes, the waiting addon update installs even
   while chat is being labeled. Swapping an addon folder and writing a learned file into it never happen at once
   (`addons.LOCK`), also when the player presses the button in the Addons tab.
-- **Idiot Prep**, a sixth addon: for the zones a character can level in, the quest items to buy or
+- **Shopping lists by zone** (Idiot Leveling): for the zones a character can level in, the quest items to buy or
   gather beforehand, and Auctionator shopping lists of what is missing. In game only; the companion just installs it.
   Quests come from the player's own QuestieDB addon at run time, never bundled. "Instant" means bringing the items
   finishes the quest; only those show at first. A "Send All Zones" button makes one combined list,
   for shopping for many zones in one trip. Vendor items stay off the lists unless asked for.
   Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first, so players don't overpay. An item only the other faction's vendors sell counts as an auction house item.
-- **Idiot Stash**, a seventh addon: where to get what a recipe still needs. A panel beside the profession window
+- **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
-  and `/istash` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
+  and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
   bank when it is opened; counts older than a day say how old they are. Only what can be mailed is shown: nothing soulbound, and only
   characters of the same realm and faction, as Forever's mail works. Vendors come from QuestieDB at run time, never
-  bundled. A shopping plan (`Plan.lua`, `/istash plan`) keeps "make N of this" for every character on the account: crafters keep their
+  bundled. A shopping plan (`Plan.lua`, `/iprof plan`) keeps "make N of this" for every character on the account: crafters keep their
   own materials first, the rest is shared out over the others once, across all plans, so amounts add up exactly. Sent mail (`Mail.lua`)
   counts as on its way when the game confirms it, and opening the crafter's mailbox replaces that with what is really there.
   It can fill in the mail, but the player always presses Send. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
   no account bank yet, so none is read. The recipe panel says how to learn a recipe the player doesn't
-  know, with its auction price from Auctionator. The leveling guide (`/istash level`, or the button on that panel) is a profession's whole route to
+  know, with its auction price from Auctionator. The leveling guide (`/iprof level`, or the button on that panel) is a profession's whole route to
   300 at the lowest cost, with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is
@@ -186,7 +194,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 
 ## Original design
 
-The plan for version 1, from December 2026.
+The plan for version 1, from December 2026. It uses the addons' names from then; the five of today are under current behavior.
 
 ### Overview
 

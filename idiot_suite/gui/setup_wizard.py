@@ -252,7 +252,8 @@ class SetupWizard(QWizard):
         s.data["wow_dir"] = self.p_wow.wow_dir()
         if self.p_addons.install.isChecked():
             from ..core import addons
-            addons.install_all(s.data["wow_dir"], say=lambda t: self.eng.activity.add(t, "app"))
+            addons.install_all(s.data["wow_dir"], say=lambda t: self.eng.activity.add(t, "app"),
+                               data_dir=self.eng.data_dir)
         s.data["account"] = self.p_acct.account()
         for m in (m for m in self.eng.modules if m.listed):
             s.module(m.id)["enabled"] = bool(self.p_addons.boxes[m.id].isChecked())

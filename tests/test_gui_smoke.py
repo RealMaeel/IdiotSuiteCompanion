@@ -324,11 +324,11 @@ def test_addon_update_waits_for_wow_to_close(qt, data_dir, fake_wow, monkeypatch
     from idiot_suite.engine import Engine
     from idiot_suite.gui import app as gapp
 
-    folder = fake_wow / "Interface" / "AddOns" / "IdiotCheck_Gear"
+    folder = fake_wow / "Interface" / "AddOns" / "IdiotGear"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "IdiotCheck_Gear.toc").write_text("## Version: 0.0.1\n")
+    (folder / "IdiotGear.toc").write_text("## Version: 0.0.1\n")
     (folder / "GearWeights.lua").write_text("-- learned")
-    version = lambda: addons.toc_version(str(folder), "IdiotCheck_Gear")
+    version = lambda: addons.toc_version(str(folder), "IdiotGear")
     eng = Engine(str(data_dir))
     eng.settings.data.update(wow_dir=str(fake_wow), first_run_done=True, check_updates=False, run_mode="manual")
     eng.settings.save()
@@ -338,11 +338,11 @@ def test_addon_update_waits_for_wow_to_close(qt, data_dir, fake_wow, monkeypatch
     ctl = gapp.AppController(gapp.QApplication(), str(data_dir), start_hidden=True)
     said = lambda: " ".join(e.get("text", "") for e in ctl.eng.activity.recent(50))
     ctl.eng.runner.step()
-    assert version() == "0.0.1" and "Waiting for WoW to close to update Idiot Check - Gear" in said()
+    assert version() == "0.0.1" and "Waiting for WoW to close to update Idiot Gear" in said()
     running["v"] = False
     ctl.eng.runner.step()                         # in manual mode too
     assert version() not in (None, "0.0.1") and (folder / "GearWeights.lua").read_text() == "-- learned"
-    assert ctl.eng.runner.when_closed is None and "Updated Idiot Check - Gear" in said()
+    assert ctl.eng.runner.when_closed is None and "Updated Idiot Gear" in said()
     ctl.quit()
 
 

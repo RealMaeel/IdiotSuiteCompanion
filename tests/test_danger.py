@@ -127,7 +127,7 @@ def test_mob_stats_writes_it_for_the_addon(data_dir, fake_wow):
     eng.runner.run_modules()
     assert not ms.needs_run(eng.ctx)
     assert X.dangerous(ms.dangers(eng.ctx)[ME])[0]["deaths"] == 1
-    path = fake_wow / "Interface" / "AddOns" / "IdiotCheck_MobStats" / "MobStatsLearned.lua"
+    path = fake_wow / "Interface" / "AddOns" / "IdiotCombat" / "MobStats" / "MobStatsLearned.lua"
     assert X.to_lua({}, lua_str) == []
     if not LUA:
         pytest.skip("needs Lua")

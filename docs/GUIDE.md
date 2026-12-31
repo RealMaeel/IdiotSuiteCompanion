@@ -2,22 +2,26 @@
 
 How to use the Idiot Suite addons and the companion app. To install them, see the [front page](../README.md#install).
 
-**The addons:** [Idiot Filter](#idiot-filter) · [Idiot Filter Notes](#idiot-filter-notes) · [Range](#idiot-check---range) · [Mob Stats](#idiot-check---mob-stats) · [Gear](#idiot-check---gear) · [Idiot Prep](#idiot-prep) · [Idiot Stash](#idiot-stash)
+**The addons:** [Idiot Chat](#idiot-chat) · [Idiot Combat](#idiot-combat) · [Idiot Gear](#idiot-gear) · [Idiot Leveling](#idiot-leveling) · [Idiot Professions](#idiot-professions) · [Coming from the seven earlier addons](#coming-from-the-seven-earlier-addons)
 
 **The companion:** [How it works](#how-the-companion-works) · [Tabs](#the-tabs) · [Optional AI model](#the-optional-ai-model) · [Several computers](#playing-on-several-computers) · [WoW's log files](#wows-log-files) · [Fixing problems](#fixing-problems)
 
-## Idiot Filter
+## Idiot Chat
+
+Two parts: a chat filter and notes on players.
+
+### The chat filter
 
 It watches General and Trade chat. When it's sure a message is junk it hides it, and when it isn't sure it shows it in dark gray. Trade posts, group calls, links and questions are protected, so they're only fully hidden if you flag them yourself.
 
 **Teach it:**
 
-- Right-click a player's name in chat and open **Idiot Filter** to flag the last message as junk, say it's not junk, give it a topic, or whitelist the player.
+- Right-click a player's name in chat and open **Idiot Chat** to flag the last message as junk, say it's not junk, give it a topic, or whitelist the player.
 - Type `/if` to open the window. The Review tab lists the messages waiting for you; **Confirm** or **Rescue** settles that exact message for good.
 
 **Topics** hide whole subjects. Politics and guild recruitment are on; religion, real-world news and sports are off. You can add your own.
 
-It also limits repeated ads: the same ad from the same player shows at most once every 5 minutes. All of this can be changed in Options > AddOns > Idiot Filter.
+It also limits repeated ads: the same ad from the same player shows at most once every 5 minutes. All of this can be changed in Options > AddOns > Idiot Chat - Filter.
 
 | Command | What it does |
 |---|---|
@@ -29,11 +33,11 @@ It also limits repeated ads: the same ad from the same player shows at most once
 | `/idiot junk <name>`, `/idiot fine <name>` | Teach it about a player's last message |
 | `/idiot stats` | Show a summary in chat |
 
-## Idiot Filter Notes
+### Player notes
 
 Right-click a player and choose **Player Notes** to give them a category and a note. Avoid, Spammer, Caution, Trusted and Friend are there to start with, and you can add your own.
 
-Marked players get an icon in chat and above their nameplate, and your note in their tooltip. You get a warning when someone from a category with alerts joins your group or applies to it. With Idiot Filter, categories can also hide a player's chat.
+Marked players get an icon in chat and above their nameplate, and your note in their tooltip. You get a warning when someone from a category with alerts joins your group or applies to it. Categories can also hide a player's chat.
 
 To see icons above friendly players, WoW's own friendly nameplates must be on. The addon's settings have a switch for it.
 
@@ -49,7 +53,11 @@ Notes go by first and last name, so a note with only a first name won't show up.
 
 Imported lists only mark and warn. They never hide anyone.
 
-## Idiot Check - Range
+## Idiot Combat
+
+Two parts: range bars for your spells, and Mob Stats for what you're fighting.
+
+### Range
 
 One bar per spell sits under your target's nameplate or target frame: green when the spell can reach, red when it can't. It covers attacks, melee and heals. Out of combat it also lists class buffs you're missing or about to lose.
 
@@ -60,15 +68,13 @@ One bar per spell sits under your target's nameplate or target frame: green when
 | `/icrange move`, `/icrange lock` | Unlock the frames to drag them, or lock them |
 | `/icrange reset` | Put the frames back |
 
-## Idiot Check - Mob Stats
+### Mob Stats
 
 Around the target frame you see HP and mana numbers, the mob's level, type and ID, and icons for what it resists and what it can do (enrage, fear, stun, heal and more). Hover an icon for the details. Faded icons with a **?** are guesses until you've fought the mob enough.
 
 **KILLED YOU** or **HITS HARD** appears above mobs that have been dangerous to this character. This warning needs the companion.
 
 If other HP numbers show on the same bars, Mob Stats hides them while its own are on. To keep the others instead, turn off **Hide Other HP and Mana Numbers** in its settings.
-
-With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. If nameplates block your view, type `/icmob bars crowd` to hide the bars when many mobs are around and keep just the quest icons; `/icmob bars` switches back. Your target and mobs fighting you always keep their bars. Neither works inside instances.
 
 | Command | What it does |
 |---|---|
@@ -77,42 +83,51 @@ With enemy nameplates on (V), a small icon marks the mobs your quests still need
 | `/icmob on`, `/icmob off` | Turn the display on or off |
 | `/icmob settings` | Open the settings |
 
-More detail is in the [addon's own page](../addons/IdiotCheck_MobStats/README.md).
+More detail is in the [addon's own page](../addons/IdiotCombat/README.md).
 
-## Idiot Check - Gear
+## Idiot Gear
 
 1. In the companion's **Gear** tab, press **Download or update sim engine** once and agree to the download.
 2. Log in with a character. The addon saves your gear and talents by itself.
 3. Log out. The companion simulates your character.
-4. Log back in, or type `/reload`. The weights are in Pawn as **Idiot Check: your spec**, and upgrades are marked in item tooltips.
+4. Log back in, or type `/reload`. The weights are in Pawn as **Idiot Gear: your spec**, and upgrades are marked in item tooltips.
 
 Do this once per character on each computer. Healer and tank specs aren't simulated yet, so they get the recommended gear without damage numbers.
 
 | Command | What it does |
 |---|---|
-| `/icgear` | What's saved, and which weights are loaded |
-| `/icgear next` | What to get next, in order |
-| `/icgear save` | Save your gear right away |
-| `/icgear sets` | Turn set bonus scores in tooltips on or off |
-| `/icgear options` | Open the settings |
+| `/igear` | What's saved, and which weights are loaded |
+| `/igear next` | What to get next, in order |
+| `/igear save` | Save your gear right away |
+| `/igear sets` | Turn set bonus scores in tooltips on or off |
+| `/igear options` | Open the settings |
 
-More detail is in the [addon's own page](../addons/IdiotCheck_Gear/README.md).
+More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
-## Idiot Prep
+## Idiot Leveling
 
-Type `/iprep`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
+**Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. If nameplates block your view, type `/ilevel bars crowd` to hide the bars when many mobs are around and keep just the quest icons; `/ilevel bars` switches back. Your target and mobs fighting you always keep their bars. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. Neither works inside instances.
+
+**Shopping lists.** Type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
 
 At first it lists only quests that are done as soon as you hand in the items, and leaves items a vendor sells off your shopping list. Untick **Instant turn-ins only** or **Skip vendor items** to change that. For vendor items it names a vendor and where they stand.
 
 **Send Zone** makes an Auctionator shopping list for that zone, and **Send All Zones** makes one list for all of them. It never buys anything.
 
-It needs the QuestieDB addon, and Auctionator for prices and lists.
+The lists need the QuestieDB addon, and Auctionator for prices and lists.
 
-## Idiot Stash
+| Command | What it does |
+|---|---|
+| `/ilevel` | Open the shopping lists |
+| `/ilevel bars` | Hide nameplate bars, or show them again |
+| `/ilevel bars crowd`, `always`, `show` | Hide them in crowds, always, or never |
+| `/ilevel options` | Open the settings |
+
+## Idiot Professions
 
 Open a profession and pick a recipe. A panel beside the window, on the side that has room, lists each material, how many you have, and where to get what is missing: your own bank or mailbox, another character's bags or bank, or a vendor and where they stand. Press **+** to count for more than one.
 
-The same lines show in every item's tooltip, so it also works for quest items. Type `/istash` to search everything your characters have, or to turn the panel or the tooltip lines off.
+The same lines show in every item's tooltip, so it also works for quest items. Type `/iprof` to search everything your characters have, or to turn the panel or the tooltip lines off.
 
 **Shopping plan.** Making several, with the materials spread over your characters? Set the number and press **Start plan**. From then on every character you log in to is told exactly what to send, and nothing is asked for twice:
 
@@ -127,7 +142,7 @@ To fill it, log in to each character once and open its bank once. After that it 
 
 Pick a recipe you don't know yet and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
-Leveling a profession? Press **Leveling guide** on that panel, or type `/istash level`. It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
+Leveling a profession? Press **Leveling guide** on that panel, or type `/iprof level`. It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
 Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. **Plan this step** turns the first step into a shopping plan.
 
@@ -135,11 +150,27 @@ Vendors come from the QuestieDB addon, who teaches or sells a recipe and where f
 
 | Command | What it does |
 |---|---|
-| `/istash` | Open the window |
-| `/istash silk` | Search for something |
-| `/istash plan` | Open the shopping plan |
-| `/istash level` | The leveling guide for your professions |
-| `/istash forget Name` | Forget a character you deleted or moved |
+| `/iprof` | Open the window |
+| `/iprof silk` | Search for something |
+| `/iprof plan` | Open the shopping plan |
+| `/iprof level` | The leveling guide for your professions |
+| `/iprof forget Name` | Forget a character you deleted or moved |
+
+## Coming from the seven earlier addons
+
+Before version 0.17 the suite was seven addons. Now it is five:
+
+| Before | Now in |
+|---|---|
+| Idiot Filter, Idiot Filter Notes | Idiot Chat |
+| Idiot Check - Range, Idiot Check - Mob Stats | Idiot Combat |
+| Idiot Check - Gear | Idiot Gear |
+| Idiot Prep, and Mob Stats' quest icons and nameplate bars | Idiot Leveling |
+| Idiot Stash | Idiot Professions |
+
+The companion moves them for you while WoW is closed. Your settings, notes, saved characters and everything it learned come along, and all the old commands (`/icgear`, `/iprep`, `/istash` and the rest) still work. If you had only one half of a new addon, the other half starts turned off. A backup of the old addons and their saved data is in `%LOCALAPPDATA%\IdiotSuiteCompanion\backup`.
+
+If you copied addons by hand, delete the old folders: old and new must not be on together.
 
 ## How the companion works
 
@@ -171,7 +202,7 @@ On the **Play** tab, **Comment** tells the app why you do something on purpose, 
 
 ## The optional AI model
 
-Everything except the Chat Filter tab's own learning works without it, and Idiot Filter still learns from your clicks. With it:
+Everything except the Chat Filter tab's own learning works without it, and Idiot Chat still learns from your clicks. With it:
 
 - **Chat Filter** reads the conversation around hidden and dimmed messages and leaves only the unsure ones for you.
 - **Gear** understands questions in your own words, like "something for my feet, but I can't raid". The answer still comes from the simulations.
@@ -196,8 +227,8 @@ The companion learns from two files in `World of Warcraft\_forever_\Logs`. The a
 
 | File | Turned on by | Turn it off |
 |---|---|---|
-| `WoWChatLog.txt` | Idiot Filter | Options > AddOns > Idiot Filter > **Turn On Chat Logging at Login** |
-| `WoWCombatLog-….txt` | Mob Stats | Options > AddOns > Idiot Check - Mob Stats > **Turn On Combat Logging at Login** |
+| `WoWChatLog.txt` | Idiot Chat | Options > AddOns > Idiot Chat - Filter > **Turn On Chat Logging at Login** |
+| `WoWCombatLog-….txt` | Idiot Combat | Options > AddOns > Idiot Combat - Mob Stats > **Turn On Combat Logging at Login** |
 
 The chat log holds all your chat, whispers and guild chat included. It stays on your PC, and the companion learns only from the channels you picked.
 
@@ -211,7 +242,7 @@ These files grow. Once the companion has read them and WoW is closed, it deletes
 
 **The Play tab is empty, or mob data doesn't grow.** Type `/icmob status` in the game to see whether the combat log is on. Play for a while, log out, then press **Run now**.
 
-**No gear weights.** The sim engine must be installed (Gear tab) and Pawn must be on. Type `/icgear` to see what's missing.
+**No gear weights.** The sim engine must be installed (Gear tab) and Pawn must be on. Type `/igear` to see what's missing.
 
 **No icon next to a player I marked.** The note needs the player's first and last name. Open `/pnotes` and edit it.
 

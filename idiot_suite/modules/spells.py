@@ -1,7 +1,7 @@
 """Two Play tab tips about your spells: damage over time on mobs that died first, and ranks you've outgrown.
 
 The log gives each cast's spell number, which says the rank, and every tick. It doesn't give your level or what you
-know: the level comes from Idiot Check - Gear, or at least from the highest rank you cast.
+know: the level comes from Idiot Gear, or at least from the highest rank you cast.
 """
 from ..vendor.mobstats_core import FRIENDLY, MINE, flags, npc_id
 from .spell_data import RANKS, TICKS

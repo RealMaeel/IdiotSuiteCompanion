@@ -15,14 +15,14 @@ from .common import STATE_WORDS, ago, open_path, state_icon
 
 
 SHARE_NOTE = (
-    "Makes Idiot Filter, your player notes and what the companion learned the same on all your computers, through a "
+    "Makes your chat filter, your player notes and what the companion learned the same on all your computers, through a "
     "folder that Google Drive, OneDrive or similar keeps in sync. Pick the same folder in the companion on each PC. "
     "What you change in game leaves this PC when you log out or /reload, and shows on the other one at its next "
     "login or /reload.")
 SHARE_ASK = (
     "The companion will save copies of this data in a folder named \"Idiot Suite Sharing\" inside the "
     "one you pick, and your sync app will upload them:\n\n"
-    "- Idiot Filter: your Confirm and Rescue choices with the text of those messages, rules, whitelisted players, "
+    "- Chat filter: your Confirm and Rescue choices with the text of those messages, rules, whitelisted players, "
     "topics and settings\n"
     "- What the local LLM and your clicks taught it about chat: words, phrases and settled messages, but not the chat log or who said it\n"
     "- Player notes, categories and imported lists, with the players' names\n"
@@ -166,7 +166,7 @@ class ChatFilterTab(QWidget):
         self.llm_note = _wrap()
         lay.addWidget(self.llm_note)
         form = QFormLayout()
-        self.enabled = QCheckBox("Train Idiot Filter from my chat log")
+        self.enabled = QCheckBox("Train the chat filter from my chat log")
         self.enabled.setChecked(bool(self.cfg.get("enabled", True)))
         self.enabled.toggled.connect(lambda v: self._set("enabled", v))
         form.addRow(self.enabled)
@@ -228,7 +228,7 @@ class ChatFilterTab(QWidget):
             self.llm_note.setText("The local LLM is off on this PC (Settings tab), so nothing is labeled here. Idiot "
                                   "Filter uses what your other computers learned.")
         else:
-            self.llm_note.setText("The local LLM is off (Settings tab), so this module doesn't run. Idiot Filter "
+            self.llm_note.setText("The local LLM is off (Settings tab), so this module doesn't run. Idiot Chat "
                                   "still filters, and remembers what you Confirm or Rescue. With the LLM on, it also "
                                   "reads the conversation and decides on dimmed messages for you.")
 

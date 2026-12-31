@@ -1,6 +1,6 @@
 """Consumables you had but didn't use, for the Play tab.
 
-The combat log shows a potion you drink, never one that stays in your bags. Idiot Check - Mob Stats (Bags.lua)
+The combat log shows a potion you drink, never one that stays in your bags. Idiot Combat (Bags.lua)
 records what you carry, and this puts the two together. A death or fight without a bag record says nothing about
 your bags.
 """
@@ -122,7 +122,7 @@ class DrySpells:
 
 # ---------------------------------------------------------------- what was in the bags
 def files(wow_dir, account):
-    found = [p for p in paths.saved_variables(wow_dir, account, "IdiotCheck_MobStats.lua") if os.path.isfile(p)]
+    found = [p for p in paths.saved_variables(wow_dir, account, "IdiotCombat.lua") if os.path.isfile(p)]
     return sorted(found, key=os.path.getmtime, reverse=True)
 
 

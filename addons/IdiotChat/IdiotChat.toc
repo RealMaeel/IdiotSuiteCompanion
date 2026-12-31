@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: Idiot Chat
+## Notes: A self-learning chat filter for spam, trolling and topics you choose, and notes on players with your own categories and icons. Built for World of Warcraft: Forever.
+## Author: RealMaeel
+## Version: 2.0.0
+## SavedVariables: IdiotFilterDB, IdiotFilterNotesDB, IdiotSuiteButtonDB
+
+Filter\LearnedModel.lua
+Filter\Synced.lua
+Filter\Core.lua
+Filter\Model.lua
+Filter\Seed.lua
+Filter\Signals.lua
+Filter\Topics.lua
+Filter\UI.lua
+Filter\Settings.lua
+Notes\Synced.lua
+Notes\Notes.lua
+Notes\Share.lua
+Notes\Hooks.lua
+Notes\UI.lua
+IdiotSuiteButton.lua

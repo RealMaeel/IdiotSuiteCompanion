@@ -1,11 +1,11 @@
 """Gear module: stat weights simmed on each character's own gear and talents, for Pawn.
 
-Input: IdiotCheck_Gear's SavedVariables (gear, talents, level saved out of combat).
+Input: IdiotGear's SavedVariables (gear, talents, level saved out of combat).
 Work: WoWSims Forever sims the character with its spec's standard setup, once as is and once per stat
 with a little extra of that stat; the DPS differences are the weights.
 Then it looks for upgrades: WoWSims' current recommended gear and item list, each simmed on the character
 (gear_picks.py). Questions about gear are answered the same way (gear_advice.py).
-Output: IdiotCheck_Gear\\GearWeights.lua, which the addon hands to Pawn, plus a Pawn scale tag to copy.
+Output: IdiotGear\\GearWeights.lua, which the addon hands to Pawn, plus a Pawn scale tag to copy.
 """
 import hashlib
 import json
@@ -233,9 +233,9 @@ def fingerprint(snap, extra=""):
 
 
 def read_snapshots(wow_dir, account):
-    """Characters saved by IdiotCheck_Gear: {name: snapshot}."""
+    """Characters saved by IdiotGear: {name: snapshot}."""
     out = {}
-    for path in paths.saved_variables(wow_dir, account, "IdiotCheck_Gear.lua"):
+    for path in paths.saved_variables(wow_dir, account, "IdiotGear.lua"):
         try:
             text = open(path, encoding="utf-8", errors="replace").read()
         except OSError:
@@ -420,7 +420,7 @@ RETRY_ADVICE = 86400        # gear lists couldn't be read (offline?): try again 
 class Gear(Module):
     id = "gear"
     name = "Gear"
-    addon = "IdiotCheck_Gear"
+    addon = "IdiotGear"
     run_while_wow_open = True  # input is SavedVariables (written at logout/reload); sims at character select
 
     def cli(self, ctx):
@@ -576,7 +576,7 @@ class Gear(Module):
         for name, r in results.items():
             final = final_scale(r, survival)
             if final:
-                r["pawn"] = pawn_tag(f"Idiot Check - {name} ({r['spec_name']})", final)
+                r["pawn"] = pawn_tag(f"Idiot Gear - {name} ({r['spec_name']})", final)
                 out[name] = dict(r, scale=final, survival_out=survival)
         atomic.write_json(st.file("results.json"), results)
         with addons.LOCK:

@@ -119,12 +119,12 @@ def cmd_addons(args):
         print("WoW folder not set. Use: set wow_dir \"C:\\...\\_forever_\"")
         return 2
     if args.install:
-        res = addons.install_all(wow, say=print)
+        res = addons.install_all(wow, say=print, data_dir=eng.data_dir)
         if not res:
             print("All the Idiot Suite addons are up to date.")
         return 1 if any(err for _, _, err in res) else 0
     for st in addons.status(wow):
-        print(f"{st['title']:<26} installed {st['installed'] or '-':<8} bundled {st['bundled'] or '-':<8} {st['action']}")
+        print(f"{st['title']:<26} installed {st['installed'] or '-'} bundled {st['bundled'] or '-':<8} {st['action']}")
     return 0
 
 
