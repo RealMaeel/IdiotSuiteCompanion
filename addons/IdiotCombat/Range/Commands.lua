@@ -18,30 +18,13 @@ end
 local reportFrame
 function ns.ShowReport(lines)
     if not reportFrame then
-        local f = CreateFrame("Frame", "IdiotCheckRangeReport", UIParent, "BackdropTemplate")
-        f:SetSize(620, 420); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
-        f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
-        f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
-        if f.SetBackdrop then
-            f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                            edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-            f:SetBackdropColor(0.05, 0.06, 0.09, 0.95); f:SetBackdropBorderColor(0.6, 0.5, 0.25, 1)
-        end
-        local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("TOPLEFT", 12, -10)
-        title:SetText("Idiot Combat - Range report: click the text, Ctrl+A, Ctrl+C")
-        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-        close:SetPoint("TOPRIGHT", -2, -2)
-        local ok, sf = pcall(CreateFrame, "ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-        if not ok then sf = CreateFrame("ScrollFrame", nil, f) end
-        sf:SetPoint("TOPLEFT", 12, -32); sf:SetPoint("BOTTOMRIGHT", -30, 12)
-        local eb = CreateFrame("EditBox", nil, sf)
-        eb:SetMultiLine(true); eb:SetAutoFocus(false); eb:SetFontObject(ChatFontNormal)
-        eb:SetWidth(570)
-        eb:SetScript("OnEscapePressed", function() f:Hide() end)
-        sf:SetScrollChild(eb)
-        f.eb = eb
-        tinsert(UISpecialFrames, "IdiotCheckRangeReport")
+        local S = IdiotSuiteStyle
+        local f = S.Window({ name = "IdiotCheckRangeReport", w = 620, h = 420, strata = "DIALOG",
+            title = "Range report: click the text, Ctrl+A, Ctrl+C" })
+        local area = S.Area(f.body, 600)
+        area:SetPoint("TOPLEFT", 10, -10); area:SetPoint("BOTTOMRIGHT", -10, 10)
+        f.eb = area.input
+        f.eb:SetScript("OnEscapePressed", function() f:Hide() end)
         reportFrame = f
     end
     local plain = {}
@@ -56,7 +39,7 @@ function ns.ShowReport(lines)
     ns.Print("report opened (" .. #lines .. " lines). Ctrl+C copies it.")
 end
 
-local function YesNo(v) return v and "|cff63ff63yes|r" or "|cffff6060no|r" end
+local function YesNo(v) return v and "|cff5fd878yes|r" or "|cffff7070no|r" end
 
 local function Check()
     local out = {}

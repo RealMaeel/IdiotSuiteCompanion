@@ -18,17 +18,13 @@ local function RefreshAll()
 end
 
 ------------------------------------------------------------------------
--- Widgets (built without optional templates so they work on any client)
+-- Widgets
 ------------------------------------------------------------------------
 local function Checkbox(parent, label, get, set)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(260, 24)
-    local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    cb:SetSize(24, 24)
-    cb:SetPoint("LEFT")
-    local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    text:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-    text:SetText(label)
+    f:SetSize(260, 22)
+    local cb = IdiotSuiteStyle.Check(f, label)
+    cb:SetPoint("LEFT", 10, 0)
     cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false); RefreshAll() end)
     f.Load = function() cb:SetChecked(get() and true or false) end
     controls[#controls + 1] = f
@@ -36,23 +32,17 @@ local function Checkbox(parent, label, get, set)
 end
 
 local function Slider(parent, label, min, max, step, get, set, fmt)
+    local S = IdiotSuiteStyle
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(260, 38)
-    local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("TOPLEFT", 4, 0)
-    local s = CreateFrame("Slider", nil, f)
-    s:SetOrientation("HORIZONTAL")
-    s:SetSize(230, 16)
-    s:SetPoint("TOPLEFT", 4, -16)
-    s:SetMinMaxValues(min, max)
-    s:SetValueStep(step)
-    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
-    s:EnableMouse(true)
-    local track = s:CreateTexture(nil, "BACKGROUND")
-    track:SetPoint("LEFT"); track:SetPoint("RIGHT"); track:SetHeight(4)
-    track:SetColorTexture(0.25, 0.25, 0.3, 1)
-    s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-    local function Show(v) text:SetText(label .. ":  |cffffffff" .. string.format(fmt or "%d", v) .. "|r") end
+    local text = S.Text(f)
+    text:SetPoint("TOPLEFT", 10, -2)
+    text:SetText(label)
+    local value = S.Text(f, "small", S.color.tick)
+    value:SetPoint("TOPRIGHT", -2, -2)
+    local s = S.Slider(f, 248, min, max, step)
+    s:SetPoint("TOPLEFT", 10, -18)
+    local function Show(v) value:SetText(string.format(fmt or "%d", v)) end
     s:SetScript("OnValueChanged", function(_, v)
         v = math.floor(v / step + 0.5) * step
         Show(v)
@@ -77,17 +67,16 @@ local function ReminderEditor(parent, onResize)
     f:SetSize(260, 10)
     local classRows, customRows = {}, {}
 
-    local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    intro:SetPoint("TOPLEFT", 4, 0); intro:SetWidth(250); intro:SetJustifyH("LEFT")
+    local S = IdiotSuiteStyle
+    local intro = S.Text(f, "small", S.color.dim)
+    intro:SetPoint("TOPLEFT", 10, -2); intro:SetWidth(245)
     intro:SetText("Your class's buffs (only ones you know are checked):")
 
-    local addLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    addLabel:SetWidth(250); addLabel:SetJustifyH("LEFT")
+    local addLabel = S.Text(f, "small", S.color.dim)
+    addLabel:SetWidth(245)
     addLabel:SetText("Add your own (alternatives with commas, e.g. Arcane Intellect, Arcane Brilliance):")
-    local eb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-    eb:SetSize(170, 20); eb:SetAutoFocus(false)
-    local add = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    add:SetSize(60, 22); add:SetText("Add")
+    local eb = S.Input(f, 180)
+    local add = S.Button(f, "Add", 60, 22)
     local function DoAdd()
         local txt = strtrim(eb:GetText() or "")
         if txt == "" then return end
@@ -105,14 +94,11 @@ local function ReminderEditor(parent, onResize)
         for i, r in ipairs(cl) do
             local row = classRows[i]
             if not row then
-                row = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-                row:SetSize(22, 22)
-                row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                row.text:SetPoint("LEFT", row, "RIGHT", 2, 0)
+                row = S.Check(f)
                 classRows[i] = row
             end
-            row:ClearAllPoints(); row:SetPoint("TOPLEFT", 2, y)
-            row.text:SetText(r.label)
+            row:ClearAllPoints(); row:SetPoint("TOPLEFT", 10, y - 3)
+            row:SetLabel(r.label)
             row:SetChecked(not ns.db.reminders.off[r.label])
             row:SetScript("OnClick", function(self)
                 ns.db.reminders.off[r.label] = (not self:GetChecked()) or nil
@@ -123,7 +109,7 @@ local function ReminderEditor(parent, onResize)
         end
         for i = #cl + 1, #classRows do classRows[i]:Hide() end
         if #cl == 0 then y = y - 4 end
-        addLabel:ClearAllPoints(); addLabel:SetPoint("TOPLEFT", 4, y - 6)
+        addLabel:ClearAllPoints(); addLabel:SetPoint("TOPLEFT", 10, y - 6)
         eb:ClearAllPoints(); eb:SetPoint("TOPLEFT", 10, y - 36)
         add:ClearAllPoints(); add:SetPoint("LEFT", eb, "RIGHT", 6, 0)
         y = y - 62
@@ -132,10 +118,10 @@ local function ReminderEditor(parent, onResize)
             if not row then
                 row = CreateFrame("Frame", nil, f)
                 row:SetSize(250, 22)
-                row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                row.text:SetPoint("LEFT", 6, 0); row.text:SetWidth(215); row.text:SetJustifyH("LEFT")
-                row.del = CreateFrame("Button", nil, row, "UIPanelCloseButton")
-                row.del:SetSize(22, 22); row.del:SetPoint("RIGHT")
+                row.text = S.Text(row)
+                row.text:SetPoint("LEFT", 10, 0); row.text:SetWidth(210)
+                row.del = S.Close(row)
+                row.del:SetPoint("RIGHT")
                 customRows[i] = row
             end
             row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, y)
@@ -157,42 +143,32 @@ end
 
 -- Clickable icons of everything in your Cooldown Manager's Tracked buffs / bars
 local function Header(parent, text)
+    local S = IdiotSuiteStyle
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(260, 26)
-    local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    fs:SetPoint("BOTTOMLEFT", 2, 4)
+    f:SetSize(270, 30)
+    local fs = S.Text(f, "normal", S.color.white)
+    fs:SetPoint("BOTTOMLEFT", 10, 6)
     fs:SetText(text)
-    local line = f:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("BOTTOMLEFT", 0, 1); line:SetPoint("BOTTOMRIGHT", -10, 1); line:SetHeight(1)
-    line:SetColorTexture(1, 0.82, 0, 0.35)
+    S.Line(f, "BOTTOM", S.color.accent):SetAlpha(0.5)
     return f
 end
 
-local function Button(parent, label, w, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 24)
-    b:SetText(label)
+local function Button(parent, label, w, onClick, primary)
+    local b = IdiotSuiteStyle.Button(parent, label, w, 24, primary)
     b:SetScript("OnClick", onClick)
     return b
 end
 
-local function ScrollArea(parent, w, h)
-    local ok, scroll = pcall(CreateFrame, "ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
-    if not ok then
-        scroll = CreateFrame("ScrollFrame", nil, parent)
-        scroll:EnableMouseWheel(true)
-    end
-    scroll:SetSize(w, h)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(w - 20, 10)
-    scroll:SetScrollChild(content)
-    if not ok then
-        scroll:SetScript("OnMouseWheel", function(self, d)
-            local max = math.max(0, content:GetHeight() - self:GetHeight())
-            self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - d * 30)))
-        end)
-    end
-    return scroll, content
+-- a dark area that scrolls: returns the area and the frame its content goes in
+local function ScrollArea(parent, w)
+    local S = IdiotSuiteStyle
+    local well = S.Well(parent)
+    local scroll = S.Scroll(well)
+    scroll:SetPoint("TOPLEFT", 1, -1)
+    scroll:SetPoint("BOTTOMRIGHT", -13, 1)
+    scroll.child:SetWidth(w - 14)
+    well:SetWidth(w)
+    return well, scroll.child
 end
 
 ------------------------------------------------------------------------
@@ -212,34 +188,31 @@ local function FillSpells(content)
     for i, e in ipairs(list) do
         local b = spellButtons[i]
         if not b then
-            b = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
-            b:SetSize(22, 22)
-            b.icon = b:CreateTexture(nil, "ARTWORK")
-            b.icon:SetSize(18, 18)
-            b.icon:SetPoint("LEFT", b, "RIGHT", 2, 0)
-            b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+            b = IdiotSuiteStyle.Check(content)
+            b.icon = IdiotSuiteStyle.Icon(b, 18)
+            b.icon:SetPoint("LEFT", b, "RIGHT", 8, 0)
+            b.label:ClearAllPoints()
+            b.label:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
             b:SetScript("OnClick", function(self)
                 R:SetTracked(self.spellName, self:GetChecked() and true or false)
             end)
             spellButtons[i] = b
         end
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * 24)
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", 10, -6 - (i - 1) * 24)
         b.spellName = e.name
-        b.icon:SetTexture(e.icon or 134400)
+        b.icon:SetIcon(e.icon)
         local what = e.melee and "melee" or (e.range .. " yd")
         if e.kind == "help" then what = what .. ", friendly target" end
-        b.text:SetText(string.format("%s  |cff999999%s|r", e.name, what))
+        b:SetLabel(string.format("%s  |cff929ca6%s|r", e.name, what), 34)
         b:SetChecked(R:IsTracked(e.name))
         b:Show()
     end
     for i = #list + 1, #spellButtons do spellButtons[i]:Hide() end
-    content:SetHeight(math.max(24, #list * 24))
+    content:SetHeight(math.max(24, #list * 24) + 8)
     if #list == 0 then
-        content.empty = content.empty or content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        content.empty:SetPoint("TOPLEFT")
+        content.empty = content.empty or IdiotSuiteStyle.Text(content, "small", IdiotSuiteStyle.color.dim)
+        content.empty:SetPoint("TOPLEFT", 10, -8)
         content.empty:SetText("No spells with a range found yet.")
         content.empty:Show()
     elseif content.empty then
@@ -252,53 +225,28 @@ end
 ------------------------------------------------------------------------
 local function Build()
     local db = ns.db
-    win = CreateFrame("Frame", "IdiotCheckRangeSettings", UIParent, "BackdropTemplate")
-    win:SetSize(640, 560)
-    win:SetPoint("CENTER")
-    win:SetFrameStrata("DIALOG")
-    win:SetClampedToScreen(true)
-    win:SetMovable(true)
-    win:EnableMouse(true)
-    win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", win.StartMoving)
-    win:SetScript("OnDragStop", win.StopMovingOrSizing)
-    if win.SetBackdrop then
-        win:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        win:SetBackdropColor(0.05, 0.06, 0.09, 0.95)
-        win:SetBackdropBorderColor(0.6, 0.5, 0.25, 1)
-    end
-    win:Hide()
-    tinsert(UISpecialFrames, "IdiotCheckRangeSettings")   -- Esc closes it
+    win = IdiotSuiteStyle.Window({ name = "IdiotCheckRangeSettings", w = 640, h = 580, footer = true, strata = "DIALOG",
+        title = "Idiot Combat - Range |cff929ca6" .. ns.version .. "|r" })
 
-    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -14)
-    title:SetText("Idiot Combat - Range |cff999999" .. ns.version .. "|r")
-
-    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -4, -4)
-
-    -- Top buttons
+    -- Bottom buttons
     local lockBtn
-    local test = Button(win, "Test", 80, function() SlashCmdList.IDIOTCHECKRANGE("test") end)
-    test:SetPoint("TOPLEFT", 16, -42)
-    lockBtn = Button(win, "Unlock frames", 120, function()
+    local test = Button(win.footer, "Test", 80, function() SlashCmdList.IDIOTCHECKRANGE("test") end)
+    test:SetPoint("LEFT", 9, 0)
+    lockBtn = Button(win.footer, "Unlock frames", 120, function()
         ns.SetLocked(not ns.db.locked)
         lockBtn:SetText(ns.db.locked and "Unlock frames" or "Lock frames")
     end)
     lockBtn:SetPoint("LEFT", test, "RIGHT", 6, 0)
-    local reset = Button(win, "Reset positions", 120, function() SlashCmdList.IDIOTCHECKRANGE("reset") end)
+    local reset = Button(win.footer, "Reset positions", 120, function() SlashCmdList.IDIOTCHECKRANGE("reset") end)
     reset:SetPoint("LEFT", lockBtn, "RIGHT", 6, 0)
-    local check = Button(win, "Client check", 110, function() SlashCmdList.IDIOTCHECKRANGE("check") end)
+    local check = Button(win.footer, "Client check", 110, function() SlashCmdList.IDIOTCHECKRANGE("check") end)
     check:SetPoint("LEFT", reset, "RIGHT", 6, 0)
     win.lockBtn = lockBtn
 
     -- Left: settings
-    local scroll, c = ScrollArea(win, 300, 470)
-    scroll:SetPoint("TOPLEFT", 12, -76)
+    local left, c = ScrollArea(win.body, 300)
+    left:SetPoint("TOPLEFT", 10, -10)
+    left:SetPoint("BOTTOM", 0, 10)
     local items = {
         Header(c, "Reach bars: placement"),
         Checkbox(c, "Attach to the target's nameplate", function() return db.plate.followNameplate end, function(v) db.plate.followNameplate = v end),
@@ -343,32 +291,31 @@ local function Build()
             w:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
             y = y + w:GetHeight() + 2
         end
-        c:SetHeight(y)
+        c:SetHeight(y + 8)
     end
     win.Relayout()
 
     -- Right: reach spell picker
-    local rh = Header(win, "Spells to track for reach")
-    rh:SetPoint("TOPLEFT", 330, -76)
-    local note = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    note:SetPoint("TOPLEFT", rh, "BOTTOMLEFT", 2, -4)
-    note:SetWidth(280)
-    note:SetJustifyH("LEFT")
+    local rh = Header(win.body, "Spells to track for reach")
+    rh:SetPoint("TOPLEFT", 322, -4)
+    rh:SetWidth(308)
+    local note = IdiotSuiteStyle.Text(win.body, "small", IdiotSuiteStyle.color.dim)
+    note:SetPoint("TOPLEFT", rh, "BOTTOMLEFT", 10, -8)
+    note:SetWidth(290)
+    note:SetSpacing(2)
     note:SetText("Ticked spells get a bar under your target, in the order you tick them. Green = in range, red = out. " ..
         "Attacks and melee abilities check hostile targets; heals and buffs (marked friendly) check friendly ones. " ..
         "Until you tick your own, it picks for your class and re-picks when your talents change.")
-    local auto = Button(win, "Back to automatic picks", 180, function()
+    local auto = Button(win.body, "Back to automatic picks", 180, function()
         ns.modules.range:ResetAuto()
         FillSpells(win.spellContent)
     end)
-    auto:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -6)
+    auto:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -10)
 
     -- Add any spell by name (also ones not in the list, like heals)
-    local addEB = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
-    addEB:SetSize(170, 20)
-    addEB:SetPoint("TOPLEFT", auto, "BOTTOMLEFT", 6, -8)
-    addEB:SetAutoFocus(false)
-    local addErr = win:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
+    local addEB = IdiotSuiteStyle.Input(win.body, 190, "Any other spell")
+    addEB:SetPoint("TOPLEFT", auto, "BOTTOMLEFT", 0, -8)
+    local addErr = IdiotSuiteStyle.Text(win.body, "small", { 1, 0.44, 0.44, 1 })
     local function AddReach()
         local name = strtrim(addEB:GetText() or "")
         if name == "" then addErr:SetText("Type a spell name first.") return end
@@ -384,13 +331,14 @@ local function Build()
     end
     addEB:SetScript("OnEnterPressed", AddReach)
     addEB:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    addEB:SetScript("OnTextChanged", function() addErr:SetText("") end)
-    local addB = Button(win, "Add spell", 90, AddReach)
-    addB:SetPoint("LEFT", addEB, "RIGHT", 6, 0)
-    addErr:SetPoint("TOPLEFT", addEB, "BOTTOMLEFT", -4, -2)
+    addEB:HookScript("OnTextChanged", function() addErr:SetText("") end)
+    local addB = Button(win.body, "Add spell", 90, AddReach)
+    addB:SetPoint("LEFT", addEB, "RIGHT", 8, 0)
+    addErr:SetPoint("TOPLEFT", addEB, "BOTTOMLEFT", 0, -4)
 
-    local sScroll, sContent = ScrollArea(win, 290, 300)
-    sScroll:SetPoint("TOPLEFT", addEB, "BOTTOMLEFT", -6, -18)
+    local right, sContent = ScrollArea(win.body, 308)
+    right:SetPoint("TOPLEFT", addEB, "BOTTOMLEFT", -10, -20)
+    right:SetPoint("BOTTOM", win.body, 0, 10)
     win.spellContent = sContent
 
     win:SetScript("OnShow", function()

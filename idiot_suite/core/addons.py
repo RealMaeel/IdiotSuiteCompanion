@@ -9,7 +9,7 @@ import shutil
 import sys
 import threading
 
-from . import paths, regroup
+from . import paths, regroup, wowproc
 
 # Held while an addon folder is swapped, and by the modules while they write their file into one, so an update
 # in the middle of a run never drops what was just learned.
@@ -120,8 +120,66 @@ def _install(wow_dir, name, bundle):
     return toc_version(dest, name)
 
 
-def install_all(wow_dir, only_installed=False, bundle=None, say=None, data_dir=None):
-    """Install every addon that needs it. only_installed: just update ones already there.
+def _removed_dir(data_dir, name):
+    return os.path.join(data_dir, "backup", "removed addons", name)
+
+
+def remove(wow_dir, name, data_dir):
+    """Take one addon out of the game. Its folder goes to the backup, so what the companion wrote there is back when
+    it's installed again; the game keeps its saved data in WTF. Raises OSError if it can't."""
+    if name not in paths.SUITE_ADDONS:
+        raise ValueError(name)
+    if wowproc.forever_running(wow_dir):
+        raise OSError("close WoW first.")
+    with LOCK:
+        src, to = paths.addon_dir(wow_dir, name), _removed_dir(data_dir, name)
+        if not os.path.isdir(src):
+            return
+        # aside first: a rename is all or nothing, a copy to another drive isn't
+        aside = src + ".isc-old"
+        _rmtree(aside)
+        os.replace(src, aside)
+        try:
+            _rmtree(to)
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copytree(aside, to)
+        except OSError:
+            os.replace(aside, src)
+            raise
+        _rmtree(aside)
+
+
+def _bring_back(wow_dir, name, data_dir):
+    """After installing an addon that was removed before: what the companion had written for it."""
+    was = _removed_dir(data_dir, name)
+    for rel in GENERATED.get(name, ()):
+        if os.path.isfile(os.path.join(was, rel)):
+            shutil.copy2(os.path.join(was, rel), os.path.join(paths.addon_dir(wow_dir, name), rel))
+
+
+def choose(wow_dir, wanted, bundle=None, say=None, data_dir=None):
+    """Make the installed suite addons exactly these: installs and updates them, and removes the others.
+    Returns a list of (name, version or None, error or None)."""
+    say = say or (lambda t: None)
+    data_dir = data_dir or paths.data_dir()
+    results = install_all(wow_dir, bundle=bundle, say=say, data_dir=data_dir, wanted=wanted)
+    if regroup.pending(wow_dir):  # the older addons couldn't be moved: nothing to remove yet
+        return results
+    for name, title in paths.SUITE_ADDONS.items():
+        if name in wanted or not os.path.isdir(paths.addon_dir(wow_dir, name)):
+            continue
+        try:
+            remove(wow_dir, name, data_dir)
+            results.append((name, None, None))
+            say(f"Removed {title}. Its settings are kept for when you want it back.")
+        except OSError as e:
+            results.append((name, None, str(e)))
+            say(f"Couldn't remove {title}: {e}")
+    return results
+
+
+def install_all(wow_dir, only_installed=False, bundle=None, say=None, data_dir=None, wanted=None):
+    """Install every addon that needs it. only_installed: just update ones already there. wanted: only these.
     Addons from before they were regrouped are moved into the new ones first; data_dir is where their backup goes.
     Returns a list of (name, version or None, error or None)."""
     results = []
@@ -136,10 +194,13 @@ def install_all(wow_dir, only_installed=False, bundle=None, say=None, data_dir=N
     for st in status(wow_dir, bundle):
         if st["action"] not in ("install", "update"):
             continue
-        if only_installed and st["action"] == "install":
+        if only_installed and st["action"] == "install" or wanted is not None and st["name"] not in wanted:
             continue
         try:
             v = install(wow_dir, st["name"], bundle)
+            if st["action"] == "install" and data_dir:
+                with LOCK:
+                    _bring_back(wow_dir, st["name"], data_dir)
             results.append((st["name"], v, None))
             if say:
                 say(f"{'Updated' if st['installed'] else 'Installed'} {st['title']} {v}.")

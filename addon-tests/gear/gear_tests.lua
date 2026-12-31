@@ -104,6 +104,7 @@ local function load(file)
     local chunk = assert(loadfile("addons/IdiotGear/" .. file))
     chunk("IdiotGear", ns)
 end
+dofile("addon-shared/IdiotSuiteStyle.lua")
 load("GearWeights.lua")
 load("Talents.lua")
 -- read the generated Enhancement tree's first two talent IDs from the vendored table
@@ -415,6 +416,13 @@ C_Item.IsEquippedItem = function() return false end
 SlashCmdList.IDIOTCHECKGEAR("next")
 check(printed[#printed]:find("Mooncloth Circlet %(pre%-raid pick%) %- crafted: Tailoring") ~= nil,
     "/igear next lists them: " .. tostring(printed[#printed]))
+
+IdiotCheckGearDB.upgrades = false
+ns.AddPickLine(fakeTip, { id = 8174 })
+check(#added == 2, "turned off: no upgrade line")
+IdiotCheckGearDB.upgrades = nil
+ns.AddPickLine(fakeTip, { id = 8174 })
+check(#added == 3, "...and on by default")
 
 -- slash
 SlashCmdList.IDIOTCHECKGEAR("")

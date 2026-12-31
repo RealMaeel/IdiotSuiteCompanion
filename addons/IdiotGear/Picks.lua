@@ -55,6 +55,7 @@ function ns.PrintPicks()
 end
 
 function ns.AddPickLine(tooltip, data)
+    if IdiotCheckGearDB and IdiotCheckGearDB.upgrades == false then return end
     if not tooltip or not tooltip.AddLine then return end
     local id = data and data.id
     if type(id) ~= "number" or (issecretvalue and issecretvalue(id)) then return end

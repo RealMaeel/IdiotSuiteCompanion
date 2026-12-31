@@ -16,9 +16,11 @@ Free addons for **World of Warcraft: Forever**, and a Windows app that makes the
 | **Idiot Combat** | Bars that show which of your spells can reach your target, and reminders for missing buffs. HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icrange` (range)<br>`/icmob` (mobs) |
 | **Idiot Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. | `/igear` |
 | **Idiot Leveling** | Marks the mobs your quests still need. Lists the quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/ilevel` |
-| **Idiot Professions** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. A shopping plan tells each character exactly what to send. Also the cheapest next crafts for leveling a profession, and where to learn recipes and skill tiers. | `/iprof` |
+| **Idiot Professions** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. A shopping plan tells each character exactly what to send. Also a leveling guide: the cheapest route to 300 for a profession, step by step, with where to learn recipes and skill tiers. | `/iprof` |
 
 Had the seven addons from before version 0.17, like Idiot Filter or Idiot Stash? The companion moves them into these five, with your settings. [What changed](docs/GUIDE.md#coming-from-the-seven-earlier-addons)
+
+Install all five or just the ones you want. In the game, **Options > AddOns > Idiot Suite** turns each main part on or off.
 
 They share one minimap button. `/isuite` shows or hides it.
 
@@ -30,7 +32,7 @@ Idiot Suite Companion installs the addons, keeps them up to date, and does the h
 - **Gear:** simulates your character with [WoWSims Forever](https://github.com/wowsims/forever) and puts your upgrades in the order to get them.
 - **Mob Stats:** learns resists and abilities from your fights.
 - **Chat Filter:** with an optional AI model that runs on your own PC, reads the conversation and settles most of the messages the filter wasn't sure about.
-- **Addons:** updates the Idiot Suite addons and points out when two of your addons do the same job.
+- **Addons:** installs, updates or removes the Idiot Suite addons you pick, and points out when two of your addons do the same job.
 
 ![A death recap: what hit you, and what looked ready to use](docs/images/death-recap.png)
 
@@ -40,10 +42,10 @@ You need Windows and World of Warcraft: Forever.
 
 1. Download `IdiotSuiteCompanion-Setup-<version>.exe` from the [latest release](https://github.com/RealMaeel/IdiotSuiteCompanion/releases/latest) and run it. It doesn't need administrator rights.
 2. Windows may show a blue SmartScreen warning, because the app isn't code-signed. Choose **More info**, then **Run anyway**.
-3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, then installs the addons.
+3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, and which addons you want.
 4. If WoW was open, close it and start it again.
 
-Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Leveling, and for vendors in Idiot Professions), **Auctionator** (prices and shopping lists), **ItemTree** (the profession leveling route) and **What's Training?** (where recipes are taught or sold).
+Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Leveling, and for vendors in Idiot Professions), **Auctionator** (prices and shopping lists), and **What's Training?** (where recipes are taught or sold).
 
 Prefer not to install? Download the `portable.zip` instead, unzip it anywhere and run `IdiotSuiteCompanion.exe`.
 
@@ -73,6 +75,6 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 ## Credits
 
-Gear simulations by [WoWSims Forever](https://github.com/wowsims/forever) (MIT). Talent export code from [WowSimsExporter](https://github.com/wowsims/exporter) (MIT). Recipe and skill tier needs in Idiot Professions from What's Training? by Sveng (MIT). The optional AI model runs through [Ollama](https://ollama.com). The app is built with Qt for Python (PySide6, LGPL).
+Gear simulations by [WoWSims Forever](https://github.com/wowsims/forever) (MIT). Talent export code from [WowSimsExporter](https://github.com/wowsims/exporter) (MIT). Recipe and skill tier needs in Idiot Professions from What's Training? by Sveng (MIT), recipe materials and skill colors from LibProfessionDB by Pimptasty (MIT). The optional AI model runs through [Ollama](https://ollama.com). The app is built with Qt for Python (PySide6, LGPL).
 
 Idiot Suite is a fan project. It isn't made or endorsed by Blizzard Entertainment.

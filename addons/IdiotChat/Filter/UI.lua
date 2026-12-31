@@ -149,8 +149,9 @@ end
 local function MakeList(parent, extent, init)
   local box = CreateFrame("Frame", nil, parent, "WowScrollBoxList")
   local bar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
-  bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 4, 0)
-  bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 4, 0)
+  bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0)
+  bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
+  IdiotSuiteStyle.Around(box)
   local view = CreateScrollBoxListLinearView()
   view:SetElementExtent(extent)
   view:SetElementInitializer("Button", init)
@@ -162,23 +163,15 @@ local function SetListData(box, list)
   box:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
 end
 
-local function Button(parent, text, w, h)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, h)
-  b:SetText(text)
-  if b.SetNormalFontObject then
-    b:SetNormalFontObject(GameFontNormalSmall)
-    b:SetHighlightFontObject(GameFontHighlightSmall)
-    b:SetDisabledFontObject(GameFontDisableSmall)
-  end
-  return b
+local function Button(parent, text, w, h, primary)
+  return IdiotSuiteStyle.Button(parent, text, w, h, primary)
 end
 
+local FONT = { GameFontNormalLarge = { "large", "white" }, GameFontNormal = { "normal", "white" }, GameFontHighlight = { "normal", "text" },
+  GameFontDisableSmall = { "small", "dim" }, GameFontDisableLarge = { "large", "dim" } }
 local function Text(parent, font, r, g, b)
-  local fs = parent:CreateFontString(nil, "OVERLAY", font)
-  if r then fs:SetTextColor(r, g, b) end
-  fs:SetJustifyH("LEFT")
-  return fs
+  local S, look = IdiotSuiteStyle, FONT[font] or { "small", "text" }
+  return S.Text(parent, look[1], r and { r, g, b } or S.color[look[2]])
 end
 
 local function hex(h)
@@ -187,13 +180,13 @@ end
 
 ---------------------------------------------------------------- Review tab
 local BADGE = {
-  hide = { "HIDDEN", "ff4d4d" }, dim = { "DIMMED", "aaaaaa" }, pass = { "PASSED", "4dff88" },
-  rescued = { "RESCUED", "4dff88" }, confirmed = { "CONFIRMED", "ff4d4d" },
-  throttled = { "REPEAT", "c8a2ff" }, shown = { "SHOWN", "4dff88" },
+  hide = { "HIDDEN", "ff7070" }, dim = { "DIMMED", "b6bec6" }, pass = { "PASSED", "5fd878" },
+  rescued = { "RESCUED", "5fd878" }, confirmed = { "CONFIRMED", "ff7070" },
+  throttled = { "REPEAT", "c8a2ff" }, shown = { "SHOWN", "5fd878" },
 }
 
 -- what the companion's LLM said about a listed message
-local AI = { junk = "|cffff8080LLM: junk|r", fine = "|cff4dff88LLM: fine|r", unsure = "|cffffd100LLM: not sure|r" }
+local AI = { junk = "|cffff7070LLM: junk|r", fine = "|cff5fd878LLM: fine|r", unsure = "|cffffd100LLM: not sure|r" }
 local function aiText(item)
   if (item.action == "hide" or item.action == "dim") and AI[item.ai] then return "  " .. AI[item.ai] end
   return ""
@@ -221,29 +214,31 @@ end
 local function ReviewRowInit(row, item)
   if not row.built then
     row.built = true
-    row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetAllPoints()
+    IdiotSuiteStyle.Row(row)
     row.head = Text(row, "GameFontNormalSmall")
-    row.head:SetPoint("TOPLEFT", 8, -6)
-    row.head:SetWidth(430)
+    row.tag = IdiotSuiteStyle.Tag(row)
+    row.tag:SetPoint("TOPLEFT", 10, -7)
+    row.head:SetPoint("LEFT", row.tag, "RIGHT", 8, 0)
+    row.head:SetPoint("RIGHT", row, "TOPLEFT", 440, -15)
     row.head:SetWordWrap(false)
     row.msg = Text(row, "GameFontHighlight")
-    row.msg:SetPoint("TOPLEFT", 8, -24)
+    row.msg:SetPoint("TOPLEFT", 10, -28)
     row.msg:SetWidth(430)
     row.msg:SetWordWrap(false)
-    row.why = Text(row, "GameFontNormalSmall", hex("999999"))
-    row.why:SetPoint("TOPLEFT", 8, -46)
+    row.why = Text(row, "GameFontNormalSmall", hex("929ca6"))
+    row.why:SetPoint("TOPLEFT", 10, -49)
     row.why:SetWidth(430)
     row.why:SetWordWrap(false)
     row.btn = {}
     for i = 1, 4 do
-      local b = Button(row, "", 68, 20)
+      local b = Button(row, "", 76, 22)
       local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
-      b:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6 - (1 - col) * 72, -10 - line * 26)
+      b:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8 - (1 - col) * 80, -10 - line * 26)
       b:SetScript("OnClick", function(self) if self.fn then self.fn(self, row.item) end end)
       row.btn[i] = b
     end
     row:SetScript("OnEnter", function(self)
+      self:Hover(true)
       if not self.item then return end
       GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
       GameTooltip:AddLine((self.item.sender or "?") .. "  [" .. (self.item.ch or "?") .. "]", 1, 0.82, 0)
@@ -252,16 +247,16 @@ local function ReviewRowInit(row, item)
       if why ~= "" then GameTooltip:AddLine("Why: " .. why, 0.6, 0.6, 0.6, true) end
       GameTooltip:Show()
     end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:SetScript("OnLeave", function(self) self:Hover(false); GameTooltip:Hide() end)
   end
   row.item = item
 
-  local shade = (item.n % 2 == 0) and 0x14 / 255 or 0x1b / 255
-  row.bg:SetColorTexture(shade, shade, shade, 0.9)
+  row:Look(item.n)
 
   local badge = BADGE[item.action] or { item.action, "ffffff" }
-  row.head:SetText(format("|cff%s[%s %d%%]|r  |cff88aacc[%s]|r  |cffffffff%s|r  |cff808080%s|r%s",
-    badge[2], badge[1], item.score or 0, item.ch or "?", item.sender or "?", ago(item.t), aiText(item)))
+  local r, g, b = hex(badge[2])
+  row.tag:Set(format("%s %d%%", badge[1], item.score or 0), { r, g, b }, { r * 0.22, g * 0.22, b * 0.22, 1 })
+  row.head:SetText(format("|cffffffff%s|r  |cff929ca6%s   %s|r%s", item.sender or "?", item.ch or "?", ago(item.t), aiText(item)))
   row.msg:SetText(item.msg or "")
   local why = ns.Model.Explain(item.reasons)
   row.why:SetText(why ~= "" and ("Why: " .. why) or "")
@@ -269,7 +264,7 @@ local function ReviewRowInit(row, item)
   local specs
   if item.action == "hide" or item.action == "dim" then
     specs = {
-      { "Confirm", function(_, it) ns.ConfirmJunk(it); UI.Refresh() end },
+      { "Confirm", function(_, it) ns.ConfirmJunk(it); UI.Refresh() end, true },
       { "Rescue", function(_, it) ns.Rescue(it); UI.Refresh() end },
       { "Topic", function(b, it) TopicMenu(b, it) end },
       { "Whitelist", function(_, it) ns.WhitelistSender(it.sender); UI.Refresh() end },
@@ -290,7 +285,7 @@ local function ReviewRowInit(row, item)
   for i = 1, 4 do
     local b, spec = row.btn[i], specs[i]
     if spec then
-      b:SetText(spec[1]); b.fn = spec[2]; b:Show()
+      b:SetText(spec[1]); b:SetPrimary(spec[3]); b.fn = spec[2]; b:Show()
     else
       b.fn = nil; b:Hide()
     end
@@ -298,34 +293,22 @@ local function ReviewRowInit(row, item)
 end
 
 local function BuildReview(page)
-  local pills = {}
-  local filters = { { "needs", "Needs you" }, { "all", "All" }, { "hide", "Hidden" }, { "dim", "Dimmed" }, { "pass", "Passed" },
-    { "throttled", "Repeats" } }
-  for i, f in ipairs(filters) do
-    local b = Button(page, f[2], 66, 22)
-    b:SetPoint("TOPLEFT", 8 + (i - 1) * 68, -6)
-    b:SetScript("OnClick", function() state.reviewFilter = f[1]; UI.Refresh() end)
-    b.key = f[1]
-    pills[i] = b
-  end
-  page.pills = pills
+  page.filter = IdiotSuiteStyle.Picker(page, { { "needs", "Needs you" }, { "all", "All" }, { "hide", "Hidden" }, { "dim", "Dimmed" },
+    { "pass", "Passed" }, { "throttled", "Repeats" } }, function(key) state.reviewFilter = key; UI.Refresh() end, "switch")
+  page.filter:SetPoint("TOPLEFT", 10, -10)
+  page.pills = page.filter.buttons
   page.unreviewed = Text(page, "GameFontNormalSmall", hex("ffd100"))
-  page.unreviewed:SetPoint("TOPRIGHT", -12, -11)
+  page.unreviewed:SetPoint("TOPRIGHT", -12, -15)
   page.unreviewed:SetJustifyH("RIGHT")
 
-  page.list = MakeList(page, 68, ReviewRowInit)
-  page.list:SetPoint("TOPLEFT", 6, -34)
-  page.list:SetPoint("BOTTOMRIGHT", -22, 28)
+  page.list = MakeList(page, 70, ReviewRowInit)
+  page.list:SetPoint("TOPLEFT", 10, -40)
+  page.list:SetPoint("BOTTOMRIGHT", -24, 10)
 
   page.empty = Text(page, "GameFontDisableLarge")
   page.empty:SetPoint("CENTER", page.list, "CENTER")
   page.empty:SetJustifyH("CENTER")
   page.empty:SetText("No messages to review yet.\nChat activity will appear here.")
-
-  win.feedback = Text(page, "GameFontHighlightSmall", hex("a8e6a3"))
-  win.feedback:SetPoint("BOTTOMLEFT", 10, 8)
-  win.feedback:SetPoint("BOTTOMRIGHT", -10, 8)
-  win.feedback:SetText(TIP)
 end
 
 local function RefreshReview(page)
@@ -342,17 +325,14 @@ local function RefreshReview(page)
   page.empty:SetText(state.reviewFilter == "needs" and #list > 0
     and "Nothing needs you.\nEverything it decided is under All." or "No messages to review yet.\nChat activity will appear here.")
   page.unreviewed:SetText("Needs you: " .. you .. (companion > 0 and " (+" .. companion .. " waiting)" or ""))
-  for _, b in ipairs(page.pills) do
-    if b.key == state.reviewFilter then b:LockHighlight() else b:UnlockHighlight() end
-  end
+  page.filter:Select(state.reviewFilter)
 end
 
 ---------------------------------------------------------------- Topics tab
 local function TopicRowInit(row, entry)
   if not row.built then
     row.built = true
-    row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetAllPoints()
+    IdiotSuiteStyle.Row(row)
     row.name = Text(row, "GameFontHighlight")
     row.name:SetPoint("LEFT", 8, 0)
     row.name:SetWidth(120)
@@ -363,33 +343,30 @@ local function TopicRowInit(row, entry)
   end
   row.id = entry.id
   row.name:SetText(entry.t.name)
-  row.status:SetText(entry.t.enabled and "|cff4dff88[ON]|r" or "|cff808080[OFF]|r")
-  local sel = entry.id == state.topic
-  row.bg:SetColorTexture(sel and 0.25 or 0.08, sel and 0.25 or 0.08, sel and 0.3 or 0.08, 0.9)
+  row.status:SetText(entry.t.enabled and "|cff5fd878On|r" or "|cff929ca6Off|r")
+  row:Look(1, entry.id == state.topic)
 end
 
 local function BuildTopics(page)
   local newBtn = Button(page, "+ New Topic", 168, 22)
-  newBtn:SetPoint("TOPLEFT", 8, -8)
+  newBtn:SetPoint("TOPLEFT", 10, -10)
   newBtn:SetScript("OnClick", function() StaticPopup_Show("IDIOTFILTER_NEWTOPIC") end)
 
   page.list = MakeList(page, 28, TopicRowInit)
-  page.list:SetPoint("TOPLEFT", 8, -36)
-  page.list:SetSize(160, 340)
+  page.list:SetPoint("TOPLEFT", 10, -40)
+  page.list:SetPoint("BOTTOM", 0, 10)
+  page.list:SetWidth(168)
 
   local pane = CreateFrame("Frame", nil, page)
-  pane:SetPoint("TOPLEFT", 196, -8)
+  pane:SetPoint("TOPLEFT", 200, -8)
   pane:SetPoint("BOTTOMRIGHT", -8, 8)
   page.pane = pane
 
   pane.title = Text(pane, "GameFontNormalLarge")
   pane.title:SetPoint("TOPLEFT", 12, -4)
 
-  pane.enabled = CreateFrame("CheckButton", nil, pane, "UICheckButtonTemplate")
-  pane.enabled:SetPoint("TOPLEFT", 8, -28)
-  pane.enabledLabel = Text(pane, "GameFontHighlight")
-  pane.enabledLabel:SetPoint("LEFT", pane.enabled, "RIGHT", 2, 0)
-  pane.enabledLabel:SetText("Enabled")
+  pane.enabled = IdiotSuiteStyle.Check(pane, "Enabled")
+  pane.enabled:SetPoint("TOPLEFT", 12, -32)
   pane.enabled:SetScript("OnClick", function(self)
     local t = state.topic and ns.db.topics[state.topic]
     if t then t.enabled = self:GetChecked() and true or false; ns.db.manualDirty = true; UI.Refresh() end
@@ -402,11 +379,14 @@ local function BuildTopics(page)
   end)
 
   local actLabel = Text(pane, "GameFontNormal")
-  actLabel:SetPoint("TOPLEFT", 12, -66)
+  actLabel:SetPoint("TOPLEFT", 12, -60)
   actLabel:SetText("Action")
   pane.action = CreateFrame("DropdownButton", nil, pane, "WowStyle1DropdownTemplate")
-  pane.action:SetPoint("TOPLEFT", 12, -82)
-  pane.action:SetWidth(150)
+  local art = pane.action.Background
+  if type(art) == "table" then art:SetAlpha(0) end   -- keeps the game's arrow
+  IdiotSuiteStyle.Box(pane.action, IdiotSuiteStyle.color.button, IdiotSuiteStyle.color.buttonEdge)
+  pane.action:SetPoint("TOPLEFT", 12, -78)
+  pane.action:SetSize(150, 24)
   pane.action:SetupMenu(function(_, root)
     local function isSel(v) return pane.pending and pane.pending.action == v end
     local function setSel(v) if pane.pending then pane.pending.action = v end end
@@ -415,22 +395,17 @@ local function BuildTopics(page)
   end)
 
   local sensLabel = Text(pane, "GameFontNormal")
-  sensLabel:SetPoint("TOPLEFT", 190, -66)
+  sensLabel:SetPoint("TOPLEFT", 190, -60)
   sensLabel:SetText("Sensitivity (higher = needs more evidence)")
-  pane.slider = CreateFrame("Slider", nil, pane, "MinimalSliderWithSteppersTemplate")
-  pane.slider:SetPoint("TOPLEFT", 190, -84)
-  pane.slider:SetWidth(200)
-  local formatters
-  if CreateMinimalSliderFormatter and MinimalSliderWithSteppersMixin then
-    formatters = { [MinimalSliderWithSteppersMixin.Label.Right] = CreateMinimalSliderFormatter(
-      MinimalSliderWithSteppersMixin.Label.Right, function(v) return math.floor(v + 0.5) .. "%" end) }
-  end
-  pane.slider:Init(92, 80, 99, 19, formatters)
-  if MinimalSliderWithSteppersMixin then
-    pane.slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, v)
-      if pane.pending then pane.pending.threshold = math.floor(v + 0.5) / 100 end
-    end, pane)
-  end
+  pane.slider = IdiotSuiteStyle.Slider(pane, 170, 80, 99, 1)
+  pane.slider:SetPoint("TOPLEFT", 190, -82)
+  pane.percent = Text(pane, "GameFontHighlightSmall", hex("ffd100"))
+  pane.percent:SetPoint("LEFT", pane.slider, "RIGHT", 10, 0)
+  pane.slider:SetScript("OnValueChanged", function(_, v)
+    v = math.floor(v + 0.5)
+    pane.percent:SetText(v .. "%")
+    if pane.pending then pane.pending.threshold = v / 100 end
+  end)
 
   -- multi-line, word-wrapped keyword box with its own scroll bar
   local function Box(label, y, tip)
@@ -440,42 +415,22 @@ local function BuildTopics(page)
     local hint = Text(pane, "GameFontDisableSmall")
     hint:SetPoint("LEFT", l, "RIGHT", 8, 0)
     hint:SetText(tip)
-    local holder = CreateFrame("Frame", nil, pane, "BackdropTemplate")
-    holder:SetPoint("TOPLEFT", 12, y - 16)
-    holder:SetSize(396, 84)
-    if holder.SetBackdrop then
-      holder:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-      holder:SetBackdropColor(0, 0, 0, 0.5)
-      holder:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-    end
-    local scroll = CreateFrame("ScrollFrame", nil, holder, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 6, -6)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
-    local eb = CreateFrame("EditBox", nil, scroll)
-    eb:SetMultiLine(true)
-    eb:SetAutoFocus(false)
-    eb:SetFontObject(ChatFontNormal)
-    eb:SetWidth(360)
-    eb:SetMaxLetters(4000)
-    eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    if ScrollingEdit_OnCursorChanged then eb:SetScript("OnCursorChanged", ScrollingEdit_OnCursorChanged) end
-    if ScrollingEdit_OnUpdate then eb:SetScript("OnUpdate", ScrollingEdit_OnUpdate) end
-    if ScrollingEdit_OnTextChanged then eb:SetScript("OnTextChanged", ScrollingEdit_OnTextChanged) end
-    scroll:SetScrollChild(eb)
-    holder:EnableMouse(true)
-    holder:SetScript("OnMouseDown", function() eb:SetFocus() end) -- click anywhere in the box to type
-    return eb
+    local area = IdiotSuiteStyle.Area(pane, 408)
+    area:SetPoint("TOPLEFT", 12, y - 18)
+    area:SetSize(408, 72)
+    area.input:SetMaxLetters(4000)
+    return area.input
   end
-  pane.strong = Box("Strong Keywords", -120, "one is enough, comma-separated")
-  pane.context = Box("Context-Only Words", -230, "count only next to another topic word")
+  pane.strong = Box("Strong Keywords", -114, "one is enough, comma-separated")
+  pane.context = Box("Context-Only Words", -212, "count only next to another topic word")
 
   pane.learned = Text(pane, "GameFontDisableSmall")
-  pane.learned:SetPoint("TOPLEFT", 12, -336)
+  pane.learned:SetPoint("TOPLEFT", 12, -310)
   pane.learned:SetWidth(390)
 
-  pane.save = Button(pane, "Save Changes", 110, 22)
-  pane.save:SetPoint("BOTTOMRIGHT", -8, 8)
-  pane.saved = Text(pane, "GameFontHighlightSmall", hex("a8e6a3"))
+  pane.save = Button(pane, "Save Changes", 110, 24, true)
+  pane.save:SetPoint("BOTTOMRIGHT", -8, 2)
+  pane.saved = Text(pane, "GameFontHighlightSmall", hex("5fd878"))
   pane.saved:SetPoint("RIGHT", pane.save, "LEFT", -8, 0)
   pane.save:SetScript("OnClick", function()
     local id = state.topic
@@ -531,8 +486,7 @@ local RULE_HINT = {
 local function RuleRowInit(row, d)
   if not row.built then
     row.built = true
-    row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetAllPoints()
+    IdiotSuiteStyle.Row(row)
     row.text = Text(row, "GameFontHighlight")
     row.text:SetPoint("LEFT", 8, 0)
     row.text:SetWidth(330)
@@ -545,26 +499,18 @@ local function RuleRowInit(row, d)
     row.act:SetScript("OnClick", function() if row.d and row.d.fn then row.d.fn(); UI.Refresh() end end)
   end
   row.d = d
-  local shade = d.i % 2 == 0 and 0x14 / 255 or 0x1b / 255
-  row.bg:SetColorTexture(shade, shade, shade, 0.9)
+  row:Look(d.i)
   row.text:SetText(d.text)
   row.info:SetText(d.info or "")
   row.act:SetText(d.button or "Remove")
 end
 
 local function BuildRules(page)
-  page.modes = {}
-  for i, m in ipairs(RULE_MODES) do
-    local b = Button(page, m[2], i == 4 and 136 or 104, 22)
-    b:SetPoint("TOPLEFT", 8 + (i - 1) * 110, -6)
-    b:SetScript("OnClick", function() state.rulesMode = m[1]; UI.Refresh() end)
-    b.key = m[1]
-    page.modes[i] = b
-  end
-  page.input = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
-  page.input:SetPoint("TOPLEFT", 16, -38)
-  page.input:SetSize(420, 22)
-  page.input:SetAutoFocus(false)
+  page.mode = IdiotSuiteStyle.Picker(page, RULE_MODES, function(key) state.rulesMode = key; UI.Refresh() end, "switch")
+  page.mode:SetPoint("TOPLEFT", 10, -10)
+  page.modes = page.mode.buttons
+  page.input = IdiotSuiteStyle.Input(page, 420)
+  page.input:SetPoint("TOPLEFT", 10, -40)
   page.input:SetMaxLetters(200)
   local function add()
     local text = page.input:GetText()
@@ -578,15 +524,15 @@ local function BuildRules(page)
   end
   page.input:SetScript("OnEnterPressed", add)
   page.input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  page.add = Button(page, "+ Add", 72, 22)
+  page.add = Button(page, "+ Add", 72, 22, true)
   page.add:SetPoint("LEFT", page.input, "RIGHT", 8, 0)
   page.add:SetScript("OnClick", add)
   page.hint = Text(page, "GameFontDisableSmall")
-  page.hint:SetPoint("TOPLEFT", 12, -64)
+  page.hint:SetPoint("TOPLEFT", 12, -70)
 
   page.list = MakeList(page, 28, RuleRowInit)
-  page.list:SetPoint("TOPLEFT", 6, -80)
-  page.list:SetPoint("BOTTOMRIGHT", -22, 8)
+  page.list:SetPoint("TOPLEFT", 10, -88)
+  page.list:SetPoint("BOTTOMRIGHT", -24, 10)
 end
 
 local function RefreshRules(page)
@@ -607,7 +553,7 @@ local function RefreshRules(page)
     for i, c in ipairs(ns.Model.TopClues(50)) do
       data[#data + 1] = {
         i = i, text = ns.Model.ClueLabel(c.f), button = "Reset",
-        info = format("|cffff6666%.1f|r  |cff999999junk %.1f / fine %.1f|r", c.j - c.fine, c.j, c.fine),
+        info = format("|cffff7070%.1f|r  |cff929ca6junk %.1f / fine %.1f|r", c.j - c.fine, c.j, c.fine),
         fn = function()
           ns.Model.ResetClue(c.f)
           UI.Feedback(format("Reset %s. It no longer counts as junk.", ns.Model.ClueLabel(c.f)))
@@ -620,26 +566,19 @@ local function RefreshRules(page)
   page.input:SetShown(typing)
   page.add:SetShown(typing)
   page.hint:SetText(typing and RULE_HINT[mode] or "The strongest junk words and phrases it has learned. Reset any that are wrong.")
-  for _, b in ipairs(page.modes) do
-    if b.key == mode then b:LockHighlight() else b:UnlockHighlight() end
-  end
+  page.mode:Select(mode)
 end
 
 ---------------------------------------------------------------- Stats & Undo tab
 local function Card(parent, title, x)
-  local c = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-  c:SetSize(196, 84)
-  c:SetPoint("TOPLEFT", x, -8)
-  if c.SetBackdrop then
-    c:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    c:SetBackdropColor(0.06, 0.06, 0.06, 0.9)
-    c:SetBackdropBorderColor(0.27, 0.27, 0.27, 1)
-  end
-  local t = Text(c, "GameFontNormalSmall", hex("ffd100"))
-  t:SetPoint("TOPLEFT", 8, -6)
+  local c = IdiotSuiteStyle.Well(parent)
+  c:SetSize(199, 86)
+  c:SetPoint("TOPLEFT", x, -10)
+  local t = Text(c, "GameFontNormalSmall", hex("45d6a6"))
+  t:SetPoint("TOPLEFT", 10, -8)
   t:SetText(title)
   c.body = Text(c, "GameFontHighlightSmall")
-  c.body:SetPoint("TOPLEFT", 8, -22)
+  c.body:SetPoint("TOPLEFT", 10, -25)
   c.body:SetWidth(180)
   c.body:SetSpacing(2)
   return c
@@ -648,8 +587,7 @@ end
 local function SnapRowInit(row, d)
   if not row.built then
     row.built = true
-    row.bg = row:CreateTexture(nil, "BACKGROUND")
-    row.bg:SetAllPoints()
+    IdiotSuiteStyle.Row(row)
     row.text = Text(row, "GameFontHighlight")
     row.text:SetPoint("LEFT", 8, 0)
     row.restore = Button(row, "Restore", 72, 22)
@@ -659,27 +597,26 @@ local function SnapRowInit(row, d)
     end)
   end
   row.d = d
-  local shade = d.index % 2 == 0 and 0x14 / 255 or 0x1b / 255
-  row.bg:SetColorTexture(shade, shade, shade, 0.9)
-  row.text:SetText(format("%s   |cffffd100%s|r   |cff999999%d flagged clues|r",
+  row:Look(d.index)
+  row.text:SetText(format("%s   |cffffd100%s|r   |cff929ca6%d flagged clues|r",
     date("%m/%d %H:%M", d.snap.t), d.snap.trigger or "Backup", d.snap.count or 0))
 end
 
 local function BuildStats(page)
-  page.c1 = Card(page, "SESSION", 8)
-  page.c2 = Card(page, "ACCURACY", 212)
-  page.c3 = Card(page, "MODEL", 416)
+  page.c1 = Card(page, "SESSION", 10)
+  page.c2 = Card(page, "ACCURACY", 217)
+  page.c3 = Card(page, "MODEL", 424)
   local h = Text(page, "GameFontNormal")
-  h:SetPoint("TOPLEFT", 10, -104)
+  h:SetPoint("TOPLEFT", 10, -110)
   h:SetText("Backups of your flags, topics and rules (last 5)")
   local now = Button(page, "Back up now", 100, 22)
-  now:SetPoint("TOPRIGHT", -10, -100)
+  now:SetPoint("TOPRIGHT", -10, -105)
   now:SetScript("OnClick", function()
     ns.Snapshot("Manual Backup"); UI.Feedback("Backed up."); UI.Refresh()
   end)
   page.list = MakeList(page, 40, SnapRowInit)
-  page.list:SetPoint("TOPLEFT", 6, -128)
-  page.list:SetPoint("BOTTOMRIGHT", -22, 8)
+  page.list:SetPoint("TOPLEFT", 10, -134)
+  page.list:SetPoint("BOTTOMRIGHT", -24, 10)
 end
 
 local function countKeys(t) local n = 0; for _ in pairs(t or {}) do n = n + 1 end; return n end
@@ -689,7 +626,7 @@ local function RefreshStats(page)
   page.c1.body:SetText(format("Hidden: %d\nDimmed: %d\nPassed: %d\nRepeats throttled: %d",
     sess.hidden, sess.dimmed, sess.passed, sess.throttled or 0))
   local fp = ns.FPRate()
-  local col = not fp and "ffffff" or fp < 0.05 and "4dff88" or fp <= 0.10 and "ffb300" or "ff4d4d"
+  local col = not fp and "ffffff" or fp < 0.05 and "5fd878" or fp <= 0.10 and "ffb84d" or "ff7070"
   page.c2.body:SetText(format("FP rate: |cff%s%s|r\nThreshold: %d%%\nAuto-adjust: %s%s", col, fpText(),
     pct(ns.Model.Threshold()), s.autoAdjust and "on" or "off",
     (db.fp.adj or 0) > 0 and format(" (+%d)", pct(db.fp.adj)) or ""))
@@ -710,66 +647,53 @@ local refreshers = { RefreshReview, RefreshTopics, RefreshRules, RefreshStats }
 local function SelectTab(i)
   state.tab = i
   for j, page in ipairs(win.pages) do page:SetShown(j == i) end
-  if PanelTemplates_SetTab then PanelTemplates_SetTab(win, i) end
+  win.tabBar:Select(i)
   if i == 1 then ns.MarkReviewed() end
   UI.Refresh()
 end
 
 local function CreateMainWindow()
-  local f = CreateFrame("Frame", "IdiotFilterMain", UIParent, "ButtonFrameTemplate")
+  local S = IdiotSuiteStyle
+  local f = S.Window({ name = "IdiotFilterMain", w = 640, h = 500, title = "Idiot Chat - Filter", footer = true, strata = "DIALOG",
+    moved = function(self)
+      local point, _, rel, x, y = self:GetPoint()
+      ns.db.windowPos = { point, rel, x, y }
+    end })
   win = f
-  if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(f) end
-  if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(f) end
-  if f.SetTitle then f:SetTitle("Idiot Chat - Filter") end
-  f:SetSize(640, 460)
-  f:SetFrameStrata("DIALOG")
-  f:SetMovable(true)
-  f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetClampedToScreen(true)
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local point, _, rel, x, y = self:GetPoint()
-    ns.db.windowPos = { point, rel, x, y }
-  end)
   local pos = ns.db.windowPos
-  f:ClearAllPoints()
-  if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("CENTER") end
-  tinsert(UISpecialFrames, "IdiotFilterMain")
-
-  f.pause = Button(f, "Pause", 68, 22)
-  f.pause:SetPoint("TOPRIGHT", -28, -4)
-  f.pause:SetScript("OnClick", function() ns.SetEnabled(not ns.db.settings.enabled) end)
-
-  local hasInset = type(f.Inset) == "table"
-  local body = hasInset and f.Inset or f
-  if hasInset then
-    f.Inset:ClearAllPoints()
-    f.Inset:SetPoint("TOPLEFT", 4, -26)
-    f.Inset:SetPoint("BOTTOMRIGHT", -6, 4)
+  if pos then
+    f:ClearAllPoints()
+    f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
   end
 
-  f.pages, f.Tabs = {}, {}
-  for i, name in ipairs(TABS) do
-    local page = CreateFrame("Frame", nil, body)
-    page:SetAllPoints(body)
+  f.pause = Button(f.footer, "Pause", 80, 24)
+  f.pause:SetPoint("RIGHT", -9, 0)
+  f.pause:SetScript("OnClick", function() ns.SetEnabled(not ns.db.settings.enabled) end)
+  f.options = Button(f.footer, "Settings", 80, 24)
+  f.options:SetPoint("RIGHT", f.pause, "LEFT", -8, 0)
+  f.options:SetScript("OnClick", function() if ns.Options and ns.Options.Open then ns.Options.Open() end end)
+  f.feedback = Text(f.footer, "GameFontHighlightSmall", hex("5fd878"))
+  f.feedback:SetPoint("LEFT", 12, 0)
+  f.feedback:SetPoint("RIGHT", f.options, "LEFT", -12, 0)
+  f.feedback:SetText(TIP)
+
+  local names = {}
+  for i, name in ipairs(TABS) do names[i] = { i, name } end
+  f.tabBar = S.Picker(f.body, names, SelectTab, "tabs")
+  f.tabBar:SetPoint("TOPLEFT", 10, -4)
+  f.Tabs = f.tabBar.buttons
+  f.pages = {}
+  for i in ipairs(TABS) do
+    local page = CreateFrame("Frame", nil, f.body)
+    page:SetPoint("TOPLEFT", 0, -32)
+    page:SetPoint("BOTTOMRIGHT")
+    S.Line(page, "TOP")
     page:Hide()
     f.pages[i] = page
-    local tab = CreateFrame("Button", "IdiotFilterMainTab" .. i, f, "PanelTabButtonTemplate")
-    tab:SetText(name)
-    tab:SetID(i)
-    if i == 1 then tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, 2)
-    else tab:SetPoint("LEFT", f.Tabs[i - 1], "RIGHT", -16, 0) end
-    tab:SetScript("OnClick", function() SelectTab(i) end)
-    if PanelTemplates_TabResize then PanelTemplates_TabResize(tab, 0) end
-    f.Tabs[i] = tab
   end
-  if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(f, #TABS) end
   for i, build in ipairs(builders) do build(f.pages[i]) end
 
   f:SetScript("OnShow", function() SelectTab(state.tab) end)
-  f:Hide()
 end
 
 ---------------------------------------------------------------- fallback window (older or different UI API)
@@ -814,13 +738,13 @@ local function SimpleLine(item)
   local badge = BADGE[item.action] or { item.action, "ffffff" }
   local acts = ""
   if item.action == "hide" or item.action == "dim" then
-    acts = format("  |cff40ff40|Haddon:IdiotFilter:fine:%d|h[Rescue]|h|r  |cffff6060|Haddon:IdiotFilter:junk:%d|h[Confirm]|h|r", item.n, item.n)
+    acts = format("  |cff5fd878|Haddon:IdiotFilter:fine:%d|h[Rescue]|h|r  |cffff7070|Haddon:IdiotFilter:junk:%d|h[Confirm]|h|r", item.n, item.n)
   elseif item.action == "pass" then
-    acts = format("  |cffff6060|Haddon:IdiotFilter:junk:%d|h[Flag junk]|h|r", item.n)
+    acts = format("  |cffff7070|Haddon:IdiotFilter:junk:%d|h[Flag junk]|h|r", item.n)
   end
   local why = ns.Model.Explain(item.reasons)
   return format("|cff%s[%s %d%%]|r [%s] %s: %s%s%s%s", badge[2], badge[1], item.score or 0, item.ch or "?",
-    item.sender or "?", item.msg or "", aiText(item), acts, why ~= "" and ("\n      |cff999999Why: " .. why .. "|r") or "")
+    item.sender or "?", item.msg or "", aiText(item), acts, why ~= "" and ("\n      |cff929ca6Why: " .. why .. "|r") or "")
 end
 
 ---------------------------------------------------------------- public
@@ -836,6 +760,11 @@ function UI.Refresh()
     win.pause:SetText(ns.db.settings.enabled and "Pause" or "Resume")
   end
   if ns.Options and ns.Options.UpdatePill then ns.Options.UpdatePill() end
+end
+
+function UI.Close()
+  if win then win:Hide() end
+  if simple then simple:Hide() end
 end
 
 -- tab: open on that tab (1 = Review). toggle: also close it if it's already open.
@@ -941,6 +870,7 @@ local function Slash(input)
   local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
   local s = ns.db.settings
+  if ns.IsOff() then return IdiotSuiteButton.SayOff("The chat filter") end
   if cmd == "" then
     UI.Toggle()
   elseif cmd == "settings" or cmd == "options" then

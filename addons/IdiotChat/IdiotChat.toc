@@ -5,6 +5,8 @@
 ## Version: 2.0.0
 ## SavedVariables: IdiotFilterDB, IdiotFilterNotesDB, IdiotSuiteButtonDB
 
+IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Filter\LearnedModel.lua
 Filter\Synced.lua
 Filter\Core.lua
@@ -19,4 +21,4 @@ Notes\Notes.lua
 Notes\Share.lua
 Notes\Hooks.lua
 Notes\UI.lua
-IdiotSuiteButton.lua
+Parts.lua

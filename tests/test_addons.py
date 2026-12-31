@@ -48,6 +48,32 @@ def test_install_then_update_keeps_learned_files(tmp_path):
     assert acts["IdiotCombat"] == "install" and acts["IdiotGear"] == "up to date"
 
 
+def test_choose_installs_and_removes(tmp_path):
+    from idiot_suite.core import wowproc
+    wow, data = str(tmp_path / "_forever_"), str(tmp_path / "data")
+    b = make_bundle(tmp_path / "v1", "1.0.0")
+    gear = tmp_path / "_forever_" / "Interface" / "AddOns" / "IdiotGear"
+    addons.choose(wow, ["IdiotGear", "IdiotChat"], bundle=b, data_dir=data)
+    assert set(paths.installed_addons(wow)) == {"IdiotGear", "IdiotChat"}
+    (gear / "GearWeights.lua").write_text("REAL WEIGHTS")
+
+    wowproc.set_override(lambda d: True)                             # not under the game's feet
+    res = addons.choose(wow, ["IdiotChat"], bundle=b, data_dir=data)
+    assert res == [("IdiotGear", None, "close WoW first.")] and gear.is_dir()
+    wowproc.set_override(lambda d: False)
+    said = []
+    assert addons.choose(wow, ["IdiotChat"], bundle=b, data_dir=data, say=said.append) == [("IdiotGear", None, None)]
+    assert paths.installed_addons(wow) == ["IdiotChat"] and "settings are kept" in said[0]
+    assert [p.name for p in gear.parent.iterdir()] == ["IdiotChat"]
+
+    # an automatic update never brings it back, and choosing it again brings its weights back
+    b2 = make_bundle(tmp_path / "v2", "1.1.0")
+    assert [n for n, _, _ in addons.install_all(wow, only_installed=True, bundle=b2, data_dir=data)] == ["IdiotChat"]
+    addons.choose(wow, ["IdiotChat", "IdiotGear"], bundle=b2, data_dir=data)
+    assert (gear / "GearWeights.lua").read_text() == "REAL WEIGHTS"
+    assert (gear / "Core.lua").read_text() == "-- 1.1.0\n"
+
+
 def test_newer_installed_is_left_alone(tmp_path):
     wow = tmp_path / "_forever_"
     addons.install_all(str(wow), bundle=make_bundle(tmp_path / "v2", "2.0.0"))
@@ -66,6 +92,9 @@ def test_cli_addons(tmp_path, capsys):
     assert "Idiot Gear" in capsys.readouterr().out
     assert cli.main(["--data-dir", str(data), "addons", "--install"]) == 0
     assert set(paths.installed_addons(str(wow))) == set(paths.SUITE_ADDONS)
+    assert cli.main(["--data-dir", str(data), "addons", "--only", "IdiotGear", "idiot chat"]) == 0
+    assert set(paths.installed_addons(str(wow))) == {"IdiotGear", "IdiotChat"}
+    assert cli.main(["--data-dir", str(data), "addons", "--only", "IdiotGaer"]) == 2
 
 
 def test_update_waits_while_a_learned_file_is_written(tmp_path):

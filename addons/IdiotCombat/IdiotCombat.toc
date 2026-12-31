@@ -5,6 +5,8 @@
 ## Version: 2.0.0
 ## SavedVariables: IdiotCheckRangeDB, IdiotCheckMobStatsDB, IdiotSuiteButtonDB
 
+IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Range\Core.lua
 Range\Range.lua
 Range\Reminders.lua
@@ -18,4 +20,4 @@ MobStats\Bags.lua
 MobStats\Overlap.lua
 MobStats\Display.lua
 MobStats\Options.lua
-IdiotSuiteButton.lua
+Parts.lua

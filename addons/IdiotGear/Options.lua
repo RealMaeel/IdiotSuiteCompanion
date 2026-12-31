@@ -1,14 +1,15 @@
 -- Options > AddOns > Idiot Gear: status, save now, and showing the scale in Pawn.
 local _, ns = ...
 
+local S = IdiotSuiteStyle
 local panel = CreateFrame("Frame")
 panel.name = "Idiot Gear"
 
-local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+local title = S.Text(panel, "large", S.color.white)
 title:SetPoint("TOPLEFT", 16, -16)
 title:SetText("Idiot Gear")
 
-local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+local sub = S.Text(panel, "small", S.color.dim)
 sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 sub:SetWidth(560)
 sub:SetJustifyH("LEFT")
@@ -16,32 +17,20 @@ sub:SetText("Stat weights simmed on your own gear by the Idiot Suite Companion, 
     "\"Idiot Gear\" scale. Your gear and talents are saved out of combat; after you log out or /reload, the " ..
     "companion sims them, and the weights load at your next login.")
 
-local status = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+local status = S.Text(panel, "normal")
 status:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -16)
 status:SetWidth(560)
 status:SetJustifyH("LEFT")
 
-local save = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-save:SetSize(180, 24)
-save:SetText("Save my gear now")
+local save = S.Button(panel, "Save my gear now", 180, 24, true)
 
-local pawnBox = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-local pawnLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-pawnLabel:SetPoint("LEFT", pawnBox, "RIGHT", 4, 0)
-pawnLabel:SetText("Show the \"Idiot Gear\" scale in Pawn's tooltips")
-
-local function WeaponBox(text)
-    local box = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    label:SetPoint("LEFT", box, "RIGHT", 4, 0)
-    label:SetText(text)
-    return box
-end
+local function WeaponBox(text) return S.Check(panel, text) end
+local pawnBox = WeaponBox("Show the \"Idiot Gear\" scale in Pawn's tooltips")
 local oneHand = WeaponBox("Show upgrades for one-handed weapons, shields and off-hands")
 local twoHand = WeaponBox("Show upgrades for two-handed weapons")
 local setsBox = WeaponBox("Show set bonuses you'd gain or lose in item tooltips, scored with your weights")
 
-local weights = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+local weights = S.Text(panel, "small", S.color.dim)
 weights:SetWidth(560)
 weights:SetJustifyH("LEFT")
 
@@ -83,7 +72,7 @@ local function Refresh()
         lines[#lines + 1] = "No simmed weights yet. Log out (or /reload) with the companion running, then log back in."
     end
     if not PawnAddPluginScaleProvider then
-        lines[#lines + 1] = "|cffff8800Pawn isn't loaded, so the weights can't show in tooltips. Install or enable Pawn.|r"
+        lines[#lines + 1] = "|cffffb84dPawn isn't loaded, so the weights can't show in tooltips. Install or enable Pawn.|r"
     end
     status:SetText(table.concat(lines, "\n"))
     weights:SetText(#wl > 0 and ("Weights in Pawn: " .. table.concat(wl, ", ")) or "")
@@ -105,7 +94,7 @@ save:SetScript("OnClick", function()
         or "Couldn't read your gear yet. Try again in a moment.")
     Refresh()
 end)
-pawnBox:SetPoint("TOPLEFT", save, "BOTTOMLEFT", -4, -12)
+pawnBox:SetPoint("TOPLEFT", save, "BOTTOMLEFT", 0, -16)
 pawnBox:SetScript("OnClick", function(self)
     local full = PawnScaleName()
     if full and PawnScaleExists() and PawnSetScaleVisible then
@@ -114,7 +103,7 @@ pawnBox:SetScript("OnClick", function(self)
     Refresh()
 end)
 for set, box in ipairs({ oneHand, twoHand }) do
-    box:SetPoint("TOPLEFT", set == 1 and pawnBox or oneHand, "BOTTOMLEFT", 0, -4)
+    box:SetPoint("TOPLEFT", set == 1 and pawnBox or oneHand, "BOTTOMLEFT", 0, -10)
     box:SetScript("OnClick", function(self)
         if PawnScaleExists() and PawnSetShowUpgradesForWeapons then
             PawnSetShowUpgradesForWeapons(PawnScaleName(), set, self:GetChecked() and true or false)
@@ -122,12 +111,12 @@ for set, box in ipairs({ oneHand, twoHand }) do
         Refresh()
     end)
 end
-setsBox:SetPoint("TOPLEFT", twoHand, "BOTTOMLEFT", 0, -4)
+setsBox:SetPoint("TOPLEFT", twoHand, "BOTTOMLEFT", 0, -10)
 setsBox:SetScript("OnClick", function(self)
     IdiotCheckGearDB.setBonuses = self:GetChecked() and true or false
     if ns.SetBonusGearChanged then ns.SetBonusGearChanged() end
 end)
-weights:SetPoint("TOPLEFT", setsBox, "BOTTOMLEFT", 4, -12)
+weights:SetPoint("TOPLEFT", setsBox, "BOTTOMLEFT", 0, -16)
 panel:SetScript("OnShow", Refresh)
 
 if Settings and Settings.RegisterCanvasLayoutCategory then

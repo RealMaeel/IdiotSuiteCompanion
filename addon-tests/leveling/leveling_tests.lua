@@ -29,6 +29,7 @@ function methods.GetChecked(s) return s._checked end
 function methods.CreateFontString() return Obj() end
 function methods.CreateTexture() return Obj() end
 function methods.RegisterEvent() end
+function methods.GetFrameLevel() return 1 end
 function methods.Click(s) if s._checked ~= nil then s._checked = not s._checked end; s:_OnClick() end
 local frames = {}
 CreateFrame = function() local f = Obj(); frames[#frames + 1] = f; return f end
@@ -140,6 +141,7 @@ local LIB = {
 }
 local contract
 local ns = {}
+dofile("addon-shared/IdiotSuiteStyle.lua")
 for _, file in ipairs({ "Core.lua", "Quests.lua", "Window.lua" }) do assert(loadfile(DIR .. "/" .. file))("IdiotLeveling", ns) end
 local ev = frames[2]  -- the first is for the nameplates (plates_tests.lua)
 ev:_OnEvent("ADDON_LOADED", "IdiotLeveling")
@@ -272,6 +274,14 @@ RACE, CLASS = 95, 1
 ns.Scan(); Settle()
 check("race masks past 32 bits don't crash or match", find("Warriors") ~= nil and not find("Horde Only"))
 check("money", ns.Money(12345) == "1g 23s" and ns.Money(50) == "50c" and ns.Money(20000) == "2g")
+
+local off
+IdiotSuiteButton = { SayOff = function(n) off = n end }
+ns.TurnOnShopping(false)
+SlashCmdList.IDIOTPREP("")
+check("shopping lists turned off: the command only says so", off == "Shopping lists by zone", off)
+ns.TurnOnShopping(true); off = nil
+check("and back on", pcall(SlashCmdList.IDIOTPREP, "") and off == nil)
 
 io.write(fails == 0 and "ALL PASS\n" or (fails .. " FAILED\n"))
 os.exit(fails == 0 and 0 or 1)

@@ -164,11 +164,24 @@ ClickSendMailItemButton = function()
   CURSOR = nil
 end
 
+function methods.GetFrameLevel() return 1 end
+C_Spell = { GetSpellInfo = function(id) return SPELLS[id] and { name = SPELLS[id] } end, GetSpellTexture = function() return 1 end }
+SPELLS = {}
+
 local ns = {}
-for _, file in ipairs({ "Core", "Vendors", "RecipeData", "Learn", "Path", "Recipe", "Mail", "Plan", "Leveling", "Window" }) do
+for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Recipe", "Mail", "Plan", "Guide",
+                        "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
 end
+-- a profession made up for the leveling guide: bolts, shirts, robes, a cape taught by nobody known, a hat from a recipe
+local HATBOOK = 90
+ns.RecipeData[999] = { [901] = "270 0 t 100", [902] = "280 0 t 100", [903] = "280 0 t 100", [904] = "280 0 d", [905] = "280 90 d" }
+ns.SkillData[999] = { [901] = "51 1 260 270 280 50:2", [902] = "60 1 300 310 320 51:1,2:1", [903] = "61 1 300 310 320 1:1",
+  [904] = "62 1 300 310 320 2:1", [905] = "63 1 300 310 320 2:1" }
+ns.Tiers[999] = { { name = "Artisan", skill = 200, level = 35, spell = 3909, cost = 50000, max = 300 } }
 local ev = frames[1]
+local saidOff
+IdiotSuiteButton = { SayOff = function(n) saidOff = n end }
 local function Fire(e, a) ev:_OnEvent(e, a) end
 local function Login(who, bags)
   WHO, BAGS, ns.bankOpen = who, bags, false
@@ -299,7 +312,7 @@ check("panel: back once there is room", Side() == "TOPLEFT")
 SlashCmdList.IDIOTSTASH("silk")
 local function Rows()
   local t = {}
-  for _, r in ipairs(ns.win.rows) do if r:IsShown() then t[#t + 1] = r.name:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. " = " .. r.who:GetText() end end
+  for _, r in ipairs(ns.win.rows) do if r:IsShown() then t[#t + 1] = r.name:GetText() .. "  x" .. r.total:GetText() .. " = " .. r.who:GetText() end end
   return table.concat(t, "; ")
 end
 check("search", Rows() == "Silk Cloth  x26 = You 2, Pim Vale 24", Rows())
@@ -307,7 +320,7 @@ SlashCmdList.IDIOTSTASH("nothing like it")
 check("search without results", Rows() == "" and ns.win.status:GetText() == "0 items")
 SlashCmdList.IDIOTSTASH("rare")
 check("found in another bank", Rows() == "Rare Dust  x5 = Pim Vale 5", Rows())
-check("says whose bank is missing", ns.CharacterText():find("Mira Vale|cff9a9a9a (bank not seen yet)", 1, true) ~= nil
+check("says whose bank is missing", ns.CharacterText():find("Mira Vale|cff929ca6 (bank not seen yet)", 1, true) ~= nil
   and not ns.CharacterText():find("Grum"), ns.CharacterText())
 
 -- learning recipes: a real one with its pattern; the people and places are made up
@@ -364,117 +377,182 @@ check("learn: another character has the pattern", LearnText(false):find("Pim Val
 pim.bags[PATTERN] = nil
 
 -- tiers
-local tiers = Plain(ns.TierText())
-check("tier: what the next one needs and the handiest trainer", tiers == "Tailoring 49 / 75  next: Journeyman (up to 150): "
-  .. "skill 50, level 10, costs 0g 5s 0c\n    Trainer: Uma, Stormwind City (43, 73) +1 more", tiers)
+local lines, can = ns.TierLines(197)
+check("tier: what the next one needs and the handiest trainer", Plain(table.concat(lines, "\n")) == "Journeyman (up to 150): "
+  .. "skill 50, level 10, costs 0g 5s 0c\nTrainer: Uma, Stormwind City (43, 73) +1 more" and not can, table.concat(lines, "\n"))
 check("tier: not in the panel before your skill allows it", not LearnText(false):find("Next tier"))
 SKILLS[197].rank = 50
 check("tier: in the panel once it does", LearnText(true):find("^Next tier\nJourneyman") ~= nil, LearnText(true))
-check("tier: your level still counts", not ns.TierText():find("you can learn"))
+check("tier: your level still counts", not select(2, ns.TierLines(197)))
 UnitLevel = function() return 10 end
-check("tier: ready", ns.TierText():find("you can learn") ~= nil)
-SKILLS[197] = { name = "Tailoring", rank = 260, maxRank = 300 }
+check("tier: ready", select(2, ns.TierLines(197)))
 SKILLS[185] = { name = "Cooking", rank = 130, maxRank = 150 }
-tiers = Plain(ns.TierText())
-check("tier: highest, and a book for cooking", tiers:find("Tailoring 260 / 300  highest tier", 1, true) ~= nil
-  and tiers:find("Expert (up to 225): skill 125\n    From a book a vendor sells", 1, true) ~= nil, tiers)
+got = Plain(table.concat(ns.TierLines(185), "\n"))
+check("tier: a book for cooking", got:find("Expert (up to 225): skill 125\nFrom a book a vendor sells", 1, true) ~= nil, got)
+SKILLS[185] = nil
+local spots, kind = ns.WhereTo(SPELL)
+check("where to: a vendor of your faction", kind == "vendor" and #spots == 1 and spots[1].name == "Eva")
+spots, kind = ns.WhereTo(3909)
+check("where to: trainers first", kind == "trainer" and #spots == 2)
 form:Init({ recipeID = SPELL, learned = false })
 check("panel: shows how to learn a recipe without materials", ns.panel:IsShown() and PanelText():find("Learn it", 1, true) ~= nil)
 
--- cheapest next: 1 silk 100c, 2 thread 10c at a vendor, 50 linen, 51 bolt (made from 2 linen, or 90c)
+-- the leveling guide, on the made-up profession 999: 1 silk 100c, 2 thread 10c, 50 linen 30c, 51 bolt (2 linen, or 90c)
 NAMES[50], NAMES[51], NAMES[60], NAMES[61], NAMES[62] = "Linen", "Bolt", "Shirt", "Robe", "Cape"
-local AH, VENDOR = { [1] = 100, [50] = 30, [51] = 90, [PATTERN] = 5000 }, { [2] = 10 }
+local AH, VENDOR, SELL = { [1] = 100, [50] = 30, [51] = 90 }, { [2] = 10 }, {}
 Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return AH[id] end,
   GetVendorPriceByItemID = function(_, id) return VENDOR[id] end } } }
-local function Recipe(id, name, item, difficulty, learned, ...)
-  RECIPES[id] = { outputItemID = item, quantityMin = 1, reagentSlotSchematics = { ... } }
-  return { recipeID = id, name = name, relativeDifficulty = difficulty, learned = learned }
-end
-local BOOK = {
-  [201] = Recipe(201, "Bolt", 51, 3, true, Slot(50, 2)),
-  [202] = Recipe(202, "Shirt", 60, 0, true, Slot(51, 1), Slot(2, 1)),
-  [203] = Recipe(203, "Robe", 61, 1, true, Slot(1, 1)),
-  [204] = Recipe(204, "Cape", 62, 0, true, Slot(77, 1)),
-  [SPELL] = Recipe(SPELL, "Fancy", 63, 0, false, Slot(2, 1)),
-}
-C_TradeSkillUI.GetAllRecipeIDs = function() return { 201, 202, 203, 204, SPELL } end
-C_TradeSkillUI.GetRecipeInfo = function(id) return BOOK[id] end
-local cooling
+C_Item.GetItemInfo = function(id) return NAMES[id], nil, 1, 1, 1, "", "", 1, "", 1, SELL[id] end
+SPELLS = { [901] = "Weave Bolt", [902] = "Shirt", [903] = "Robe", [904] = "Cape", [905] = "Hat" }
+local LEARNED, cooling = { [901] = true, [902] = true, [903] = true }, nil
+C_TradeSkillUI.GetRecipeInfo = function(id) return { recipeID = id, learned = LEARNED[id] or false } end
 C_TradeSkillUI.GetRecipeCooldown = function(id) return id == cooling and 60 or nil, false end
-C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 197 } end
-SKILLS = { [197] = { name = "Tailoring", rank = 100, maxRank = 150 } }
-local function Path()
+C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 999 } end
+local function Route(rank, cap, choices)
   local t = {}
-  for _, r in ipairs(ns.PathRows(202)) do t[#t + 1] = Plain(r.text) end
-  return table.concat(t, "\n")
+  for _, s in ipairs(ns.Route(999, rank, cap, choices)) do
+    t[#t + 1] = s.id and ("%s %d-%d x%d %d"):format(ns.RecipeName(s.id), s.from, s.to, math.ceil(s.crafts), math.floor(s.cost + 0.5))
+      or s.tier and "learn " .. s.tier.name .. " at " .. s.at or ("gap %d-%d"):format(s.from, s.to)
+  end
+  return table.concat(t, ", ")
 end
+SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
 pim.bags, pim.bank, BAGS = {}, nil, { [0] = {} }
-got = Path()
--- shirt: 10 bolts made from 20 linen (600, not 900) + 100 thread; robe: 14 crafts at 100
-check("path: cheapest first, making a part when that's cheaper", got:find("1. Shirt  0g 7s 0c\nabout 10 crafts\nGet: 10 Fine Thread, 20 Linen\n2. Robe  0g 14s 0c\nabout 14 crafts", 1, true) ~= nil, got)
-check("path: no price comes last, gray recipes not at all", got:find("3. Cape  price not known", 1, true) ~= nil and not got:find("Bolt"))
-check("path: a recipe above your skill is left out", not got:find("Fancy"))
-pim.bags = { [1] = 10 }
+-- shirt: a bolt made from 2 linen (60, not 90) + thread 10 = 70 a craft; robe 100
+got = Route(280, 300)
+check("route: the cheapest, making a part when that's cheaper", got == "Shirt 280-300 x20 1400", got)
+local s = ns.Route(999, 280, 300)[1]
+check("route: what to buy and make", s.buy[50] == 40 and s.buy[2] == 20 and not s.buy[51] and s.make[51] == 20)
+got = Route(200, 225)
+check("route: a gap where nothing gives skill, a tier on the way", got:find("^gap 200%-225, learn Artisan at 225, gap 225%-270, ") ~= nil, got)
+got = Route(270, 300)
+check("route: green gives less, and what it made is used later", got == "Weave Bolt 270-280 x59 3515, Shirt 280-300 x20 200", got)
+LEARNED[901] = nil
+s = ns.Route(999, 280, 300)[1]
+check("route: learns to make a part when that pays off", s.parts[1].id == 901 and s.cost == 1500 and #s.parts == 1, s.cost)
+LEARNED[901] = true
+pim.bags = { [1] = 6 }
 BAGS[0] = { { 1, 4 } }
-got = Path()
-check("path: what you own changes the order", got:find("1. Robe  free\nabout 14 crafts\nPim Vale has: 10 Silk Cloth\n2. Shirt", 1, true) ~= nil, got)
-pim.bags = { [1] = 7 }
-got = Path()
-check("path: part owned, the rest bought", got:find("1. Robe  0g 3s 0c\nabout 14 crafts\nPim Vale has: 7 Silk Cloth\nGet: 3 Silk Cloth", 1, true) ~= nil, got)
-cooling = 203
-check("path: not while it's on cooldown", not Path():find("Robe"))
+got = Route(280, 300)
+check("route: what you own goes first and is used up", got == "Robe 280-290 x10 0, Shirt 290-300 x10 700", got)
+s = ns.Route(999, 280, 300)[1]
+check("route: yours first, the rest by mail", s.own[1] == 4 and s.mail["Pim Vale"][1] == 6 and not next(s.buy))
+cooling = 903
+check("route: not what's on cooldown", not Route(280, 300):find("Robe"))
 cooling = nil
-SKILLS[197] = { name = "Tailoring", rank = 236, maxRank = 300 }
-got = Path()
-check("path: a recipe worth buying counts its price", got:find("Fancy  0g 51s 0c\nabout 10 crafts\nLearn first: buy the recipe, 0g 50s 0c", 1, true) ~= nil, got)
-pim.bags[PATTERN] = 1
-check("path: or free when you have it", Path():find("1. Fancy  0g 1s 0c", 1, true) ~= nil, Path())
-SKILLS[197] = { name = "Tailoring", rank = 150, maxRank = 150 }
-got = Path()
-check("path: at the cap it's the next tier", got:find("^Next tier\nExpert") ~= nil and not got:find("crafts"), got)
-SKILLS[197] = { name = "Tailoring", rank = 300, maxRank = 300 }
-check("path: done", Path():find("Nothing left to level", 1, true) ~= nil)
-SKILLS[197] = { name = "Tailoring", rank = 100, maxRank = 150 }
-form:Init({ recipeID = 202, learned = true })
-ns.panel.swap:_OnClick()
-check("path: in the panel", ns.panel:IsShown() and PanelText():find("^Tailoring 100 to 110") ~= nil and not ns.panel.more:IsShown(), PanelText())
-ns.panel.swap:_OnClick()
-check("path: and back", PanelText():find("^Bolt  0 / 1") ~= nil and ns.panel.more:IsShown(), PanelText())
-Auctionator = nil
-check("path: works without prices", Path():find("Prices need the Auctionator addon", 1, true) ~= nil)
-SKILLS, pim.bags, pim.bank, BAGS = {}, { [1] = 15 }, { [1] = 9, [4] = 5 }, { [0] = { { 1, 2 }, { 2, 5 } } }
+got = Route(280, 300, { { id = 902, from = 280, to = 300 } })
+check("route: a choice from elsewhere is followed", got == "Shirt 280-300 x20 1400", got)
+got = Route(280, 300, { { id = 904, from = 280, to = 300 }, { id = 12345, from = 0, to = 300 } })
+check("route: but not one that can't be made", got == "Robe 280-290 x10 0, Shirt 290-300 x10 700", got)
+pim.bags, BAGS = {}, { [0] = {} }
+AH[HATBOOK] = 200
+got = Route(280, 300)
+check("route: a recipe worth buying, with its price", got == "Hat 280-300 x20 400", got)
+AH[HATBOOK] = 5000
+check("route: not one that costs more than it saves", Route(280, 300) == "Shirt 280-300 x20 1400", Route(280, 300))
+pim.bags[HATBOOK] = 1
+check("route: free when a character has it", Route(280, 300) == "Hat 280-300 x20 200", Route(280, 300))
+pim.bags = {}
+AH[HATBOOK], AH[1] = nil, nil
+SELL[1] = 5
+s = ns.Route(999, 280, 300)[1]
+check("route: no price is a guess from what vendors pay, and says so", s.id == 903 and s.cost == 600 and s.guess == 600, s.cost .. " " .. s.guess)
+check("price: sold by a vendor, never seen there", ns.Price(5) == nil)
+VENDOR[2], SELL[2], ns.lib = nil, 3, lib
+check("price: four times what vendors pay", ns.Price(2) == 12, tostring(ns.Price(2)) .. " " .. #ns.Sellers(2))
+VENDOR[2], AH[1], SELL[1], SELL[2], ns.lib = 10, 100, nil, nil, nil
 
--- for leveling: ItemTree's route against what the others hold
-local function Hint() return ns.win.hint:GetText() end
+local function GuideText(win)
+  local t = { win.name:GetText() .. " " .. win.rank:GetText(), win.summary:GetText() }
+  if win.notice:IsShown() then t[#t + 1] = win.notice.title:GetText() end
+  for _, r in ipairs(win.rows) do
+    if r:IsShown() then
+      t[#t + 1] = ("%s | %s | %s"):format(r.name:GetText(), r.range:GetText(), r.cost:GetText())
+      if r.detail:GetText() ~= "" then t[#t + 1] = r.detail:GetText() end
+    end
+  end
+  return Plain(table.concat(t, "\n"))
+end
+pim.bags, BAGS = { [1] = 6 }, { [0] = { { 1, 4 } } }
+form:Init({ recipeID = 100, learned = true })
+ns.panel.swap:_OnClick()
+got = GuideText(ns.guidePanel)
+check("guide: beside the profession window, instead of the recipe", ns.guidePanel:IsShown() and not ns.panel:IsShown())
+check("guide: steps, the first one open", got == [[Weaving 280 / 300
+To 300: 7s, about 20 crafts.
+Robe | 280 to 290, about 10 crafts | free
+Mail from Pim Vale: 6 Silk Cloth
+You have: 4 Silk Cloth
+Shirt | 290 to 300, about 10 crafts | 7s]], got)
+ns.guidePanel.rows[2]:_OnClick()
+got = GuideText(ns.guidePanel)
+check("guide: a click opens a step", got:find("Get: 20 Linen, 10 Fine Thread\nMake: 10 Bolt", 1, true) ~= nil, got)
+ns.guidePanel.rows[2]:_OnClick()
+check("guide: and closes it", not GuideText(ns.guidePanel):find("Linen"))
+WIN.left = 270
+ns.guidePanel:_OnUpdate(1)
+check("guide: gives way without room", not ns.guidePanel:IsShown())
+WIN.left = 16
+ns.RefreshRecipe()
+ns.guidePanel.swap:_OnClick()
+check("guide: back to the recipe", ns.panel:IsShown() and not ns.guidePanel:IsShown() and PanelText():find("Silk Cloth", 1, true) ~= nil)
 SlashCmdList.IDIOTSTASH("level")
-check("leveling: says it needs ItemTree", Rows() == "" and Hint():find("ItemTree addon") ~= nil, Hint())
-local ready, tab, changed, held = false, false, nil, { [1] = 7 }
-local ROUTE = { [1] = { needed = true, need = 40, profession = "Tailoring" }, [4] = { needed = true, profession = "Enchanting" } }
-ItemTreeAPI = {
-  version = 1, IsReady = function() return ready end, RequestData = function() return ready end,
-  RegisterReadyCallback = function() return true end, RegisterChangeCallback = function(fn) changed = fn; return true end,
-  GetHeldCounts = function(id) return held[id] or 0, 0, 0 end,
-  GetItemFacts = function(id) return { route = tab and (ROUTE[id] or { needed = false }) or nil } end,
-}
-ns.RefreshWindow()
-check("leveling: waits for ItemTree's data", Hint():find("still loading") ~= nil, Hint())
-ready = true
-changed(); Settle()
-check("leveling: says the tab is off", Hint():find("Professions tab") ~= nil, Hint())
-tab = true
-changed(); Settle()
-check("leveling: what you're short of, and who has it",
-  Rows() == "Rare Dust  x5 = Pim Vale 5; Silk Cloth  x24 = |cffffb040need 33:|r Pim Vale 24" and Hint() == "", Rows())
-check("leveling: why, in the tooltip", ns.win.rows[2].why == "Tailoring: 33 more to get for your leveling route", ns.win.rows[2].why)
-held[1] = 40
-ns.RefreshWindow()
-check("leveling: what you have enough of is left out", Rows() == "Rare Dust  x5 = Pim Vale 5", Rows())
-ROUTE[4] = nil
-ns.RefreshWindow()
-check("leveling: nothing to send", Rows() == "" and Hint():find("nothing your leveling route") ~= nil, Hint())
-ns.win.level:_OnClick()
-check("leveling: back to everything", Rows():find("Silk Cloth  x26 = You 2, Pim Vale 24", 1, true) ~= nil
-  and Hint() == "" and ns.win.rows[1].why == nil, Rows())
+check("guide: a window of its own", ns.guide:IsShown() and GuideText(ns.guide):find("^Weaving 280") ~= nil and not ns.guide.swap:IsShown())
+SKILLS[999] = { name = "Weaving", rank = 225, maxRank = 225 }
+SKILLS[182] = { name = "Herbalism", rank = 10, maxRank = 75 }
+ns.RefreshGuide()
+got = GuideText(ns.guide)
+check("guide: a tier your level is too low for", got:find("Artisan needs level 35, you are 10", 1, true) ~= nil, got)
+UnitLevel = function() return 40 end
+ns.RefreshGuide()
+check("guide: or that you can learn now", GuideText(ns.guide):find("You can learn Artisan now, 5g", 1, true) ~= nil, GuideText(ns.guide))
+ns.guide.swap:_OnClick()
+check("guide: next profession, one that's gathered", GuideText(ns.guide):find("^Herbalism 10 / 75\nLeveled by gathering") ~= nil, GuideText(ns.guide))
+SKILLS[182], SKILLS[999] = nil, { name = "Weaving", rank = 300, maxRank = 300 }
+ns.RefreshGuide()
+check("guide: done", GuideText(ns.guide):find("Nothing left to level", 1, true) ~= nil, GuideText(ns.guide))
+SKILLS = {}
+ns.RefreshGuide()
+check("guide: no profession", GuideText(ns.guide):find("^No profession yet") ~= nil, GuideText(ns.guide))
+SlashCmdList.IDIOTSTASH("level")
+check("guide: and closed again", not ns.guide:IsShown())
+-- switched off as a part
+SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
+SlashCmdList.IDIOTSTASH("level")
+form:Init({ recipeID = 100, learned = true })
+ns.panel.swap:_OnClick()
+check("guide off: both were open", ns.guide:IsShown() and ns.guidePanel:IsShown())
+IdiotStashDB.guide = false
+local route, worked = ns.Route, 0
+ns.Route = function(...) worked = worked + 1; return route(...) end
+ns.NotifySoon(); Settle()
+check("guide off: both close and the recipe is back", not ns.guide:IsShown() and not ns.guidePanel:IsShown() and ns.panel:IsShown())
+check("guide off: no button on the recipe panel", not ns.panel.swap:IsShown())
+SlashCmdList.IDIOTSTASH("level")
+check("guide off: the command says so, and nothing is worked out", not ns.guide:IsShown() and worked == 0 and saidOff == "The profession leveling guide")
+SlashCmdList.IDIOTSTASH("silk")
+check("guide off: no button in the window", ns.win:IsShown() and not ns.win.level:IsShown())
+IdiotStashDB.guide, IdiotStashDB.shopPlan, ns.Route = nil, false, route
+ns.RefreshRecipe()
+ns.panel.swap:_OnClick()
+check("plan off: no plan button in the guide", ns.guidePanel:IsShown() and not ns.guidePanel.plan:IsShown())
+IdiotStashDB.shopPlan = nil
+ns.guidePanel.swap:_OnClick()
+ns.NotifySoon(); Settle()
+check("guide on again: the buttons are back", ns.panel.swap:IsShown() and ns.win.level:IsShown())
+ns.win:Hide()
+-- the real data: every profession gets a whole route
+LEARNED = {}
+for line in pairs(ns.SkillData) do
+  if line ~= 999 and ns.HasRoute(line) then
+    local steps = ns.Route(line, 1, 75)
+    local _, crafts, _, gap = ns.RouteTotal(steps)
+    check("data: a route for " .. line, crafts > 0 and gap <= 50, crafts .. " crafts, " .. gap .. " points without")
+  end
+end
+C_TradeSkillUI.GetBaseProfessionInfo = nil
+C_Item.GetItemInfo = nil
+SKILLS, pim.bags, pim.bank, BAGS = {}, { [1] = 15 }, { [1] = 9, [4] = 5 }, { [0] = { { 1, 2 }, { 2, 5 } } }
 
 form:Init({ recipeID = 100 })
 ns.win.checks[3]._checked = true
@@ -625,6 +703,19 @@ ns.TogglePlan(true)
 for _, r in ipairs(ns.planWin.rows) do if r:IsShown() and r.plan then r.done:_OnClick(); break end end
 check("plan: End ends it", #IdiotStashDB.plans == 0)
 table.insert(IdiotStashDB.plans, { guid = "P-2", recipe = 1, name = "x", want = 1, made = 0, mats = {} })
+
+-- the shopping plan turned off: nothing pops up, and it's all there once it's back on
+local off
+IdiotSuiteButton = { SayOff = function(n) off = n end }
+ns.StartPlan(200, 1, "Widget"); ns.TogglePlan(true); Settle()
+ns.TurnOnPlan(false); Settle()
+check("plan off: its window closes", not ns.planWin:IsShown())
+SlashCmdList.IDIOTSTASH("plan"); Mail("MAIL_SHOW")
+check("plan off: no window at the mailbox or by command", not ns.planWin:IsShown() and off == "The shopping plan", off)
+check("plan off: no button at recipes", ns.panel.plan:IsShown() == false)
+Mail("MAIL_CLOSED"); ns.TurnOnPlan(true); Settle(); ns.TogglePlan(true)
+Has("plan on again: still there", "1 x Widget")
+ns.EndPlan(ns.PlanFor(200)); Settle()
 
 SlashCmdList.IDIOTSTASH("forget Pim Vale"); Settle()
 check("a forgotten character's plans go too", #IdiotStashDB.plans == 0)

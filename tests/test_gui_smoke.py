@@ -245,7 +245,22 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path):
     # addons tab: install everything bundled into the fake WoW folder
     from idiot_suite.core import addons as A, paths as P
     win.addons_tab.refresh(force=True)
-    win.addons_tab.install_all()
+    assert not any(map(win.addons_tab.wanted, A.status(str(fake_wow))))   # nothing is ticked for you here
+    win.addons_tab.choice = {"IdiotGear": True, "IdiotChat": True}
+    win.addons_tab.refresh(force=True)
+    if qt == "real":
+        assert win.addons_tab.button.text() == "Install 2"
+    win.addons_tab.apply()
+    assert set(P.installed_addons(str(fake_wow))) == {"IdiotGear", "IdiotChat"}
+    win.addons_tab.choice = {"IdiotGear": False}
+    win.addons_tab.apply()
+    assert P.installed_addons(str(fake_wow)) == ["IdiotChat"]
+    if qt == "real":                                                     # a real click on a tick box
+        from PySide6.QtCore import Qt
+        win.addons_tab.table.item(2, 0).setCheckState(Qt.Checked)
+        assert win.addons_tab.choice == {"IdiotGear": True}
+    win.addons_tab.choice = {n: True for n in P.SUITE_ADDONS}
+    win.addons_tab.apply()
     assert set(P.installed_addons(str(fake_wow))) == set(P.SUITE_ADDONS)
     assert {st["action"] for st in A.status(str(fake_wow))} == {"up to date"}
     win.addons_tab._auto(False)

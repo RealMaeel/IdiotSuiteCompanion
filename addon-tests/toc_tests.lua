@@ -1,5 +1,5 @@
 -- Every addon loads exactly the Lua files it ships, and carries the same shared files.
-local SHARED = { "IdiotSuiteButton.lua" }
+local SHARED = { "IdiotSuiteButton.lua", "IdiotSuiteStyle.lua" }
 local fails = 0
 local function check(name, cond, extra)
   io.write((cond and "PASS " or "FAIL ") .. name .. (extra and ("  [" .. tostring(extra) .. "]") or "") .. "\n")

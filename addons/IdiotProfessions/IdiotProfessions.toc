@@ -1,19 +1,22 @@
 ## Interface: 16001
 ## Title: Idiot Professions
-## Notes: Finds the materials you're missing: which of your characters has them in bags or bank, and which vendor sells them. A shopping plan tells every character what to send. Also where to learn a recipe, and what your next skill tier needs. Built for World of Warcraft: Forever.
+## Notes: Finds the materials you're missing: which of your characters has them in bags or bank, and which vendor sells them. A shopping plan tells every character what to send. Also where to learn a recipe, and the cheapest route to level a profession. Built for World of Warcraft: Forever.
 ## Author: RealMaeel
 ## Version: 2.0.0
-## OptionalDeps: QuestieDB, ItemTree, WhatsTraining, Auctionator
+## OptionalDeps: QuestieDB, WhatsTraining, Auctionator
 ## SavedVariables: IdiotStashDB, IdiotSuiteButtonDB
 
+IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Core.lua
 Vendors.lua
 RecipeData.lua
 Learn.lua
-Path.lua
+SkillData.lua
+Route.lua
 Recipe.lua
 Mail.lua
 Plan.lua
-Leveling.lua
+Guide.lua
 Window.lua
-IdiotSuiteButton.lua
+Parts.lua

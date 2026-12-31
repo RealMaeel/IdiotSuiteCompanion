@@ -75,6 +75,7 @@ local function Load(withLearned)
   ns = {}
   IdiotCheckMobStats_Learned = nil
   local n0 = #frames
+  dofile("addon-shared/IdiotSuiteStyle.lua")
   if withLearned then dofile(withLearned) end
   for _, f in ipairs({ "Core.lua", "Learn.lua", "Abilities.lua", "Bags.lua", "Overlap.lua", "Display.lua", "Options.lua" }) do
     assert(loadfile(DIR .. "/" .. f))("IdiotCombat", { MobStats = ns })

@@ -132,8 +132,9 @@ end
 function O.UpdatePill()
   if not pill then return end
   local s = ns.db.settings
-  pill:SetShown(s.showPill)
-  if not s.showPill then return end
+  local show = s.showPill and not ns.IsOff()
+  pill:SetShown(show)
+  if not show then return end
   if s.enabled then
     pill.text:SetText("IF: " .. (ns.session.hidden + ns.session.dimmed))
     pill.text:SetTextColor(0.88, 0.88, 0.88)
@@ -145,14 +146,10 @@ function O.UpdatePill()
 end
 
 local function CreatePill()
-  pill = CreateFrame("Button", "IdiotFilterPill", UIParent, "BackdropTemplate")
+  pill = CreateFrame("Button", "IdiotFilterPill", UIParent)
   pill:SetSize(64, 22)
   pill:SetFrameStrata("MEDIUM")
-  if pill.SetBackdrop then
-    pill:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    pill:SetBackdropColor(0, 0, 0, 0.72)
-    pill:SetBackdropBorderColor(0.27, 0.27, 0.27, 1)
-  end
+  IdiotSuiteStyle.Box(pill, { 0.078, 0.094, 0.114, 0.85 }, IdiotSuiteStyle.color.border)
   pill.text = pill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   pill.text:SetPoint("CENTER")
   pill.dot = pill:CreateTexture(nil, "OVERLAY")
@@ -183,6 +180,7 @@ local function CreatePill()
     if button == "RightButton" then ns.SetEnabled(not ns.db.settings.enabled) else ns.UI.Toggle(1, true) end
   end)
   pill:SetScript("OnEnter", function(self)
+    self:SetBox(nil, IdiotSuiteStyle.color.accent)
     local sess = ns.session
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine("Idiot Chat filter" .. (ns.db.settings.enabled and "" or " (paused)"))
@@ -196,7 +194,7 @@ local function CreatePill()
     GameTooltip:AddLine("Shift-drag: move", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
-  pill:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  pill:SetScript("OnLeave", function(self) self:SetBox(nil, IdiotSuiteStyle.color.border); GameTooltip:Hide() end)
   O.UpdatePill()
 end
 
@@ -204,7 +202,7 @@ end
 local function InstallMenu()
   if not (Menu and Menu.ModifyMenu) then return end
   local function add(_, root, ctx)
-    if not ctx or type(ctx.name) ~= "string" then return end
+    if ns.IsOff() or not ctx or type(ctx.name) ~= "string" then return end
     if issecretvalue and issecretvalue(ctx.name) then return end
     -- a player in the world: first name and surname come apart. From chat, name is already the full name
     local name = ctx.name

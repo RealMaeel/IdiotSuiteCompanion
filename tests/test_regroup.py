@@ -106,6 +106,8 @@ def test_parts_you_did_not_have_start_off(tmp_path):
     assert [n for n, _, _ in res] == ["IdiotChat", "IdiotCombat", "IdiotLeveling"]
     assert names(wow) == ["IdiotChat", "IdiotCombat", "IdiotLeveling"]
     assert "Mob Stats" in said and "quest icons" in said
+    assert "player notes" in said and "Idiot Suite" in said
+    assert saved(wow, "IdiotChat", "IdiotFilterNotesDB") == {"parts": {"notes": False}}
     new = saved(wow, "IdiotCombat", "IdiotCheckMobStatsDB", "TWO")["settings"]
     assert new == {"enabled": False, "autoCombatLog": False, "recordBags": False}
     one = wow / "WTF" / "Account" / "ONE" / "SavedVariables"

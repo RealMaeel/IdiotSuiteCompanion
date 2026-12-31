@@ -129,7 +129,7 @@ end
 function D.ShowTooltip(owner)
   local id = D.currentId
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-  GameTooltip:AddLine((D.currentName or "This mob") .. (id and ("  |cff999999ID " .. id .. "|r") or ""))
+  GameTooltip:AddLine((D.currentName or "This mob") .. (id and ("  |cff929ca6ID " .. id .. "|r") or ""))
   local danger = ns.db.settings.dangerWarning and ns.Learn.Danger(id)
   if danger then AddDangerLines(danger) end
   local any = false
@@ -480,7 +480,7 @@ function D.Update(valuesOnly)
     if class == "elite" then parts[#parts + 1] = "|cffffcc00Elite|r"
     elseif class == "rare" then parts[#parts + 1] = "|cffc0c0ffRare|r"
     elseif class == "rareelite" then parts[#parts + 1] = "|cffc0c0ffRare Elite|r"
-    elseif class == "worldboss" then parts[#parts + 1] = "|cffff6060Boss|r" end
+    elseif class == "worldboss" then parts[#parts + 1] = "|cffff7070Boss|r" end
     if ctype and not isPlayer then parts[#parts + 1] = ctype end
     if id then parts[#parts + 1] = "|cff888888ID " .. id .. "|r" end
     local nores = s.icons and D.NoResistText(id)
@@ -529,13 +529,9 @@ function D.Init()
   rage:Hide()
 
   -- fallback panel, used only when the standard target frame isn't showing
-  panel = CreateFrame("Frame", "IdiotCheckMobStatsPanel", UIParent, "BackdropTemplate")
+  panel = CreateFrame("Frame", "IdiotCheckMobStatsPanel", UIParent)
   panel:SetSize(170, 52)
-  if panel.SetBackdrop then
-    panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    panel:SetBackdropColor(0, 0, 0, 0.6)
-    panel:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  end
+  IdiotSuiteStyle.Box(panel, { 0.078, 0.094, 0.114, 0.85 }, IdiotSuiteStyle.color.border)
   local pos = ns.db.settings.panelPos
   if pos then panel:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 260, -40) end
   panel:SetMovable(true); panel:EnableMouse(true); panel:RegisterForDrag("LeftButton"); panel:SetClampedToScreen(true)

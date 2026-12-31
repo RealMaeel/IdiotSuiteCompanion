@@ -7,20 +7,20 @@ local isSecret = ns.IsSecret
 
 ---------------------------------------------------------------- tooltip
 local function TooltipLine(tooltip)
-  if not ns.db.settings.tooltip or not tooltip or not tooltip.GetUnit then return end
+  if ns.IsOff() or not ns.db.settings.tooltip or not tooltip or not tooltip.GetUnit then return end
   local ok, _, unit = pcall(tooltip.GetUnit, tooltip)
   if not ok or not unit or isSecret(unit) then return end
   local name = ns.UnitFullName(unit)
   local e, src = ns.Lookup(name)
   if not e then return end
   tooltip:AddLine(" ")
-  tooltip:AddLine(ns.TagText(e.tag, src ~= nil, 16) .. (src and ("  |cff999999(from " .. src .. ")|r") or ""))
+  tooltip:AddLine(ns.TagText(e.tag, src ~= nil, 16) .. (src and ("  |cff929ca6(from " .. src .. ")|r") or ""))
   if e.note and e.note ~= "" then tooltip:AddLine(e.note, 0.85, 0.85, 0.85, true) end
 end
 
 ---------------------------------------------------------------- right-click menu
 local function MenuHook(_, root, ctx)
-  if not ctx or type(ctx.name) ~= "string" or isSecret(ctx.name) then return end
+  if ns.IsOff() or not ctx or type(ctx.name) ~= "string" or isSecret(ctx.name) then return end
   local name = ns.JoinName(ctx.name, ctx.surname) -- from chat, ctx.name is already the full name
   local me = ns.JoinName(UnitName("player"))
   if not name or ns.Key(name) == ns.Key(me) then return end
@@ -70,7 +70,7 @@ end
 
 local inGroup = {} -- keys already announced this group
 local function CheckGroup()
-  if not ns.db.settings.groupAlert then return end
+  if ns.IsOff() or not ns.db.settings.groupAlert then return end
   local units = {}
   if IsInRaid and IsInRaid() then
     for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do units[#units + 1] = "raid" .. i end
@@ -98,7 +98,7 @@ end
 
 local announcedApplicants = {}
 local function CheckApplicants()
-  if not ns.db.settings.groupAlert or not (C_LFGList and C_LFGList.GetApplicants) then return end
+  if ns.IsOff() or not ns.db.settings.groupAlert or not (C_LFGList and C_LFGList.GetApplicants) then return end
   local ok, ids = pcall(C_LFGList.GetApplicants)
   if not ok or type(ids) ~= "table" then return end
   for _, id in ipairs(ids) do
@@ -133,7 +133,7 @@ local IS_CHAT_EVENT = {}
 for _, ev in ipairs(CHAT_EVENTS) do IS_CHAT_EVENT[ev] = true end
 
 local function BadgeFor(author)
-  if not ns.db or not ns.db.settings.chatTag or isSecret(author) or type(author) ~= "string" then return nil end
+  if not ns.db or ns.IsOff() or not ns.db.settings.chatTag or isSecret(author) or type(author) ~= "string" then return nil end
   local e, src = ns.Lookup(author)
   return e and ns.ChatBadge(e.tag, src ~= nil)
 end
@@ -170,7 +170,7 @@ local function UpdatePlate(unit)
   if not plate then return end
   local badge = badges[plate]
   local e, src
-  if ns.db.settings.nameplate then
+  if ns.db.settings.nameplate and not ns.IsOff() then
     e, src = ns.Lookup(ns.UnitFullName(unit))
   end
   local c = e and ns.Cat(e.tag)

@@ -6,9 +6,11 @@
 ## OptionalDeps: QuestieDB, Auctionator
 ## SavedVariables: IdiotPrepDB, IdiotSuiteButtonDB
 
+IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Core.lua
 Quests.lua
 Window.lua
 Plates.lua
 Options.lua
-IdiotSuiteButton.lua
+Parts.lua

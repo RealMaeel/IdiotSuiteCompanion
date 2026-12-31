@@ -182,7 +182,7 @@ function ns.ChatBadge(tag, imported)
     local k = ns.KINDS[c.kind] or ns.KINDS.neutral
     return format("%s|cff%s%s%s|r", icon, k.color, c.name, imported and "*" or "")
   end
-  return icon .. (imported and "|cff999999*|r" or "")
+  return icon .. (imported and "|cff929ca6*|r" or "")
 end
 
 ---------------------------------------------------------------- entries
@@ -252,11 +252,13 @@ end
 
 ---------------------------------------------------------------- public API (used by the filter)
 -- Only YOUR entries affect filtering. Imported entries never hide anyone.
+function ns.IsOff() return ns.db.parts ~= nil and ns.db.parts.notes == false end
+
 _G.IdiotFilterNotes = {
   -- "white" (good category: never filter), "hide" (bad category with Hide in chat on), or nil
   GetFilterAction = function(nameOrKey)
     local key = ns.Key(nameOrKey)
-    local e = key and ns.db and ns.db.players[key]
+    local e = key and ns.db and not ns.IsOff() and ns.db.players[key]
     local c = e and ns.Cat(e.tag)
     if not c then return nil end
     if c.kind == "good" then return "white" end

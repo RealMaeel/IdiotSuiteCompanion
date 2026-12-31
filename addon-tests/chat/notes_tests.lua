@@ -272,4 +272,20 @@ check("Idiot Filter shows the Bad-categories setting", PROXIES["IDIOTFILTER_HIDE
 IdiotFilterNotesDB = { players = { ["old guy"] = { name = "Old Guy", tag = "friend", note = "" } }, imported = {}, settings = {} }
 LoadNotes(); ns = IFns
 check("1.0 data upgrades (friend kept)", nns.Cat("friend") and IdiotFilterNotes.GetOwnTag("old guy") == "friend" and IdiotFilterNotes.GetFilterAction("old guy") == "white")
+-- the whole part turned off, and on again
+local offSaid
+IdiotSuiteButton = { SayOff = function(n) offSaid = n end }
+nns.SetEntry("Old Guy", "friend", "")
+local function Tagged() return ShownName("CHAT_MSG_SAY", "hi", "Old Guy") ~= "Old Guy" end
+local wasTagged = Tagged()
+nns.UI.TurnOn(false)
+check("off: no icon in chat", wasTagged and not Tagged())
+check("off: the filter ignores your categories", IdiotFilterNotes.GetFilterAction("old guy") == nil)
+local offRoot = Magic()
+MENUS["MENU_UNIT_FRIEND"](nil, offRoot, { name = "Old Guy" })
+check("off: nothing in the right-click menu", not offRoot._items or #offRoot._items == 0)
+SlashCmdList.IDIOTFILTERNOTES("")
+check("off: the command says so", offSaid == "Player notes", offSaid)
+nns.UI.TurnOn(true)
+check("on again: your notes are still there", Tagged() and IdiotFilterNotes.GetFilterAction("old guy") == "white")
 print(fails == 0 and "ALL PASSED" or (fails .. " FAILED"))
