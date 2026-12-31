@@ -6,7 +6,7 @@ only decides what is close, and only when it gives the same answer whichever zon
 from that list, and which of the listed reasons speak for it. It can't name a zone, an item or a reason of its own, and the addon checks the pick against its own
 calculation again before using it. Without the LLM the guide uses the calculation alone.
 
-Its second job is guide_notes.py: quests where play went against the guide, once and without a clear reason.
+Its other jobs are guide_notes.py, quests that were dropped once, and guide_words.py, notes the player typed about a step.
 
 Input: IdiotLeveling's saved data. Output: IdiotLeveling\\GuidePicks.lua and GuideFixes.lua.
 """
@@ -19,6 +19,7 @@ from ..core import addons, atomic, choices, paths
 from ..core.module import Module, RunResult
 from .gear_advice import chat
 from . import guide_notes as N
+from . import guide_words as W
 from .shared import read_saved
 
 OUT = "GuidePicks.lua"
@@ -142,7 +143,7 @@ class Guide(Module):
     run_while_wow_open = True    # saved data is written at logout or /reload, and the picks are only read then
 
     def inactive_reason(self, ctx):
-        return super().inactive_reason(ctx) if READY or N.READY else "Not in use yet."
+        return super().inactive_reason(ctx) if READY or N.READY or W.READY else "Not in use yet."
 
     def _saved(self, ctx):
         found = [p for p in paths.saved_variables(ctx.wow_dir, ctx.settings.get("account"), self.addon + ".lua") if os.path.isfile(p)]
@@ -160,26 +161,31 @@ class Guide(Module):
         """Has the unclear quests judged and writes GuideFixes.lua. Returns how many corrections are new."""
         old, now = st.get("fixes") or {}, {}
         on = isinstance(db, dict) and db.get("guide") is not False
-        for note in N.unclear(db.get("learn") if on else None):
+        read, words = st.get("words") or {}, {}
+        for note in W.waiting(db.get("notes") if on and W.READY else None):
+            words[note["key"]] = read.get(note["key"]) or W.read(ctx.settings.llm, note)
+        for note in N.unclear(db.get("learn") if on and N.READY else None):
             facts = json.dumps([ctx.settings.llm.get("model"), note], sort_keys=True)
             was = old.get(str(note["id"])) or {}
             if was.get("facts") != facts:
                 was = {"facts": facts, "say": N.decide(ctx.settings.llm, note)}
             now[str(note["id"])] = was
-        if now != old:
+        if now != old or words != read:
             with addons.LOCK:
-                atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), N.OUT), N.fixes_lua(now))
+                atomic.write_text(os.path.join(paths.addon_dir(ctx.wow_dir, self.addon), N.OUT), N.fixes_lua(now, words))
             st.set("fixes", now)
-        return sum(1 for k, v in now.items() if v["say"] and (old.get(k) or {}).get("say") != v["say"])
+            st.set("words", words)
+        return (sum(1 for k, v in now.items() if v["say"] and (old.get(k) or {}).get("say") != v["say"])
+                + sum(1 for k, v in words.items() if v != "other" and k not in read))
 
     def run(self, ctx):
         st, say, sig = self.state(ctx), ctx.say(self.id), self._signature(ctx)
         db = read_saved(sig[0], "IdiotPrepDB") if sig[0] else None
-        if N.READY:
+        if N.READY or W.READY:
             try:
                 fixed = self._notes(ctx, st, db)
             except (OSError, ValueError) as ex:
-                return RunResult(False, f"The local LLM didn't look at your quests ({ex}). The guide uses its own rules.")
+                return RunResult(False, f"The local LLM didn't get through your quests and notes ({ex}). The guide uses its own rules.")
             if fixed:
                 say(f"Corrected the leveling guide for {fixed} quest{'' if fixed == 1 else 's'}, from how you played. It's used at your next login or /reload.")
         if not READY:

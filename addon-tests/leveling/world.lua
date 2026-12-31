@@ -17,6 +17,12 @@ function M.SetSize(s, w, h) s.w, s.h = w, h end
 function M.SetWidth(s, w) s.w = w end
 function M.SetHeight(s, h) s.h = h end
 function M.GetWidth(s) return s.w or 0 end
+function M.SetFocus() end
+function M.ClearFocus() end
+function M.SetTextInsets() end
+function M.SetFontObject() end
+function M.SetAutoFocus() end
+function M.GetText(s) return s.text end
 function M.GetHeight(s) return s.h or 0 end
 function M.SetChecked(s, v) s.checked = v and true or false end
 function M.GetChecked(s) return s.checked end
@@ -164,6 +170,12 @@ function T.Load()
     assert(loadfile(DIR .. f .. ".lua"))("IdiotLeveling", ns)
   end
   return ns
+end
+-- all the next-stop box says about a stop
+function T.Box(stop, stay)
+  local out = {}
+  for i, l in ipairs(T.ns.Guide.BoxLines(stop, stay)) do out[i] = l[1] end
+  return table.concat(out, "\n")
 end
 function T.End()
   io.write(T.fails == 0 and "ALL PASSED\n" or (T.fails .. " FAILED\n"))

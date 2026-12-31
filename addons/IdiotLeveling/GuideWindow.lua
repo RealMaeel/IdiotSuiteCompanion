@@ -328,7 +328,7 @@ local function Build()
     win.unskip = S.Button(win.footer, "", 150, 24)
     win.unskip:SetPoint("RIGHT", win.go, "LEFT", -8, 0)
     win.unskip:SetScript("OnClick", G.Unskip)
-    S.Tip(win.unskip, "Skipped quests", "Puts the quests you skipped back into the route.")
+    S.Tip(win.unskip, "Skipped quests", "Puts the quests you skipped back into the route, and takes back what you said was wrong with others.")
     win.arrow = S.Check(win.footer, "")
     win.arrow:SetPoint("LEFT", 12, 0)
     win.arrow:SetScript("OnClick", function(self) G.SetArrow(self:GetChecked()) end)
@@ -389,6 +389,7 @@ local function ShowRoute()
     end
     local n = 0
     for _ in pairs(mine.skip or {}) do n = n + 1 end
+    n = n + (ns.Learn and ns.Learn.HowMany() or 0)
     win.unskip:SetShown(n > 0)
     win.unskip:SetText(("Bring back %d skipped"):format(n))
     ShowPlates(true)
@@ -429,6 +430,83 @@ end
 
 ---------------------------------------------------------------------------------------------- the next stop
 
+-- "Something else...": a line to type in, for the local AI
+local ask
+local function AskNote(line)
+    local S = IdiotSuiteStyle
+    if not ask then
+        ask = S.Window({ name = "IdiotLevelingNote", w = 340, h = 132, title = "What's wrong with this step?" })
+        ask.step = S.Text(ask.body, "normal", S.color.white)
+        ask.step:SetPoint("TOPLEFT", 12, -10)
+        ask.step:SetWidth(316)
+        ask.step:SetWordWrap(false)
+        ask.input = S.Input(ask.body, 316, "such as: the mob is in the cave, not here")
+        ask.input:SetPoint("TOPLEFT", 12, -32)
+        ask.hint = S.Text(ask.body, "small", S.color.dim)
+        ask.hint:SetPoint("BOTTOMLEFT", 12, 14)
+        ask.hint:SetText("Read by the companion's local AI.")
+        ask.save = S.Button(ask.body, "Save note", 84, 20, true)
+        ask.save:SetPoint("BOTTOMRIGHT", -12, 9)
+        local function Save()
+            if ask.line and ns.Learn.Write(ask.input:GetText() or "", ns.Learn.About(ask.line), ask.line.text) then ask:Hide() end
+        end
+        ask.save:SetScript("OnClick", Save)
+        ask.input:SetScript("OnEnterPressed", Save)
+    end
+    ask.line = line
+    ask.step:SetText(line.text)
+    ask.input:SetText("")
+    ask:Show()
+    ask.input:SetFocus()
+end
+
+-- what can be said about a step
+local function StepMenu(owner, line)
+    local L = ns.Learn
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return AskNote(line) end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("What's wrong with this step?")
+        for _, kind in ipairs(L.Choices(line)) do root:CreateButton(L.WORDS[kind], function() L.Say(kind, L.About(line)) end) end
+        root:CreateButton("Something else...", function() AskNote(line) end)
+        if L.last then
+            root:CreateDivider()
+            root:CreateButton(("Undo: %s, %s"):format(L.last.name, L.WORDS[L.last.kind]:lower()), L.Undo)
+        end
+    end)
+end
+
+-- One row per line, so that each step has its own menu button. Drawn again twice a second: rows are kept, only their text changes.
+local function BoxRow(i)
+    local S, r = IdiotSuiteStyle, CreateFrame("Frame", nil, box.body)
+    r:SetSize(240, 14)
+    r:SetPoint("TOPLEFT", box.rows[i - 1] or box.head, "BOTTOMLEFT", 0, i == 1 and -5 or -3)
+    r.text = S.Text(r)
+    r.text:SetPoint("TOPLEFT")
+    r.menu = S.Button(r, "...", 18, 14)
+    r.menu:SetPoint("TOPRIGHT")
+    r.menu:SetScript("OnClick", function() if r.step then StepMenu(r.menu, r.step) end end)
+    S.Tip(r.menu, "Something wrong?", "Tell the guide, and it corrects this step.")
+    box.rows[i] = r
+    return r
+end
+
+local function BoxRows(lines)
+    local high = 0
+    for i, l in ipairs(lines) do
+        local r = box.rows[i] or BoxRow(i)
+        r.step = l.step
+        r.text:SetWidth(l.step and 216 or 240)
+        r.text:SetText(l[1])
+        r.menu:SetShown(l.step and true or false)
+        local h = math.max(r.text:GetStringHeight() or 12, l.step and 14 or 12)
+        r:SetHeight(h)
+        r:Show()
+        high = high + h + 3
+    end
+    for i = #lines + 1, #box.rows do box.rows[i]:Hide() end
+    box:SetHeight(IdiotSuiteStyle.TITLE + 48 + (box.head:GetStringHeight() or 14) + high)
+end
+
 local function BuildBox()
     local S = IdiotSuiteStyle
     box = S.Window({ w = 260, h = 120, title = "", strata = "MEDIUM", moved = function(f)
@@ -447,10 +525,7 @@ local function BuildBox()
     box.head = S.Text(box.body, "normal", S.color.white)
     box.head:SetPoint("TOPLEFT", 10, -8)
     box.head:SetWidth(180)
-    box.text = S.Text(box.body)
-    box.text:SetPoint("TOPLEFT", box.head, "BOTTOMLEFT", 0, -5)
-    box.text:SetWidth(240)
-    box.text:SetSpacing(3)
+    box.rows = {}
     box.skip = S.Button(box.body, "Skip", 60, 18)
     box.skip:SetPoint("BOTTOMRIGHT", -8, 7)
     box.skip:SetScript("OnClick", G.Skip)
@@ -469,7 +544,7 @@ local function BuildBox()
         wait = 0.5
         local stop, stay = G.Target()
         local yards = stop and G.Yards(stop)
-        if stop then box.text:SetText(G.BoxText(stop, stay)) end
+        if stop then BoxRows(G.BoxLines(stop, stay)) end
         self.far:SetText(yards and ("%.0f yd"):format(yards) or "")
     end)
 end
@@ -488,16 +563,15 @@ local function ShowBox()
     box.titleText:SetPoint("RIGHT", part and -70 or -30, 0)
     if stop then
         box.head:SetText(G.BoxHead(stop))
-        box.text:SetText(G.BoxText(stop, stay))
+        BoxRows(G.BoxLines(stop, stay))
     else
         box.head:SetText(stay and "Between quests" or G.busy and "Working..." or "No route")
-        box.text:SetText(stay and "Kill mobs near your level until new quests open." or not ns.Library() and "Needs the QuestieDB addon." or "")
+        BoxRows({ { stay and "Kill mobs near your level until new quests open." or not ns.Library() and "Needs the QuestieDB addon." or "" } })
     end
     box.skip:SetShown(stop and true or false)
     local buy = StayShop(stay)
     box.shop:SetShown(Count(buy) ~= nil)
     box.shop:SetText("To buy: " .. (buy and #buy.items or 0))
-    box:SetHeight(IdiotSuiteStyle.TITLE + 48 + (box.head:GetStringHeight() or 14) + (box.text:GetStringHeight() or 12))
     box:Show()
 end
 

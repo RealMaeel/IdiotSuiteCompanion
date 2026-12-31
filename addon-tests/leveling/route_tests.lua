@@ -148,14 +148,14 @@ do
   local G = ns2.Guide
   G.plan = plan2
   first = plan2.stays[1]
-  local text = G.BoxText(first.stops[1], first)
+  local text = T.Box(first.stops[1], first)
   check("the box says whom to fly with", text:find("Fly to .-: talk to Person 310"), text)
   check("and the arrow goes there first", select(2, G.PinKey(first.stops[1])).id == 310)
   -- not worth the trip: said, not dropped
   T.quests[90].xp, T.quests[91].xp, T.quests[92].xp = 5, 5, 5
   plan2, ns2 = Plan(10, true)
   G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
-  check("one that isn't worth the trip is still named", not first.stops[1].trip and G.BoxText(first.stops[1], first):find("Hand in later: Quest 90, in ", 1, true))
+  check("one that isn't worth the trip is still named", not first.stops[1].trip and T.Box(first.stops[1], first):find("Hand in later: Quest 90, in ", 1, true))
   check("and listed", Ids(ns2.Route.LeftOut(plan2, first).handin) == "90" or Has(first, 90, "finish"))
   -- done some other way
   Q(95, 10, { rank = 1 })
@@ -171,7 +171,7 @@ do
   C_QuestLog.IsFailed = function(id) return id == 98 end
   plan2, ns2 = Plan(10, true)
   G = ns2.Guide; G.plan = plan2; first = plan2.stays[1]
-  check("a failed quest is said, and not worked on", not Has(first, 98, "work") and G.BoxText(first.stops[1], first):find("Quest 98 failed: abandon it", 1, true))
+  check("a failed quest is said, and not worked on", not Has(first, 98, "work") and T.Box(first.stops[1], first):find("Quest 98 failed: abandon it", 1, true))
   C_QuestLog.IsFailed = nil
   C_QuestLog.GetMaxNumQuestsCanAccept = function() return 2 end
   T.log = { [97] = true, [95] = true }; T.progress = {}

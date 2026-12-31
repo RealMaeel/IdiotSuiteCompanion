@@ -156,7 +156,7 @@ do
   First().stops = { work }
   T.log[q.id], T.progress[q.id] = true, 0.5
   box.scripts.OnUpdate(box, 1)
-  check("the box counts by itself", box.text.text:find("4/8|r  Kill Beast " .. q.id, 1, true), box.text.text)
+  check("the box counts by itself", box.rows[1].text.text:find("4/8|r  Kill Beast " .. q.id, 1, true) and box.rows[1].menu.shown, box.rows[1].text.text)
   First().stops = stops
   T.log[q.id], T.progress[q.id] = was, nil
 end

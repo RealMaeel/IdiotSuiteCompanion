@@ -567,7 +567,7 @@ end
 local function Suits(plan, s, q, zone)
     if plan.skip and plan.skip[q.id] then return false end
     if Ready(q, s.log[q.id]) then return InZone(q.finish, zone) end      -- however it was done
-    if q.odd or q.group or q.leave and not s.log[q.id] then return false end
+    if q.odd or q.group or q.aside or q.leave and not s.log[q.id] then return false end
     if not s.log[q.id] and not InZone(q.start, zone) then return false end
     -- one in the log can be worked on here and handed in later
     local secs, kills, left = 0, 0, 0
@@ -1007,6 +1007,7 @@ function R.LeftOut(plan, stay)
             local here = InZone(q.finish, zone)
             for _, w in ipairs(q.work) do here = here and (#w.spots == 0 or InZone(w.spots, zone)) end
             if plan.skip and plan.skip[q.id] then Add("skipped", q)
+            elseif q.aside then Add(q.aside, q)
             elseif q.leave and not s.log[q.id] then Add("learned", q)
             elseif later[q.id] then gone = true
             elseif q.group then Add("group", q)
@@ -1167,7 +1168,7 @@ local function LogState(lib, q)
     for i, w in ipairs(q.work) do
         local o = R.Objective(q, i)
         w.left = 1
-        if o and o.finished then st.done[i] = true
+        if o and o.finished or q.did and q.did[i] then st.done[i] = true
         elseif o and (o.numRequired or 0) > 0 then w.left = math.max(1 - (o.numFulfilled or 0) / o.numRequired, 0.05) end
     end
     return st

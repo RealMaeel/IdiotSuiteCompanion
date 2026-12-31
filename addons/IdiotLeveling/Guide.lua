@@ -154,6 +154,7 @@ function G.Replan(zone)
         end
         G.Point()
         Changed()
+        if not err and ns.Learn then ns.Learn.ReadNotes() end
         -- rewards the game was still fetching: once more when they are in
         if plan and (plan.waiting or 0) > 0 and (G.again or 0) < 3 then
             G.again = (G.again or 0) + 1
@@ -258,6 +259,7 @@ end
 
 function G.Unskip()
     G.Mine().skip = {}
+    if ns.Learn then ns.Learn.TakeBack() end
     G.Replan()
 end
 
@@ -287,13 +289,13 @@ function G.StopLines(stop, counting)
     local new = {}
     for _, a in ipairs(stop.start) do new[a.q.id] = true end
     for _, a in ipairs(stop.finish) do
-        if not new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
+        if not new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
     end
     for _, a in ipairs(stop.start) do
-        out[#out + 1] = { kind = "start", text = a.q.name .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or ""), who = a.at.who }
+        out[#out + 1] = { kind = "start", text = a.q.name .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or ""), who = a.at.who, q = a.q, at = a.at }
     end
     for _, a in ipairs(stop.finish) do                                  -- taken a few steps away
-        if new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who } end
+        if new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
     end
     for _, a in ipairs(stop.work) do
         local w, text = a.q.work[a.i], nil
@@ -306,13 +308,14 @@ function G.StopLines(stop, counting)
         elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
         if a.at.learned then text = text .. " (where you found it before)" end
-        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind == "go" and w.slow and "escort" or w.kind] }
+        out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count, q = a.q, i = a.i, at = a.at, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind == "go" and w.slow and "escort" or w.kind] }
     end
     return out
 end
 
 -- Why quests of a zone aren't in the route: { { text, { quest, ... } }, ... }
-local OUT = { { "skipped", "You skipped" }, { "learned", "You dropped them before" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
+local OUT = { { "skipped", "You skipped" }, { "hard", "Too hard alone, you said" }, { "long", "Take too long, you said" }, { "where", "Not where the guide thought, you said" },
+              { "learned", "You dropped them before" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
               { "handin", "Ready to hand in, when you're in that zone" }, { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
               { "item", "Start from an item a mob may drop" }, { "odd", "Need things to buy, make or find" }, { "group", "Only with a group" } }
 function G.LeftOut(plan, stay)
@@ -385,28 +388,28 @@ function G.StopTitle(stop)
     return first.text
 end
 
--- What the box says about a stop. Asked again twice a second, so the counts move as you loot and kill.
+-- What the box says about a stop, line by line: { { text, step = a line of G.StopLines, or nil } }. Asked again twice a second, so the counts move as you loot and kill.
 local notes = {}
-function G.BoxText(stop, stay)
+function G.BoxLines(stop, stay)
     local T, after = IdiotSuiteStyle.text, stay.stops[1] == stop and stay.stops[2] or stay.stops[1]
     local lines, out, _, way = G.StopLines(stop, true), {}, G.Way(stop)
     if notes.stay ~= stay or GetTime() - notes.at > 5 then
         notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = G.Later(stop, stay) }
     end
-    for _, text in ipairs(notes.trouble) do out[#out + 1] = T.need .. text .. "|r" end
-    if way then out[#out + 1] = T.accent .. way .. "|r" end
+    for _, text in ipairs(notes.trouble) do out[#out + 1] = { T.need .. text .. "|r" } end
+    if way then out[#out + 1] = { T.accent .. way .. "|r" } end
     for i, l in ipairs(lines) do
-        if i > 6 then out[#out + 1] = T.dim .. ("and %d more|r"):format(#lines - 6) break end
-        out[#out + 1] = (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "")
+        if i > 6 then out[#out + 1] = { T.dim .. ("and %d more|r"):format(#lines - 6) } break end
+        out[#out + 1] = { step = l, (l.kind == "finish" and T.gold .. "Hand in|r " or l.kind == "start" and T.gold .. "Take|r " or "")
             .. (l.icon or "") .. (l.count and T.accent .. l.count .. "|r  " or "") .. l.text
-            .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "")
+            .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "") }
     end
-    if after then out[#out + 1] = T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" end
+    if after then out[#out + 1] = { T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" } end
     local later = notes.later
     if later[1] and not (after and after.trip) then
-        out[#out + 1] = T.dim .. "Hand in later: " .. later[1] .. (#later > 1 and (" and %d more"):format(#later - 1) or "") .. "|r"
+        out[#out + 1] = { T.dim .. "Hand in later: " .. later[1] .. (#later > 1 and (" and %d more"):format(#later - 1) or "") .. "|r" }
     end
-    return table.concat(out, "\n")
+    return out
 end
 
 -- the quest, when all there is to do is work for one: the lines below say what

@@ -69,12 +69,14 @@ def decide(llm, n):
     return kind != "ordinary"
 
 
-def fixes_lua(fixes):
-    """fixes: {quest ID as text: {"say": True to leave it out}}"""
+def fixes_lua(fixes, words=()):
+    """fixes: {quest ID as text: {"say": True to leave it out}}; words: {key of a note: which entry of the step's menu it means}"""
     lines = ["-- Written by the Idiot Suite Companion: quests you dropped that the local AI found bad for leveling alone.",
              "-- Read at login or /reload; Idiot Leveling checks each against the quest data.",
              f"IdiotLeveling_Fixes = {{ format = 1, generated = {int(time.time())}, quests = {{"]
     for qid in sorted(fixes, key=int):
         if fixes[qid]["say"]:
             lines.append(f'  [{int(qid)}] = "leave",')
+    lines.append("}, notes = {")
+    lines += [f'  ["{key}"] = "{words[key]}",' for key in sorted(words)]      # both come from fixed lists or patterns
     return "\n".join(lines + ["} }", ""])

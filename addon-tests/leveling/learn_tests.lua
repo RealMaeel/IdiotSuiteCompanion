@@ -144,5 +144,92 @@ do
   local t = L.Tally()
   check("what was seen is counted", t.moved > 30 and IdiotPrepDB.learnTally["Player-1-1"].took >= 5 and IdiotPrepDB.learnTally["Player-1-1"].handed == 3, IdiotPrepDB.learnTally["Player-1-1"].handed)
 end
+-- what the player says about a step
+do
+  T.said = nil
+  who = "Player-1-9"; T.done, T.log, T.progress = {}, {}, {}
+  IdiotPrepDB.learn, IdiotLeveling_Fixes = {}, nil
+  T.npcs[1004].more = { 90, 90 }
+  local spawns = T.lib.Npc.spawns
+  T.lib.Npc.spawns = function(id) local out = spawns(id); local n = T.npcs[id]; if n.more then out[n.zone] = { n.at, n.more } end return out end
+  T.log[4] = true; Plan()
+  local function Line(id, kind)
+    for _, s in ipairs(G.plan.stays[1].stops) do for _, l in ipairs(G.StopLines(s)) do if l.q.id == id and l.kind == kind then return l end end end
+  end
+  local function Say(kind, id, side) local l = Line(id, side or "work"); local ok = L.Say(kind, L.About(l)); T.Settle(); return ok, l end
+  local rows = #G.plan.quests[4].work[1].spots
+  local _, line = Say("where", 4)
+  local after = Line(4, "work")
+  check("not here: the guide tries the next place", rows == 2 and #G.plan.quests[4].work[1].spots == 1 and after and after.at.mx ~= line.at.mx, rows)
+  Say("where", 4)
+  check("and leaves it out when there is none left", Why(4) == "where" and not Line(4, "work"), Why(4))
+  L.Undo(); T.Settle()
+  check("the last word can be taken back", Line(4, "work") and #G.plan.quests[4].work[1].spots == 1)
+  Say("hard", 4)
+  check("too hard: put aside", Why(4) == "hard" and L.Mine()[4].hard == 14)
+  T.me.level = 16; Plan()
+  check("until two levels later", Line(4, "work"))
+  T.me.level = 14; Plan()
+  who = "Player-1-8"; T.log = {}; Plan()
+  check("other characters learn it too", Why(4) == "hard" and not next(G.Mine().skip or {}))
+  who = "Player-1-9"; T.log = { [4] = true }; L.TakeBack(); G.Replan(); T.Settle()
+  check("all of it can be taken back", Line(4, "work") and L.HowMany() == 0)
+  T.me.x, T.me.y = 0.05, 0.95
+  Say("here", 4)
+  local l = Line(4, "work")
+  check("it's here: that's where the guide sends you", l.at.learned and math.abs(l.at.mx - 5) < 1 and l.text:find("where you found it before", 1, true), l.at.mx)
+  Say("where", 4)
+  check("a learned place can be wrong as well", Line(4, "work") and not Line(4, "work").at.learned)
+  Say("done", 4)
+  check("done: on to handing in", not Line(4, "work") and Line(4, "finish"))
+  L.Undo(); T.Settle()
+  Say("long", 4)
+  check("too long: left out", Why(4) == "long")
+  L.TakeBack(); G.Replan(); T.Settle()
+  Say("where", 2, "start")
+  check("the only quest giver missing: the quest is skipped", G.Mine().skip[2] and Why(2) == "skipped" and T.said:find("Quest 2: the guide leaves it out", 1, true), T.said)
+  L.Undo(); T.Settle()
+  check("and comes back", Line(2, "start") and not G.Mine().skip[2])
+  check("nonsense is refused", not L.Say("nonsense", L.About(Line(2, "start"))) and not L.Say("hard", { id = 9999 }))
+  local c = table.concat(L.Choices(Line(2, "start")), " ")
+  check("a quest giver has a shorter menu", c == "where done skip", c)
+
+  -- the menu and the note window
+  local menu, box = {}, nil
+  local root = { CreateTitle = function() end, CreateDivider = function() end, CreateButton = function(_, text, fn) menu[#menu + 1] = { text = text, fn = fn } end }
+  MenuUtil = { CreateContextMenu = function(_, fn) menu = {}; fn(nil, root) end }
+  local make = IdiotSuiteStyle.Window
+  IdiotSuiteStyle.Window = function(o) local w = make(o); if o.title == "" then box = w end return w end
+  G.SetTracker(true); T.Settle()
+  local row
+  for _, r in ipairs(box.rows) do if r.shown and r.step then row = row or r end end
+  local step = row.step
+  row.menu.scripts.OnClick()
+  check("each step has its menu", row.menu.shown and menu[1].text == "It isn't here" and menu[#menu].text == "Something else...", #menu)
+  menu[#menu].fn()
+  local ask = IdiotLevelingNote
+  check("with a line for other words", ask.shown and ask.step.text == step.text)
+  ask.input:SetText("   "); ask.save.scripts.OnClick()
+  check("an empty note isn't kept", ask.shown and not IdiotPrepDB.notes)
+  ask.input:SetText(" this one  is way over my head "); ask.save.scripts.OnClick()
+  local n = IdiotPrepDB.notes[1]
+  check("a note waits for the AI", not ask.shown and n.said == "this one is way over my head" and n.about.id == step.q.id and n.step == step.text)
+  IdiotSuiteStyle.Window = make
+
+  -- the AI's answer
+  n.about.id, n.about.side = 4, 1
+  IdiotLeveling_Fixes = { format = 1, notes = { [n.key] = "hard", other = "skip" } }
+  G.Replan(); T.Settle()
+  check("the AI's reading corrects the step", Why(4) == "hard" and #IdiotPrepDB.notes == 0)
+  L.TakeBack()
+  L.Write("blah", L.About(Line(2, "start")), "x")
+  IdiotLeveling_Fixes = { format = 1, notes = { [IdiotPrepDB.notes[1].key] = "other" } }
+  G.Replan(); T.Settle()
+  check("one it can't place changes nothing, and says so", #IdiotPrepDB.notes == 0 and L.HowMany() == 0 and T.said:find("didn't tell the guide", 1, true))
+  L.Write("blah", L.About(Line(2, "start")), "x")
+  for _, bad in ipairs({ 5, { format = 1, notes = 3 }, { format = 1, notes = { [IdiotPrepDB.notes[1].key] = 7 } } }) do IdiotLeveling_Fixes = bad; G.Replan(); T.Settle() end
+  check("a broken answer does no harm", T.said and not T.said:find("error", 1, true) and L.HowMany() == 0)
+  IdiotLeveling_Fixes, T.said = nil, nil
+end
 check("nothing went wrong on the way", not T.said, T.said)
 T.End()
