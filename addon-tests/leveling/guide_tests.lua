@@ -83,10 +83,39 @@ for q in pairs(T.quests) do if T.quests[q].zoneOrSort == 10 then T.done[q], T.lo
 T.Fire("QUEST_TURNED_IN"); T.Settle()
 check("a finished zone gives way to the next one", First().zone == 40)
 ns.GuideCommand("next")
-check("hiding the next stop takes the pin away", not T.pin and not G.Mine().tracker)
+check("the arrow stays when only the box is hidden", T.pin and not G.Mine().tracker)
+ns.GuideCommand("arrow")
+check("and goes when it is turned off", not T.pin and not G.Mine().arrow and win.arrow.checked == false)
 TomTom = { AddWaypoint = function(_, map, x, y, o) T.arrow = o.title; return 7 end, RemoveWaypoint = function(_, uid) if uid == 7 then T.arrow = nil end end }
+win.arrow:SetChecked(true)
+win.arrow.scripts.OnClick(win.arrow)
+check("with TomTom it's TomTom's arrow, also without the box", T.arrow and not T.pin and win.arrow.label.text == "TomTom arrow" and not G.Mine().tracker)
+do
+  local stops, adds, valid, add = First().stops, 0, true, TomTom.AddWaypoint
+  local far = stops[#stops]
+  for _, s in ipairs(stops) do if s.mx ~= stops[1].mx and T.arrow ~= G.StopTitle(s) then far = s break end end
+  local line
+  for i, s in ipairs(stops) do if s == far then line = Row(win.rightWell.list, i .. ".|r") end end
+  line.scripts.OnClick(line)
+  check("a click on a stop points there", G.Target() == far and T.arrow == G.StopTitle(far))
+  G.Update(); T.Settle()
+  check("and still does after an update", G.Target().mx == far.mx and G.Target() ~= G.NextStop())
+  TomTom.IsValidWaypoint = function() return valid end
+  TomTom.AddWaypoint = function(...) adds = adds + 1; valid = true; return add(...) end
+  local x, y = T.me.x, T.me.y
+  T.me.map, T.me.x, T.me.y = far.area == 10 and 1 or 2, far.mx / 100, far.my / 100
+  valid = false; G.Point()
+  check("TomTom may clear it on arrival", adds == 0)
+  T.me.x = T.me.x > 0.5 and 0.1 or 0.9; G.Point()
+  check("it comes back when you've wandered off", adds == 1)
+  T.me.x, T.me.y = x, y
+  G.SetArrow(false); G.SetArrow(true)
+  check("off and on again: back to the next stop", G.Target() == G.NextStop())
+end
 ns.GuideCommand("next")
-check("with TomTom it's TomTom's arrow", T.arrow and not T.pin)
+G.SetArrow(false); G.SetTracker(false); G.SetTracker(true)
+check("the box doesn't turn the arrow back on", not T.arrow)
+G.SetArrow(true)
 
 -- the class page
 ns.GuideCommand("class")

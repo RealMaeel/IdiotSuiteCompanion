@@ -133,12 +133,14 @@ local function StayDetail(plan, stay)
         end
     end
     if #stay.stops > 0 then
-        Add("Stops, in order", { head = true })
+        Add("Stops, in order", { head = true, side = first and "click one to point the arrow at it" or nil })
         for i, stop in ipairs(stay.stops) do
             if i > 12 then Add(("and %d more after these"):format(#stay.stops - 12), { dim = true }) break end
             local parts = {}
             for _, l in ipairs(G.StopLines(stop)) do parts[#parts + 1] = STOP[l.kind] .. l.text end
-            Add(("%s%d.|r %s"):format(T.accent, i, table.concat(parts, "; ")), { side = ("%.0f, %.0f"):format(stop.mx, stop.my) })
+            Add(("%s%d.|r %s"):format(T.accent, i, table.concat(parts, "; ")), {
+                side = ("%.0f, %.0f"):format(stop.mx, stop.my), selected = first and G.Mine().arrow and stop == G.Target(),
+                click = first and function() G.PointTo(stop) end or nil })
         end
     end
     if first and not stay.grind then
@@ -204,7 +206,7 @@ local function Message(text, button, fn)
     win.empty:SetText(text)
     win.emptyButton:SetShown(button and true or false)
     if button then win.emptyButton:SetText(button); win.emptyButton:SetScript("OnClick", fn) end
-    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs }) do if f then f:Hide() end end
+    for _, f in ipairs({ win.leftWell, win.rightWell, win.go, win.unskip, win.next, win.specs, win.arrow }) do if f then f:Hide() end end
 end
 
 local function Build()
@@ -236,13 +238,20 @@ local function Build()
     win.next = S.Button(win.footer, "", 150, 24, true)
     win.next:SetPoint("RIGHT", -8, 0)
     win.next:SetScript("OnClick", function() G.SetTracker(not G.Mine().tracker) end)
-    S.Tip(win.next, "Next stop", "A small box with what to do next, and an arrow to it (TomTom's if you have it, otherwise the map pin).")
+    S.Tip(win.next, "Next stop", "A small box with what to do next.")
     win.go = S.Button(win.footer, "", 170, 24)
     win.go:SetPoint("RIGHT", win.next, "LEFT", -8, 0)
     win.unskip = S.Button(win.footer, "", 150, 24)
-    win.unskip:SetPoint("LEFT", 8, 0)
+    win.unskip:SetPoint("RIGHT", win.go, "LEFT", -8, 0)
     win.unskip:SetScript("OnClick", G.Unskip)
     S.Tip(win.unskip, "Skipped quests", "Puts the quests you skipped back into the route.")
+    win.arrow = S.Check(win.footer, "")
+    win.arrow:SetPoint("LEFT", 12, 0)
+    win.arrow:SetScript("OnClick", function(self) G.SetArrow(self:GetChecked()) end)
+    S.Tip(win.arrow, "Arrow to the next stop", function()
+        return G.HasTomTom() and "TomTom's arrow always points to your next stop and moves on by itself."
+            or "The game's map pin always marks your next stop. With the TomTom addon you get its arrow instead."
+    end)
     win.tab = "route"
     win:SetScript("OnShow", function()
         if not G.plan and not G.busy then G.Replan() end
@@ -284,6 +293,9 @@ local function ShowRoute()
     for _ in pairs(mine.skip or {}) do n = n + 1 end
     win.unskip:SetShown(n > 0)
     win.unskip:SetText(("Bring back %d skipped"):format(n))
+    win.arrow:Show()
+    win.arrow:SetLabel(G.HasTomTom() and "TomTom arrow" or "Map pin")
+    win.arrow:SetChecked(mine.arrow and true or false)
     win.next:Show()
     win.next:SetText(mine.tracker and "Hide next stop" or "Show next stop")
 end
@@ -292,6 +304,7 @@ local function ShowClass()
     win.go:Hide()
     win.unskip:Hide()
     win.next:Hide()
+    win.arrow:Hide()
     local page, class = G.ClassPage()
     if not page then
         return Message(("There is no page for %ss yet. Paladins are first, the other classes follow."):format(
@@ -382,7 +395,9 @@ local function ShowBox()
 end
 
 function G.SetTracker(on)
-    G.Mine().tracker = on and true or nil
+    local mine = G.Mine()
+    mine.tracker = on and true or nil
+    if on and mine.arrow == nil then mine.arrow = true end      -- the first time, the arrow comes with the box
     if on and not G.plan and not G.busy then G.Replan() end
     G.Point()
     ns.GuideRefresh()
@@ -400,12 +415,13 @@ function ns.GuideRefresh()
     if win.tab == "class" then ShowClass() else ShowRoute() end
 end
 
--- /ilevel guide, /ilevel class, /ilevel next
+-- /ilevel guide, /ilevel class, /ilevel next, /ilevel arrow
 function ns.GuideCommand(cmd)
     if not G.On() then return IdiotSuiteButton.SayOff("The leveling guide") end
     if cmd == "next" then
         return G.SetTracker(not G.Mine().tracker)
     end
+    if cmd == "arrow" then return G.SetArrow(not G.Mine().arrow) end
     if not win then Build() end
     local tab = cmd == "class" and "class" or "route"
     if win:IsShown() and win.tab == tab then win:Hide() return end
@@ -416,7 +432,7 @@ end
 function ns.TurnOnGuide(on)
     IdiotPrepDB.guide = on
     if not on and win then win:Hide() end
-    if on and G.Mine().tracker and not G.plan then G.Replan() end
+    if on and (G.Mine().tracker or G.Mine().arrow) and not G.plan then G.Replan() end
     G.Point()
     ns.GuideRefresh()
 end

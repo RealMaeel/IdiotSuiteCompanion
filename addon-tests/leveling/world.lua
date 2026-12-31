@@ -18,6 +18,10 @@ function M.SetWidth(s, w) s.w = w end
 function M.SetHeight(s, h) s.h = h end
 function M.GetWidth(s) return s.w or 0 end
 function M.GetHeight(s) return s.h or 0 end
+function M.SetChecked(s, v) s.checked = v and true or false end
+function M.GetChecked(s) return s.checked end
+function M.SetCheckedTexture() end
+function M.GetCheckedTexture() end
 function M.GetLeft() return 100 end
 function M.GetTop() return 500 end
 function M.GetFrameLevel() return 1 end

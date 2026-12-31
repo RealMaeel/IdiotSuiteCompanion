@@ -395,7 +395,7 @@ SLASH_IDIOTPREP1, SLASH_IDIOTPREP2, SLASH_IDIOTPREP3 = "/ilevel", "/iprep", "/id
 SlashCmdList.IDIOTPREP = function(msg)
     local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(%S*)")
     if cmd == "bars" then return ns.Plates.Command(rest) end
-    if cmd == "guide" or cmd == "class" or cmd == "next" then return ns.GuideCommand(cmd) end
+    if cmd == "guide" or cmd == "class" or cmd == "next" or cmd == "arrow" then return ns.GuideCommand(cmd) end
     if cmd == "options" or cmd == "settings" then return ns.OpenOptions() end
     if IdiotPrepDB.shopping == false then return IdiotSuiteButton.SayOff("Shopping lists by zone") end
     if not win then Build() end

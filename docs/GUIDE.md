@@ -114,7 +114,9 @@ More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 **Leveling guide.** Type `/ilevel guide`. The Route tab says where to quest next and why, with the zones after it. It goes by your level, class, talents, gear, the quests you've done and what you know about the mobs there. Quests that give something you'd wear count extra. Click a zone for its rewards and stops. Rather go somewhere else? Pick a zone under **Also good now** and press **Go here first**.
 
-**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. An arrow points there, TomTom's if you have it, otherwise the game's map pin. The box follows your quest log. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+**Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. The box follows your quest log. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
+
+**TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used.
 
 Good to know: times are estimates. Quests for a group or a dungeon aren't part of the route, but the guide lists them under **Only with a group**. The route needs the QuestieDB addon.
 
@@ -137,6 +139,7 @@ The lists need the QuestieDB addon, and Auctionator for prices and lists.
 | `/ilevel guide` | Open the leveling guide |
 | `/ilevel class` | Open talents and spells for your class |
 | `/ilevel next` | Show or hide the next stop |
+| `/ilevel arrow` | Turn the arrow to the next stop on or off |
 | `/ilevel` | Open the shopping lists |
 | `/ilevel bars` | Hide nameplate bars, or show them again |
 | `/ilevel bars crowd`, `always`, `show` | Hide them in crowds, always, or never |

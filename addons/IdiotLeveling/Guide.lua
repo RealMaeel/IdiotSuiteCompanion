@@ -8,7 +8,8 @@ local function Guid() return UnitGUID("player") or "?" end
 
 function G.On() return IdiotPrepDB and IdiotPrepDB.guide ~= false end
 
--- what is remembered for this character: zone (being quested in), started (a quest was handed in there), picked (by the player), skip, tracker, page, x, y
+-- what is remembered for this character: zone (being quested in), started (a quest was handed in there), picked (by the player), skip, tracker,
+-- arrow, page, x, y
 function G.Mine()
     IdiotPrepDB.guides = IdiotPrepDB.guides or {}
     local id = Guid()
@@ -247,13 +248,41 @@ function G.Yards(stop)
     return ns.Route.Dist(here, stop)
 end
 
--- The arrow: TomTom's when it is installed, otherwise the game's own map pin. Only while the tracker is on.
-local pin
-function G.Point(force)
-    local stop = G.NextStop()
-    if not force and not (G.On() and G.Mine().tracker) then stop = nil end
-    local key = stop and ("%d:%.1f:%.1f"):format(stop.area, stop.mx, stop.my)
-    if pin and pin.key == key and not force then return end
+-- The arrow: TomTom's when it is installed, otherwise the game's own map pin. It has its own option, apart from the box.
+local pin, aim
+local function Key(stop) return ("%d:%.1f:%.1f"):format(stop.area, stop.mx, stop.my) end
+
+function G.HasTomTom() return TomTom and TomTom.AddWaypoint and true or false end
+
+-- the stop the arrow points to: the one that was clicked, as long as there is something to do there, else the next one
+function G.Target()
+    local stop, stay = G.NextStop()
+    for _, s in ipairs(aim and stay and stay.stops or {}) do if Key(s) == aim then return s end end
+    aim = nil
+    return stop
+end
+
+function G.SetArrow(on)
+    G.Mine().arrow = on and true or false
+    if not on then aim = nil end
+    if on and G.On() and not G.plan and not G.busy then G.Replan() end
+    G.Point()
+    if ns.GuideRefresh then ns.GuideRefresh() end
+end
+
+function G.PointTo(stop)
+    aim = Key(stop)
+    G.SetArrow(true)
+end
+
+function G.Point()
+    local stop = G.On() and G.Mine().arrow and G.Target() or nil
+    local key = stop and Key(stop)
+    if pin and pin.key == key then
+        -- TomTom takes a waypoint away on arrival: put it back once you've wandered off with work left there
+        local gone = pin.tomtom and TomTom.IsValidWaypoint and not TomTom:IsValidWaypoint(pin.tomtom)
+        if not gone or (G.Yards(stop) or 0) < 100 then return end
+    end
     if pin then
         if pin.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, pin.tomtom) end
         if pin.own and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
@@ -262,7 +291,7 @@ function G.Point(force)
     local map = stop and ns.Route.Transform(stop.area).map
     if not map then return false end
     pin = { key = key }
-    if TomTom and TomTom.AddWaypoint then
+    if G.HasTomTom() then
         local ok, id = pcall(TomTom.AddWaypoint, TomTom, map, stop.mx / 100, stop.my / 100,
             { title = G.StopTitle(stop), from = "Idiot Leveling", persistent = false, minimap = true, world = true, crazy = true })
         pin.tomtom = ok and id or nil
@@ -318,7 +347,7 @@ end
 ---------------------------------------------------------------------------------------------- events
 
 ns.On("PLAYER_LOGIN", function()
-    if G.On() and G.Mine().tracker then C_Timer.After(5, function() G.Replan() end) end
+    if G.On() and (G.Mine().tracker or G.Mine().arrow) then C_Timer.After(5, function() G.Replan() end) end
 end)
 for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
     ns.On(e, function(unit)
