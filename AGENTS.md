@@ -20,6 +20,7 @@ short, and ask before anything hard to undo.
 |---|---|
 | `idiot_suite/` | Companion app (Python 3.12+, PySide6). `core/` engine, `modules/` (shared, chatfilter, play, mobstats, gear), `gui/`, `vendor/` |
 | `addons/` | The five addons as shipped: IdiotChat (`Filter/`, `Notes/`), IdiotCombat (`Range/`, `MobStats/`), IdiotGear, IdiotLeveling, IdiotProfessions. The parts in folders each have a Lua table of their own. Saved variables keep their first names (`IdiotFilterDB`, `IdiotStashDB`...). Each addon also carries the shared `IdiotSuiteButton.lua` (minimap button); `addon-tests/toc_tests.lua` checks that the copies match |
+| `addon-shared/` | `IdiotSuiteStyle.lua`: the addons' shared look (flat, dark, green accents). Edit it here, then copy it into every addon that lists it first in its `.toc`; the tests fail if a copy differs |
 | `addon-tests/` | The addons' Lua tests (mock WoW API). Not shipped |
 | `tests/` | Companion tests (pytest; a stand-in Qt when PySide6 isn't installed) |
 | `installer/` | Inno Setup script (per-user install, no admin) |
