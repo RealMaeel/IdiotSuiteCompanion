@@ -18,6 +18,7 @@ Free addons for **World of Warcraft: Forever**, and a Windows app that makes the
 | **Idiot Check - Mob Stats** | HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icmob` |
 | **Idiot Check - Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. | `/icgear` |
 | **Idiot Prep** | Quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/iprep` |
+| **Idiot Stash** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. | `/istash` |
 
 They share one minimap button. `/isuite` shows or hides it.
 
@@ -42,7 +43,7 @@ You need Windows and World of Warcraft: Forever.
 3. The setup asks for your WoW Forever folder (`World of Warcraft\_forever_`) and account, then installs the addons.
 4. If WoW was open, close it and start it again.
 
-Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Prep) and **Auctionator** (prices and shopping lists).
+Some features use other addons, which you install yourself: **Pawn** (gear weights in tooltips), **QuestieDB** (needed by Idiot Prep, and for vendors in Idiot Stash) and **Auctionator** (prices and shopping lists).
 
 Prefer not to install? Download the `portable.zip` instead, unzip it anywhere and run `IdiotSuiteCompanion.exe`.
 
@@ -62,7 +63,7 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 - Healer and tank specs aren't simulated yet. They get the recommended gear list without damage numbers.
 - Some play tips are for mages only so far, and tips read English spell names.
-- Little tested in the game so far: Idiot Prep, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
+- Little tested in the game so far: Idiot Prep, Idiot Stash, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
 
 ## More
 

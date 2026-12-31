@@ -6,7 +6,7 @@ LUA=${LUA:-$(command -v texlua || command -v lua5.3 || command -v lua)}
 [ -n "$LUA" ] || { echo "No Lua found: install lua5.3 (or set LUA=)"; exit 1; }
 status=0
 for t in idiotfilter/core_tests idiotfilter/feature_tests idiotfilter/notes_tests idiotfilter/reload_tests \
-         idiotfilter/v13_tests idiotfilter/v14_tests mobstats/ms_tests gear/gear_tests range/rc_tests prep/prep_tests; do
+         idiotfilter/v13_tests idiotfilter/v14_tests mobstats/ms_tests gear/gear_tests range/rc_tests prep/prep_tests stash/stash_tests; do
   out=$("$LUA" "addon-tests/$t.lua" 2>&1); code=$?
   if [ $code -ne 0 ] || grep -q "FAIL" <<<"$out"; then
     echo "FAILED: $t"; grep -E "FAIL|error|traceback" <<<"$out" | head -20; status=1

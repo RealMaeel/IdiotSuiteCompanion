@@ -2,7 +2,7 @@
 ## Title: Idiot Filter Notes
 ## Notes: Notes on players with your own categories and icons: chat and nameplate icons, tooltips, group alerts, shareable lists. Works with Idiot Filter.
 ## Author: RealMaeel
-## Version: 1.4.2
+## Version: 1.4.3
 ## SavedVariables: IdiotFilterNotesDB, IdiotSuiteButtonDB
 ## OptionalDeps: IdiotFilter
 

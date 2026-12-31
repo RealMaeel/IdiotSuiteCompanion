@@ -14,6 +14,7 @@ SUITE_ADDONS = {
     "IdiotCheck_Range": "Idiot Check - Range",
     "IdiotCheck_Gear": "Idiot Check - Gear",
     "IdiotPrep": "Idiot Prep",
+    "IdiotStash": "Idiot Stash",
 }
 
 

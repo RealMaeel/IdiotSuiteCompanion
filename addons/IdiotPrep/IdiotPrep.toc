@@ -2,7 +2,7 @@
 ## Title: Idiot Prep
 ## Notes: Quest items you can buy or gather before you go to a leveling zone, per zone, as Auctionator shopping lists. Needs QuestieDB. Built for World of Warcraft: Forever.
 ## Author: RealMaeel
-## Version: 1.1.1
+## Version: 1.1.2
 ## OptionalDeps: QuestieDB, Auctionator
 ## SavedVariables: IdiotPrepDB, IdiotSuiteButtonDB
 

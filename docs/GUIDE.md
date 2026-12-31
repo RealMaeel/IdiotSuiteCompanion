@@ -2,7 +2,7 @@
 
 How to use the Idiot Suite addons and the companion app. To install them, see the [front page](../README.md#install).
 
-**The addons:** [Idiot Filter](#idiot-filter) · [Idiot Filter Notes](#idiot-filter-notes) · [Range](#idiot-check---range) · [Mob Stats](#idiot-check---mob-stats) · [Gear](#idiot-check---gear) · [Idiot Prep](#idiot-prep)
+**The addons:** [Idiot Filter](#idiot-filter) · [Idiot Filter Notes](#idiot-filter-notes) · [Range](#idiot-check---range) · [Mob Stats](#idiot-check---mob-stats) · [Gear](#idiot-check---gear) · [Idiot Prep](#idiot-prep) · [Idiot Stash](#idiot-stash)
 
 **The companion:** [How it works](#how-the-companion-works) · [Tabs](#the-tabs) · [Optional AI model](#the-optional-ai-model) · [Several computers](#playing-on-several-computers) · [WoW's log files](#wows-log-files) · [Fixing problems](#fixing-problems)
 
@@ -105,6 +105,22 @@ At first it lists only quests that are done as soon as you hand in the items, an
 **Send Zone** makes an Auctionator shopping list for that zone, and **Send All Zones** makes one list for all of them. It never buys anything.
 
 It needs the QuestieDB addon, and Auctionator for prices and lists.
+
+## Idiot Stash
+
+Open a profession and pick a recipe. A panel beside the window lists each material, how many you have, and where to get what is missing: your own bank, another character's bags or bank, or a vendor and where they stand. Press **+** to count for more than one.
+
+The same lines show in every item's tooltip, so it also works for quest items. Type `/istash` to search everything your characters have, or to turn the panel or the tooltip lines off.
+
+To fill it, log in to each character once and open its bank once. After that it keeps itself up to date. It leaves out soulbound items, and characters of another realm or faction, because those can't be mailed.
+
+Vendors come from the QuestieDB addon. Without it, everything else still works.
+
+| Command | What it does |
+|---|---|
+| `/istash` | Open the window |
+| `/istash silk` | Search for something |
+| `/istash forget Name` | Forget a character you deleted or moved |
 
 ## How the companion works
 

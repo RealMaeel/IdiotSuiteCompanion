@@ -145,6 +145,13 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   finishes the quest; only those show at first. A "Send All Zones" button makes one combined list,
   for shopping for many zones in one trip. Vendor items stay off the lists unless asked for.
   Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first, so players don't overpay. An item only the other faction's vendors sell counts as an auction house item.
+- **Idiot Stash**, a seventh addon: where to get what a recipe still needs. A panel beside the profession window
+  lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
+  and `/istash` searches everything. In game only; the companion just installs it. Bags are saved as they change and the
+  bank when it is opened; counts older than a day say how old they are. Only what can be mailed is shown: nothing soulbound, and only
+  characters of the same realm and faction, as Forever's mail works. Vendors come from QuestieDB at run time, never
+  bundled. It doesn't send mail. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
+  no account bank yet, so none is read.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
   same job at once, which to keep, and where to turn the others off. Suggestions only; it changes nothing. Names aren't enough: for
   example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved

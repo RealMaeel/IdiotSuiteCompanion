@@ -2,7 +2,7 @@
 -- only ONE button is made, whichever addons you have. Click: a menu for each installed suite addon.
 -- Drag: move it around the minimap. "Hide minimap button" in the menu, or /isuite, hides or shows it.
 -- Its position and visibility are saved in IdiotSuiteButtonDB (listed in each suite addon's .toc).
-local VERSION = 2
+local VERSION = 3
 
 if IdiotSuiteButton and (IdiotSuiteButton.version or 0) >= VERSION then return end
 local B = IdiotSuiteButton or {}
@@ -25,6 +25,8 @@ B.ENTRIES = {
         { "What's saved for the companion", "IDIOTCHECKGEAR", "" }, { "Options", "IDIOTCHECKGEAR", "options" } } },
     { addon = "IdiotPrep", name = "Idiot Prep", slash = "/iprep", items = {
         { "Open window", "IDIOTPREP", "" } } },
+    { addon = "IdiotStash", name = "Idiot Stash", slash = "/istash", items = {
+        { "Open window", "IDIOTSTASH", "" } } },
 }
 
 local function Loaded(name)
