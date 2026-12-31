@@ -12,7 +12,7 @@ from .gear_advice import chat
 
 OUT = "GuideFixes.lua"
 MOST = 40        # quests asked about, the newest first
-READY = False    # off until a model has done well in tests/try_guide_notes_llm.py
+READY = True      # phi4-mini sorted 40 of 40 made-up quests right in tests/try_guide_notes_llm.py, a plain rule 31
 
 KINDS = {"ordinary": "kill a few monsters, collect or deliver a few things, talk to someone, use something",
          "rare": "find something that is rare or that few monsters carry",

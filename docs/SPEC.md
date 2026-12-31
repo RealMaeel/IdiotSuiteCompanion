@@ -209,8 +209,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   (or was finished at once), a quest left out as slow that paid like one in the route or was done on two characters, and a quest dropped on two
   characters. Three slow quests done lower the bar for slow ones for that character. A quest that opens others is never left out. A corrected
   place says so in the next-stop box. A quest dropped only once goes to the local LLM (`modules/guide_notes.py`), which reads its text and says
-  what kind of quest it is (all but ordinary ones are bad for leveling alone; 25 or more of something is counted without it); the answer comes back in `GuideFixes.lua` and only counts for quests that were dropped. Off
-  (`READY`) until a model has done better than a plain rule in `tests/try_guide_notes_llm.py`. Missed hand-ins and quests done out of order
+  what kind of quest it is (all but ordinary ones are bad for leveling alone; 25 or more of something is counted without it); the answer comes back in `GuideFixes.lua` and only counts for quests that were dropped.
+  phi4-mini sorted all 40 quests of `tests/try_guide_notes_llm.py` right, a plain rule 31. Missed hand-ins and quests done out of order
   need no learning: the route starts from the quest log as it is.
 - **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
