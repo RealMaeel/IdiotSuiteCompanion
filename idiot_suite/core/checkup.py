@@ -69,6 +69,14 @@ def _questie(*keys):
     return lambda s: any(_at(s.profile("QuestieConfig"), *k) is True for k in keys)
 
 
+def _guide_arrow(s):
+    """Idiot Leveling's arrow to the next stop, on for this character. It is saved under the character's id."""
+    db, guid = s("IdiotPrepDB"), s.guid()
+    if not guid:
+        raise Unknown
+    return _at(db, "guide", default=True) is not False and _at(db, "guides", guid, "arrow") is True
+
+
 # (id, title, what the player notices, addons). The first addon in the list that does the job is the one to keep: the
 # one made for it comes before one that does it on the side.
 JOBS = (
@@ -129,6 +137,11 @@ JOBS = (
         Part("IdiotLeveling", "Idiot Leveling", on=lambda s: _at(s("IdiotPrepDB"), "marks", "questIcons", default=True)),
         Part("Plumber", on=_plumber("NameplateQuest"), how="In Plumber, turn off Nameplate: Quest Indicator."),
         Part(**_eqol("nameplateQuestMarkers"), how="In EnhanceQoL, turn off Show quest icons."))),
+    ("quest-arrow", "TomTom's arrow", "Both set it, so it keeps leaving your guide's next stop for another quest.", (
+        Part("IdiotLeveling", "Idiot Leveling", also=("TomTom",), on=_guide_arrow),
+        Part("QuestieAutomaticArrow", "Questie Automatic Arrow", also=("Questie", "TomTom"),
+             on=lambda s: _at(s.own("QuestieAutomaticArrowDB"), "enabled", default=True),
+             how="Type /qaa off in game on each character that uses the guide. /qaa on brings it back."))),
     ("auto-quests", "Accepting and turning in quests", "Both click through quests, so you can miss text or a choice.", (
         Part("Questie", on=_questie(("autocomplete",), ("autoAccept", "enabled")),
              how="In Questie's options, under Auto, turn off auto accept and auto complete."),
@@ -157,8 +170,20 @@ class Saved:
     def __init__(self, folder, char, cache):
         self.folder, self.char, self.cache = folder, char, cache
 
-    def __call__(self, var):
-        path = os.path.join(self.char["account_dir"], "SavedVariables", self.folder + ".lua")
+    def __call__(self, var, folder=None):
+        return self._get(self.char["account_dir"], folder or self.folder, var)
+
+    def own(self, var):
+        """For addons that save per character instead of per account."""
+        return self._get(self.char["dir"], self.folder, var)
+
+    def guid(self):
+        """The character's id, which Questie keeps next to the name. None if it isn't known."""
+        chars = _at(self("QuestieConfig", "Questie"), "char", default={})
+        return next((_at(c, "guid") for name, c in chars.items() if _plain(name) in self.char["keys"]), None)
+
+    def _get(self, base, folder, var):
+        path = os.path.join(base, "SavedVariables", folder + ".lua")
         if (path, var) not in self.cache:
             self.cache[path, var] = _read(path, var)
         got = self.cache[path, var]
@@ -220,6 +245,7 @@ def characters(wow_dir, account=""):
                 except OSError:
                     continue
                 out.append({"name": name.replace("-", " "), "account_dir": base,
+                            "dir": os.path.join(base, realm, name),
                             "keys": {_plain(name), _plain(f"{name} {realm}")},
                             "off": {a.strip().lower() for a, _, st in lines if st.strip().lower() == "disabled"}})
     return out
@@ -294,7 +320,8 @@ def stamp(wow_dir, account=""):
     for acc in [account] if account else paths.accounts(wow_dir):
         base = os.path.join(wow_dir, "WTF", "Account", acc)
         seen += [os.path.join(base, "SavedVariables", f + ".lua") for f in sorted(folders)]
-        seen += [os.path.join(base, r, n, "AddOns.txt") for r in _dirs(base) for n in _dirs(os.path.join(base, r))]
+        for char in (os.path.join(base, r, n) for r in _dirs(base) for n in _dirs(os.path.join(base, r))):
+            seen += [os.path.join(char, "AddOns.txt"), os.path.join(char, "SavedVariables", "QuestieAutomaticArrow.lua")]
     out = []
     for path in seen:
         try:

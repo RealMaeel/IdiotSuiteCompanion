@@ -82,6 +82,31 @@ def test_per_character(wow):
     assert f["chars"] == ["Testy Tester"] and f["off"][0][0] == "Deadly Boss Mods"
 
 
+def test_two_addons_setting_the_arrow(wow):
+    have(wow, "IdiotLeveling", "QuestieAutomaticArrow", "Questie", "TomTom")
+    arrow = lambda: [f for f in checkup.check(str(wow)) if f["id"].startswith("quest-arrow")]
+    guide = 'IdiotPrepDB = {\n["guides"] = {\n["Player-1-0000AAAA"] = {\n["arrow"] = %s,\n},\n["Player-1-0000BBBB"] = {\n},\n},\n}\n'
+    char(wow, "Al-Tester")
+    for name in ("Testy-Tester", "Al-Tester"):
+        d = wow / "WTF" / "Account" / "TESTACCT" / "91" / name / "SavedVariables"
+        d.mkdir()                           # nothing saved yet: Questie Automatic Arrow starts switched on
+    saved(wow, "IdiotLeveling", guide % "true")
+    assert arrow() == []                    # whose guide it is isn't known yet
+    saved(wow, "Questie", 'QuestieConfig = {\n["char"] = {\n["Testy Tester"] = {\n["guid"] = "Player-1-0000AAAA",\n},\n'
+                          '["Al Tester"] = {\n["guid"] = "Player-1-0000BBBB",\n},\n},\n}\n')
+    f, = arrow()
+    assert f["chars"] == ["Testy Tester"] and f["keep"] == "Idiot Leveling" and "/qaa off" in f["off"][0][1]
+    saved(wow, "IdiotLeveling", guide % "false")
+    assert arrow() == []                    # the guide's arrow is off: nothing to fight over
+    saved(wow, "IdiotLeveling", 'IdiotPrepDB = {\n["guide"] = false,\n' + (guide % "true").split("{\n", 1)[1])
+    assert arrow() == []                    # the whole guide is off
+    saved(wow, "IdiotLeveling", guide % "true")
+    before = checkup.stamp(str(wow))
+    (wow / "WTF" / "Account" / "TESTACCT" / "91" / "Testy-Tester" / "SavedVariables" / "QuestieAutomaticArrow.lua").write_text(
+        'QuestieAutomaticArrowDB = {\n["enabled"] = false,\n}\n')
+    assert arrow() == [] and checkup.stamp(str(wow)) != before    # /qaa off
+
+
 def test_silent_when_unsure(wow):
     have(wow, *COORDS)
     saved(wow, "Questie", "QuestieConfig = {\n[\"profiles\"] = {\n")                          # half a file

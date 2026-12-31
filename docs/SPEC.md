@@ -203,6 +203,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
   unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
   Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
+  It also spots Questie Automatic Arrow taking TomTom's arrow away from Idiot Leveling's guide, only for characters with the
+  guide's arrow on. Questie's saved data links a character's name to the id the guide saves under.
 - **"What next" card**, at the top of the Home tab, so the player doesn't have to read every tip. It covers
   the last play session (`modules/sessions.py`, counted by Play Tips; an hour without a fight ends one) of the character
   played last: deaths, the best fight, and the one thing to work on. That is the spell or potion that looked ready in most
