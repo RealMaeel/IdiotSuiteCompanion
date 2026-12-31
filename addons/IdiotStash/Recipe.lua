@@ -3,6 +3,7 @@ local _, ns = ...
 
 local GREEN, AMBER, GRAY, TEAL = "|cff40d060", "|cffffb040", "|cff9a9a9a", "|cff33cc99"
 local W, PAD, SHOWN = 280, 12, 3
+local TABS, GAP = 58, 4   -- the window's own side tabs on its right, and the space left on its left
 local panel, form
 local times = 1          -- how many of the recipe to count for
 
@@ -107,14 +108,43 @@ local function Step(label, by, tip)
     return b
 end
 
+-- Beside the profession window, on the side with room: right, else left. Players and other addons move that window, and
+-- the panel must never cover it, or its recipes can't be clicked. False if neither side has room.
+local function Place()
+    local win = ProfessionsFrame
+    local scale = win:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local left, right = win:GetLeft(), win:GetRight()
+    if not left or not right then return false end        -- not on screen yet
+    local side
+    if (right + TABS + W) * scale <= UIParent:GetWidth() then
+        side = "right"
+    elseif (left - GAP - W) * scale >= 0 then
+        side = "left"
+    end
+    if side and side ~= panel.side then
+        panel:ClearAllPoints()
+        if side == "right" then
+            panel:SetPoint("TOPLEFT", win, "TOPRIGHT", TABS, -4)
+        else
+            panel:SetPoint("TOPRIGHT", win, "TOPLEFT", -GAP, -4)
+        end
+    end
+    panel.side = side
+    return side ~= nil
+end
+
 local function Build(parent)
     panel = CreateFrame("Frame", "IdiotStashRecipe", parent, "BackdropTemplate")
     ns.panel = panel
     panel.rows = {}
     panel:SetSize(W, 100)
-    -- beside the window's own side tabs
-    panel:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 58, -4)
-    panel:SetClampedToScreen(true)
+    -- the window can be dragged while the panel is open
+    panel:SetScript("OnUpdate", function(self, elapsed)
+        self.wait = (self.wait or 0) + elapsed
+        if self.wait < 0.2 then return end
+        self.wait = 0
+        if not Place() then self:Hide() end
+    end)
     panel:EnableMouse(true)
     panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
                         edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -166,7 +196,12 @@ function ns.RefreshRecipe()
     end
     for i = #needs + 1, #panel.rows do panel.rows[i]:Hide() end
     panel:SetHeight(y + 4)
-    panel:Show()
+    local room = Place()
+    panel:SetShown(room)
+    if not room and not ns.toldNoRoom then
+        ns.toldNoRoom = true
+        ns.Print("no room beside the profession window for the recipe panel. Move the window, or point at a material instead.")
+    end
 end
 ns.OnUpdate(function() if form and form:IsVisible() then ns.RefreshRecipe() end end)
 

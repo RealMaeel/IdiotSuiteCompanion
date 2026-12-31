@@ -147,7 +147,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first, so players don't overpay. An item only the other faction's vendors sell counts as an auction house item.
 - **Idiot Stash**, a seventh addon: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
-  and `/istash` searches everything. In game only; the companion just installs it. Bags are saved as they change and the
+  and `/istash` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
   bank when it is opened; counts older than a day say how old they are. Only what can be mailed is shown: nothing soulbound, and only
   characters of the same realm and faction, as Forever's mail works. Vendors come from QuestieDB at run time, never
   bundled. It doesn't send mail. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has

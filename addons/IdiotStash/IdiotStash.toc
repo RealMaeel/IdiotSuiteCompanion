@@ -2,7 +2,7 @@
 ## Title: Idiot Stash
 ## Notes: Finds the materials you're missing: which of your characters has them in bags or bank, and which vendor sells them. Built for World of Warcraft: Forever.
 ## Author: RealMaeel
-## Version: 1.0.0
+## Version: 1.0.1
 ## OptionalDeps: QuestieDB
 ## SavedVariables: IdiotStashDB, IdiotSuiteButtonDB
 

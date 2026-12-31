@@ -32,6 +32,13 @@ function methods.GetParent(s) return s._parent end
 function methods.AddLine(s, t) s._lines[#s._lines + 1] = t end
 function methods.AddDoubleLine(s, a, b) s._lines[#s._lines + 1] = a .. " | " .. b end
 function methods.Click(s) if s._checked ~= nil then s._checked = not s._checked end; s:_OnClick() end
+-- a screen of 1229 x 768 (16:10) with the profession window somewhere on it
+local WIN = { left = 16, width = 673 }
+function methods.GetEffectiveScale() return 1 end
+function methods.GetWidth() return 1229 end
+function methods.GetLeft() return WIN.left end
+function methods.GetRight() return WIN.left and WIN.left + WIN.width end
+function methods.SetPoint(s, p, rel, relp) s._at = { p, rel, relp } end
 local frames = {}
 CreateFrame = function(_, name) local f = Obj(); frames[#frames + 1] = f; if name then _G[name] = f end; return f end
 UIParent, GameTooltip, ItemRefTooltip, DEFAULT_CHAT_FRAME, MerchantFrame = Obj(), Obj(), Obj(), Obj(), Obj()
@@ -228,6 +235,22 @@ RECIPES[102] = { reagentSlotSchematics = { Slot(77, 1) } }
 requested = 0
 form:Init({ recipeID = 102 }); Fire("ITEM_DATA_LOAD_RESULT", 77); Settle(); Fire("ITEM_DATA_LOAD_RESULT", 77); Settle()
 check("an unknown item is asked for once", requested == 1 and PanelText():find("Item 77") ~= nil, requested)
+
+-- never on top of the profession window
+local function Side() return ns.panel:IsShown() and ns.panel._at[1] or "hidden" end
+form:Init({ recipeID = 100 })
+check("panel: right of the window when it fits", Side() == "TOPLEFT" and ns.panel._at[3] == "TOPRIGHT", Side())
+WIN.left = 579
+form:Init({ recipeID = 100 })
+check("panel: left of it when the window was moved right", Side() == "TOPRIGHT" and ns.panel._at[3] == "TOPLEFT", Side())
+WIN.left = 270
+ns.panel:_OnUpdate(1)
+check("panel: gives way when neither side has room", Side() == "hidden")
+form:Init({ recipeID = 100 })
+check("panel: and stays away", Side() == "hidden")
+WIN.left = 16
+form:Init({ recipeID = 100 })
+check("panel: back once there is room", Side() == "TOPLEFT")
 
 -- the window
 SlashCmdList.IDIOTSTASH("silk")

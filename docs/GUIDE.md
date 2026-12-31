@@ -108,7 +108,7 @@ It needs the QuestieDB addon, and Auctionator for prices and lists.
 
 ## Idiot Stash
 
-Open a profession and pick a recipe. A panel beside the window lists each material, how many you have, and where to get what is missing: your own bank, another character's bags or bank, or a vendor and where they stand. Press **+** to count for more than one.
+Open a profession and pick a recipe. A panel beside the window, on the side that has room, lists each material, how many you have, and where to get what is missing: your own bank, another character's bags or bank, or a vendor and where they stand. Press **+** to count for more than one.
 
 The same lines show in every item's tooltip, so it also works for quest items. Type `/istash` to search everything your characters have, or to turn the panel or the tooltip lines off.
 
