@@ -1,8 +1,8 @@
 -- Next to the profession window: how to learn the chosen recipe, what it still needs, and where to get it.
 local _, ns = ...
 
-local GREEN, AMBER, GRAY, TEAL = "|cff40d060", "|cffffb040", "|cff9a9a9a", "|cff33cc99"
-local W, PAD, SHOWN = 280, 12, 3
+local GREEN, AMBER, GRAY, TEAL = "|cff5fd878", "|cffffb84d", "|cff929ca6", "|cff45d6a6"
+local W, PAD, ICON, SHOWN = 280, 12, 20, 3
 local TABS, GAP = 58, 4   -- the window's own side tabs on its right, and the space left on its left
 local panel, form
 local times = 1          -- how many of the recipe to count for
@@ -70,15 +70,17 @@ end
 local function Row(i)
     local r = panel.rows[i]
     if not r then
-        r = CreateFrame("Frame", nil, panel)
-        r:SetWidth(W - 2 * PAD)
+        local S = IdiotSuiteStyle
+        r = S.Row(CreateFrame("Frame", nil, panel.body))
+        r:SetWidth(W - 2)
         r:EnableMouse(true)
-        r.text = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        r.text:SetPoint("TOPLEFT")
-        r.text:SetWidth(W - 2 * PAD)
-        r.text:SetJustifyH("LEFT")
-        r.text:SetSpacing(2)
+        S.Line(r, "TOP")
+        r.icon = S.Icon(r, ICON)
+        r.icon:SetPoint("TOPLEFT", PAD, -8)
+        r.text = S.Text(r)
+        r.text:SetSpacing(3)
         r:SetScript("OnEnter", function(self)
+            self:Hover(true)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             local list = self.item.vendors
             ns.listingVendors = #list > 1                 -- the list below says it already
@@ -100,7 +102,7 @@ local function Row(i)
             end
             GameTooltip:Show()
         end)
-        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        r:SetScript("OnLeave", function(self) self:Hover(false); GameTooltip:Hide() end)
         panel.rows[i] = r
     end
     r:Show()
@@ -108,26 +110,19 @@ local function Row(i)
 end
 
 local function Step(label, by, tip)
-    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    b:SetSize(22, 20)
-    b:SetText(label)
+    local S = IdiotSuiteStyle
+    local b = S.Button(panel.body, label, 22, 22)
     b:SetScript("OnClick", function()
         times = math.max(1, times + by * (IsShiftKeyDown() and 5 or 1))
         ns.RefreshRecipe()
     end)
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(tip)
-        GameTooltip:AddLine("Shift-click: 5 at a time.", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    S.Tip(b, tip, "Shift-click: 5 at a time.")
     return b
 end
 
 -- Beside the profession window, on the side with room: right, else left. Players and other addons move that window, and
 -- the panel must never cover it, or its recipes can't be clicked. False if neither side has room.
-local function Place()
+function ns.Dock(panel, W)
     local win = ProfessionsFrame
     local scale = win:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local left, right = win:GetLeft(), win:GetRight()
@@ -151,71 +146,47 @@ local function Place()
 end
 
 local function Build(parent)
-    panel = CreateFrame("Frame", "IdiotStashRecipe", parent, "BackdropTemplate")
+    local S = IdiotSuiteStyle
+    panel = S.Window({ name = "IdiotStashRecipe", parent = parent, w = W, h = 120, title = "Where to get it", footer = true, fixed = true })
     ns.panel = panel
     panel.rows = {}
-    panel:SetSize(W, 100)
     -- the window can be dragged while the panel is open
     panel:SetScript("OnUpdate", function(self, elapsed)
         self.wait = (self.wait or 0) + elapsed
         if self.wait < 0.2 then return end
         self.wait = 0
-        if not Place() then self:Hide() end
+        if not ns.Dock(self, W) then self:Hide() end
     end)
-    panel:EnableMouse(true)
-    panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                        edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    panel:SetBackdropColor(0.05, 0.05, 0.07, 0.95)
-    panel.title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    panel.title:SetPoint("TOPLEFT", PAD, -PAD)
-    panel.title:SetText("Where to get it")
-    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-    close:SetSize(22, 22)
-    close:SetPoint("TOPRIGHT", -2, -2)
-    close:SetScript("OnClick", function()
+    panel.close:SetScript("OnClick", function()
         IdiotStashDB.panel = false
         ns.RefreshRecipe()
         ns.NotifySoon()
         ns.Print("recipe panel hidden. Turn it back on in /iprof.")
     end)
-    panel.swap = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    panel.swap:SetSize(104, 20)
-    panel.swap:SetPoint("TOPRIGHT", -26, -4)
+    panel.less = Step("-", -1, "Fewer")
+    panel.less:SetPoint("TOPLEFT", PAD, -10)
+    panel.count = S.Text(panel.body, "normal", S.color.white)
+    panel.count:SetPoint("LEFT", panel.less, "RIGHT", 10, 0)
+    panel.more = Step("+", 1, "More")
+    panel.more:SetPoint("LEFT", panel.count, "RIGHT", 10, 0)
+    panel.swap = S.Button(panel.footer, "Leveling guide", 110, 24)
+    panel.swap:SetPoint("LEFT", PAD, 0)
     panel.swap:SetScript("OnClick", function()
-        ns.planning = not ns.planning
+        ns.planning = true
         ns.RefreshRecipe()
     end)
-    panel.swap:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Cheapest next")
-        GameTooltip:AddLine("What to craft for your next skill points, cheapest first. What you and your other characters "
-            .. "already have counts as free.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    panel.swap:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    panel.less = Step("-", -1, "Fewer")
-    panel.less:SetPoint("TOPLEFT", PAD, -32)
-    panel.count = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    panel.count:SetPoint("LEFT", panel.less, "RIGHT", 6, 0)
-    panel.more = Step("+", 1, "More")
-    panel.more:SetPoint("LEFT", panel.count, "RIGHT", 6, 0)
-    panel.plan = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    panel.plan:SetSize(92, 20)
-    panel.plan:SetPoint("TOPRIGHT", -PAD, -32)
+    S.Tip(panel.swap, "Leveling guide", "The cheapest route to level this profession, step by step. What you and your other characters "
+        .. "already have counts as free.")
+    panel.plan = S.Button(panel.footer, "Start plan", 110, 24, true)
+    panel.plan:SetPoint("RIGHT", -PAD, 0)
     panel.plan:SetScript("OnClick", function()
         local p = ns.PlanFor(ns.recipe)
         if not p or ns.PlanLeft(p) ~= times then ns.StartPlan(ns.recipe, times, ns.recipeName) end
         ns.TogglePlan(true)
         ns.RefreshRecipe()
     end)
-    panel.plan:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Shopping plan")
-        GameTooltip:AddLine("Remembers what you want to make here. Every character you log in to is told exactly what to send, "
-            .. "and what is already in the mail isn't asked for again.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    panel.plan:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    S.Tip(panel.plan, "Shopping plan", "Remembers what you want to make here. Every character you log in to is told exactly what to send, "
+        .. "and what is already in the mail isn't asked for again.")
 end
 
 function ns.RefreshRecipe()
@@ -230,9 +201,14 @@ function ns.RefreshRecipe()
     local left = p and ns.PlanLeft(p)
     if left and planned == times then times = left end    -- crafting one counts the number down
     planned = left
-    local plan = IdiotStashDB.panel and info and ns.planning
-    local needs = IdiotStashDB.panel and info and (plan and {} or ns.Needs(info.recipeID, times))
-    local learn = plan and ns.PathRows(info.recipeID) or needs and ns.LearnRows(info) or {}
+    if IdiotStashDB.panel and info and ns.planning and ns.GuideOn() then
+        if panel then panel:Hide() end
+        if not ns.DockGuide(form:GetParent()) then ns.TellNoRoom() end
+        return
+    end
+    if ns.guidePanel then ns.guidePanel:Hide() end
+    local needs = IdiotStashDB.panel and info and ns.Needs(info.recipeID, times)
+    local learn = needs and ns.LearnRows(info) or {}
     if not needs or #needs + #learn == 0 then
         if panel then panel:Hide() end
         return
@@ -240,12 +216,10 @@ function ns.RefreshRecipe()
     if not panel then Build(form:GetParent()) end
     panel.count:SetText("To make " .. times)
     panel.less:SetEnabled(times > 1)
-    panel.title:SetText(plan and "Cheapest next" or "Where to get it")
-    panel.swap:SetText(plan and "This recipe" or "Cheapest next")
-    for _, w in ipairs({ panel.less, panel.count, panel.more }) do w:SetShown(not plan) end
-    panel.plan:SetShown(not plan and #needs > 0 and IdiotStashDB.shopPlan ~= false)
+    panel.plan:SetShown(#needs > 0 and IdiotStashDB.shopPlan ~= false)
+    panel.swap:SetShown(ns.GuideOn())
     panel.plan:SetText(not p and "Start plan" or left ~= times and "Update plan" or "Show plan")
-    local y = plan and 34 or 60
+    local y = 42
     for i, m in ipairs(needs) do
         m.text = ("%s  %s%d / %d|r"):format(m.name, m.missing == 0 and GREEN or AMBER, m.have, m.need)
         if m.missing > 0 then m.text = m.text .. "\n" .. table.concat(ns.SourceLines(m), "\n") end
@@ -256,21 +230,40 @@ function ns.RefreshRecipe()
         r.item = m
         r.text:SetText(m.text)
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", PAD, -y)
-        local h = r.text:GetStringHeight()
+        r:SetPoint("TOPLEFT", 1, -y)
+        local left = m.id and PAD + ICON + 8 or PAD       -- how to learn it has no item to show
+        r:Look(1)
+        r.icon:SetShown(m.id ~= nil)
+        if m.id then r.icon:SetItem(m.id) end
+        r.text:ClearAllPoints()
+        r.text:SetPoint("TOPLEFT", left, -10)
+        r.text:SetWidth(W - left - PAD)
+        local h = math.max(r.text:GetStringHeight() + 20, m.id and ICON + 16 or 0)
         r:SetHeight(h)
-        y = y + h + 8
+        y = y + h
     end
     for i = #learn + 1, #panel.rows do panel.rows[i]:Hide() end
-    panel:SetHeight(y + 4)
-    local room = Place()
+    panel:SetHeight(y + IdiotSuiteStyle.TITLE + IdiotSuiteStyle.FOOTER + 2)
+    local room = ns.Dock(panel, W)
     panel:SetShown(room)
-    if not room and not ns.toldNoRoom then
+    if not room then ns.TellNoRoom() end
+end
+
+function ns.TellNoRoom()
+    if not ns.toldNoRoom then
         ns.toldNoRoom = true
         ns.Print("no room beside the profession window for the recipe panel. Move the window, or point at a material instead.")
     end
 end
 ns.OnUpdate(function() if form and form:IsVisible() then ns.RefreshRecipe() end end)
+
+-- The skill line of the profession that is open
+function ns.OpenLine()
+    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+    local id = base and base.professionID
+    if id and ns.Tiers[id] then return id end
+    return ns.recipe and (ns.RecipeFacts(ns.recipe)) or nil
+end
 
 function ns.HookRecipes()
     local page = ProfessionsFrame and ProfessionsFrame.CraftingPage

@@ -356,7 +356,7 @@ function R:Test(on) R.testing = on end
 function R:List()
     local out = {}
     for _, e in ipairs(available) do
-        local mark = R:IsTracked(e.name) and "|cff63ff63[x]|r" or "[ ]"
+        local mark = R:IsTracked(e.name) and "|cff5fd878[x]|r" or "[ ]"
         out[#out + 1] = string.format("%s %s (%s)", mark, e.name,
             e.melee and "melee" or (e.range .. " yd" .. (e.kind == "help" and ", friendly" or "")))
     end
@@ -368,6 +368,6 @@ function R:ProbeSecret()
     if not t then return "no spells" end
     local ok, v = pcall(C_Spell.IsSpellInRange, t.id, "target")
     if not ok then return "error" end
-    if ns.issecret(v) then return "|cffff6060hidden|r" end
-    return "|cff63ff63readable|r (" .. tostring(v) .. ")"
+    if ns.issecret(v) then return "|cffff7070hidden|r" end
+    return "|cff5fd878readable|r (" .. tostring(v) .. ")"
 end

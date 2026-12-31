@@ -5,8 +5,8 @@
 -- IdiotStashDB.chars[GUID].own = { [itemID] = count }: what a crafter has of the plan's materials, soulbound included
 local _, ns = ...
 
-local GREEN, AMBER, GRAY, TEAL, GOLD = "|cff40d060", "|cffffb040", "|cff9a9a9a", "|cff33cc99", "|cffffd100"
-local W, H, PAD = 330, 400, 12
+local GREEN, AMBER, GRAY, TEAL, GOLD = "|cff5fd878", "|cffffb84d", "|cff929ca6", "|cff45d6a6", "|cffffd100"
+local W, H, PAD = 340, 430, 12
 local win
 
 ---------------------------------------------------------------------------------------------- plans
@@ -262,28 +262,22 @@ end
 
 ---------------------------------------------------------------------------------------------- the window
 
+local WIDE = W - 34
+
 local function Row(i)
     local r = win.rows[i]
     if not r then
-        r = CreateFrame("Frame", nil, win.child)
-        r:SetWidth(W - 56)
-        r.text = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        r.text:SetPoint("TOPLEFT")
-        r.text:SetWidth(W - 56)
-        r.text:SetJustifyH("LEFT")
-        r.text:SetSpacing(3)
-        r.done = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
-        r.done:SetSize(48, 18)
-        r.done:SetPoint("TOPRIGHT", 0, 3)
-        r.done:SetText("End")
+        local S = IdiotSuiteStyle
+        r = S.Row(CreateFrame("Frame", nil, win.child))
+        r:SetWidth(WIDE)
+        S.Line(r, "BOTTOM")
+        r.text = S.Text(r)
+        r.text:SetPoint("TOPLEFT", PAD, -10)
+        r.text:SetSpacing(4)
+        r.done = S.Button(r, "End", 48, 20)
+        r.done:SetPoint("TOPRIGHT", -8, -8)
         r.done:SetScript("OnClick", function() ns.EndPlan(r.plan) end)
-        r.done:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine("End this plan")
-            GameTooltip:AddLine("Only the plan goes away. Mail you already sent stays sent.", 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        r.done:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        S.Tip(r.done, "End this plan", "Only the plan goes away. Mail you already sent stays sent.")
         win.rows[i] = r
     end
     r:Show()
@@ -291,49 +285,31 @@ local function Row(i)
 end
 
 local function Build()
-    win = CreateFrame("Frame", "IdiotStashPlan", UIParent, "BasicFrameTemplateWithInset")
-    ns.planWin = win
-    win.rows = {}
-    win:SetSize(W, H)
-    local at = IdiotStashDB.planAt
-    if at then win:SetPoint(at[1], UIParent, at[2], at[3], at[4]) else win:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 420, -110) end
-    win:SetFrameStrata("HIGH")
-    win:SetClampedToScreen(true)
-    win:SetMovable(true)
-    win:EnableMouse(true)
-    win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", win.StartMoving)
-    win:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
+    local S = IdiotSuiteStyle
+    win = S.Window({ name = "IdiotStashPlan", w = W, h = H, title = "Shopping plan", footer = true, moved = function(self)
         local p, _, rel, x, y = self:GetPoint()
         IdiotStashDB.planAt = { p, rel, x, y }
-    end)
-    win:Hide()
-    tinsert(UISpecialFrames, "IdiotStashPlan")
-    local title = win:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    title:SetPoint("TOP", 0, -5)
-    title:SetText("Shopping plan")
-    local scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", PAD, -32)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 40)
-    win.child = CreateFrame("Frame", nil, scroll)
-    win.child:SetSize(W - 50, 10)
-    scroll:SetScrollChild(win.child)
-    win.hint = win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    win.hint:SetPoint("BOTTOMLEFT", PAD + 2, 16)
-    win.fill = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    win.fill:SetSize(130, 22)
-    win.fill:SetPoint("BOTTOMRIGHT", -12, 11)
-    win.fill:SetText("Fill in the mail")
+    end })
+    ns.planWin = win
+    win.rows = {}
+    win:ClearAllPoints()
+    local at = IdiotStashDB.planAt
+    if at then win:SetPoint(at[1], UIParent, at[2], at[3], at[4]) else win:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 420, -110) end
+    local well = S.Well(win.body)
+    well:SetPoint("TOPLEFT", 10, -10)
+    well:SetPoint("BOTTOMRIGHT", -10, 10)
+    local scroll = S.Scroll(well)
+    scroll:SetPoint("TOPLEFT", 1, -1)
+    scroll:SetPoint("BOTTOMRIGHT", -13, 1)
+    win.child = scroll.child
+    win.child:SetWidth(WIDE)
+    win.hint = S.Text(win.footer, "small", S.color.dim)
+    win.hint:SetPoint("LEFT", PAD, 0)
+    win.fill = S.Button(win.footer, "Fill in the mail", 130, 24, true)
+    win.fill:SetPoint("RIGHT", -9, 0)
     win.fill:SetScript("OnClick", function() ns.FillNext() end)
-    win.fill:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Fill in the mail")
-        GameTooltip:AddLine("Writes the name and attaches exactly what is asked for from your bags, splitting a stack if it has to. "
-            .. "You check it and press Send.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    win.fill:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    S.Tip(win.fill, "Fill in the mail", "Writes the name and attaches exactly what is asked for from your bags, splitting a stack if it has to. "
+        .. "You check it and press Send.")
     win:SetScript("OnShow", function() ns.RefreshPlan() end)
 end
 
@@ -355,21 +331,22 @@ end
 
 function ns.RefreshPlan()
     if not win or not win:IsShown() then return end
-    local rows, y = ns.PlanRows(), 4
+    local rows, y = ns.PlanRows(), 0
     for i, d in ipairs(rows) do
         local r = Row(i)
         r.plan = d.plan
         r.text:SetText(d.text)
-        r.text:SetWidth(d.plan and W - 108 or W - 56)     -- room for the End button
+        r.text:SetWidth(WIDE - 2 * PAD - (d.plan and 58 or 0))     -- room for the End button
         r.done:SetShown(d.plan ~= nil)
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 4, -y)
-        local h = r.text:GetStringHeight()
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:Look(i)
+        local h = r.text:GetStringHeight() + 20
         r:SetHeight(h)
-        y = y + h + 14
+        y = y + h
     end
     for i = #rows + 1, #win.rows do win.rows[i]:Hide() end
-    win.child:SetHeight(y)
+    win.child:SetHeight(math.max(y, 1))
     local sending = #ns.ToSend() > 0
     win.fill:SetShown(sending and ns.mailOpen or false)
     win.fill:SetEnabled(Next() ~= nil)

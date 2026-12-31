@@ -29,7 +29,8 @@ B.ENTRIES = {
         { "Leveling guide", "IDIOTPREP", "guide", "guide" }, { "Talents and spells", "IDIOTPREP", "class", "guide" },
         { "Shopping lists by zone", "IDIOTPREP", "", "shopping" }, { "Quest icon options", "IDIOTPREP", "options" } } },
     { addon = "IdiotProfessions", name = "Idiot Professions", slash = "/iprof", items = {
-        { "Open window", "IDIOTSTASH", "" }, { "Shopping plan", "IDIOTSTASH", "plan", "plan" } } },
+        { "Open window", "IDIOTSTASH", "" }, { "Shopping plan", "IDIOTSTASH", "plan", "plan" },
+        { "Profession leveling guide", "IDIOTSTASH", "level", "guide" } } },
 }
 
 local function Loaded(name)

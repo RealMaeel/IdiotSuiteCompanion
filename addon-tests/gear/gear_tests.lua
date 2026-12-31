@@ -104,6 +104,7 @@ local function load(file)
     local chunk = assert(loadfile("addons/IdiotGear/" .. file))
     chunk("IdiotGear", ns)
 end
+dofile("addon-shared/IdiotSuiteStyle.lua")
 load("GearWeights.lua")
 load("Talents.lua")
 -- read the generated Enhancement tree's first two talent IDs from the vendored table

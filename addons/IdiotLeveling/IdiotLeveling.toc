@@ -6,8 +6,8 @@
 ## OptionalDeps: QuestieDB, Auctionator, TomTom, IdiotCombat, IdiotGear
 ## SavedVariables: IdiotPrepDB, IdiotSuiteButtonDB
 
-IdiotSuiteStyle.lua
 IdiotSuiteButton.lua
+IdiotSuiteStyle.lua
 Core.lua
 Quests.lua
 TalentTrees.lua

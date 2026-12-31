@@ -14,7 +14,7 @@ local function TooltipLine(tooltip)
   local e, src = ns.Lookup(name)
   if not e then return end
   tooltip:AddLine(" ")
-  tooltip:AddLine(ns.TagText(e.tag, src ~= nil, 16) .. (src and ("  |cff999999(from " .. src .. ")|r") or ""))
+  tooltip:AddLine(ns.TagText(e.tag, src ~= nil, 16) .. (src and ("  |cff929ca6(from " .. src .. ")|r") or ""))
   if e.note and e.note ~= "" then tooltip:AddLine(e.note, 0.85, 0.85, 0.85, true) end
 end
 

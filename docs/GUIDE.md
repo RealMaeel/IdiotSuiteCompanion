@@ -10,7 +10,7 @@ How to use the Idiot Suite addons and the companion app. To install them, see th
 
 **Which addons:** setup asks which of the five you want. To change it later, close WoW, tick or untick them on the companion's **Addons** tab and press the button below the list. An addon you remove keeps its settings and what the companion learned for it, so nothing is lost if you want it back.
 
-**Which parts:** in the game, open Options > AddOns > **Idiot Suite** (or type `/isuite options`). Each addon has two or three switches there, for its main parts. Everything is on to begin with. A part that's off shows nothing, and keeps what it has saved.
+**Which parts:** in the game, open Options > AddOns > **Idiot Suite** (or type `/isuite options`). Each addon has two to four switches there, for its main parts. Everything is on to begin with. A part that's off shows nothing, and keeps what it has saved.
 
 ## Idiot Chat
 
@@ -148,18 +148,18 @@ To fill it, log in to each character once and open its bank once. After that it 
 
 Pick a recipe you don't know yet and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
-Leveling a profession? Press **Cheapest next** on that panel. It lists what to craft for your next 10 skill points, cheapest first, and counts everything you and your other characters already have as free, so the order changes with what you own. It also says who to mail materials from, what to buy, and when learning a new recipe pays off. The skill-up chances are rough, so take the number of crafts as an estimate. Prices come from Auctionator, so scan the auction house and visit the vendors now and then.
+Leveling a profession? Press **Leveling guide** on that panel, or type `/iprof level`. It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
-To look further ahead, press **For leveling** in the `/iprof` window. For each of your professions it shows the next skill tier: the skill and character level it needs, the cost, and the nearest place to learn it. Below that it lists what your other characters have that your leveling route still needs, and how many you are short. The route itself, with the cheapest recipes at auction prices, is in the ItemTree addon's Professions tab.
+Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. **Plan this step** turns the first step into a shopping plan.
 
-Vendors come from the QuestieDB addon, the leveling route from ItemTree, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
+Vendors come from the QuestieDB addon, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 
 | Command | What it does |
 |---|---|
 | `/iprof` | Open the window |
 | `/iprof silk` | Search for something |
 | `/iprof plan` | Open the shopping plan |
-| `/iprof level` | Next skill tiers, and materials on your other characters for leveling professions |
+| `/iprof level` | The leveling guide for your professions |
 | `/iprof forget Name` | Forget a character you deleted or moved |
 
 ## Coming from the seven earlier addons

@@ -283,19 +283,14 @@ local function Show(items)
 end
 
 function M:Init()
-    frame = CreateFrame("Frame", "IdiotCheckRangeReminders", UIParent, "BackdropTemplate")
+    frame = CreateFrame("Frame", "IdiotCheckRangeReminders", UIParent)
     frame:SetSize(240, 50)
     frame:SetFrameStrata("MEDIUM")
-    -- dark panel with a gold border so the list stands out in busy places
-    panel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    -- dark panel with a gold line around it so the list stands out in busy places
+    panel = CreateFrame("Frame", nil, frame)
     panel:SetAllPoints()
     panel:SetFrameLevel(math.max(0, frame:GetFrameLevel() - 1))
-    if panel.SetBackdrop then
-        panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                            edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-        panel:SetBackdropColor(0.05, 0.05, 0.08, 0.75)
-        panel:SetBackdropBorderColor(1, 0.8, 0.2, 0.9)
-    end
+    IdiotSuiteStyle.Box(panel, { 0.078, 0.094, 0.114, 0.85 }, IdiotSuiteStyle.color.tick)
     panel:Hide()
     frame.pop = frame:CreateAnimationGroup()
     local sc = frame.pop:CreateAnimation("Scale")

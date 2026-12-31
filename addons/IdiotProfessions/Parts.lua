@@ -13,3 +13,7 @@ IdiotSuiteButton.AddPart({ addon = "IdiotProfessions", key = "panel", name = "Pa
 IdiotSuiteButton.AddPart({ addon = "IdiotProfessions", key = "plan", name = "Shopping Plan",
     tip = "Tells each character what to send for the things you want to craft. Your plans are kept while it's off.",
     get = function() return IdiotStashDB.shopPlan ~= false end, set = ns.TurnOnPlan })
+IdiotSuiteButton.AddPart({ addon = "IdiotProfessions", key = "guide", name = "Profession Leveling Guide",
+    tip = "The cheapest route to level a profession, step by step.",
+    get = function() return IdiotStashDB.guide ~= false end,
+    set = function(on) IdiotStashDB.guide = on; ns.NotifySoon() end })

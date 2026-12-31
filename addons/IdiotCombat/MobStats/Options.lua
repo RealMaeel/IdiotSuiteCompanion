@@ -63,15 +63,15 @@ end
 local function Status()
   local L = ns.Learn
   local live
-  if not L.liveRegistered then live = "|cffff6060not available on this client|r"
-  elseif L.liveBlocked then live = "|cffff6060blocked by the client|r"
+  if not L.liveRegistered then live = "|cffff7070not available on this client|r"
+  elseif L.liveBlocked then live = "|cffff7070blocked by the client|r"
   elseif L.liveWorks and L.liveSecret then live = "|cffffcc00works in the open world, hidden in some places|r"
-  elseif L.liveWorks then live = "|cff63ff63working|r"
+  elseif L.liveWorks then live = "|cff5fd878working|r"
   elseif L.liveSecret then live = "|cffffcc00hidden here|r (the companion covers it)"
   else live = "waiting for your first fight" end
   ns.Print("live learning: " .. live)
   local logging = ns.Read(LoggingCombat)
-  ns.Print("combat log file: " .. (logging and "|cff63ff63on|r" or "|cffff6060off|r (type /combatlog, or turn on the setting)"))
+  ns.Print("combat log file: " .. (logging and "|cff5fd878on|r" or "|cffff7070off|r (type /combatlog, or turn on the setting)"))
   local f = IdiotCheckMobStats_Learned
   ns.Print("companion data: " .. (type(f) == "table" and (tostring(f.generated or "loaded") .. ", " .. tostring(f.count or "?") .. " mobs")
     or "none yet (run companion\\mobstats_learner.py)"))

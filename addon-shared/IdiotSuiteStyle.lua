@@ -1,5 +1,5 @@
--- The Idiot Suite look: flat, dark, green accents. Every suite addon carries this same file, listed first in its .toc;
--- the newest copy wins. It only draws: what a button or box does stays in the addon.
+-- The Idiot Suite look: flat, dark, green accents. Every suite addon carries this same file, listed
+-- right after IdiotSuiteButton.lua in its .toc; the newest copy wins. It only draws: what a button or box does stays in the addon.
 -- Call it through the global when a window is built (local S = IdiotSuiteStyle), not while files load, so that the
 -- newest copy is the one used.
 local VERSION = 1
@@ -171,9 +171,13 @@ function S.Check(parent, text)
     end
     box.label = S.Text(box)
     box.label:SetPoint("LEFT", box, "RIGHT", 6, 0)
-    box.label:SetText(text or "")
-    local w = box.label:GetStringWidth()
-    if type(w) == "number" then box:SetHitRectInsets(-2, -w - 8, -3, -3) end
+    -- before: how much is between the box and the label, if something was put there
+    function box:SetLabel(label, before)
+        self.label:SetText(label)
+        local w = self.label:GetStringWidth()
+        if type(w) == "number" then self:SetHitRectInsets(-2, -w - (before or 6) - 2, -3, -3) end
+    end
+    box:SetLabel(text or "")
     function box:Hover(on) self:SetBox(nil, on and C.accent or C.box) end
     Hoverable(box)
     box:SetScript("OnEnable", function(self) self.label:SetTextColor(RGBA(C.text)) end)
@@ -262,7 +266,7 @@ function S.Picker(parent, list, onPick, style)
         end
         function b:Hover(over) label:SetTextColor(RGBA((over or self.on) and C.white or C.dim)) end
         Hoverable(b)
-        b:SetScript("OnClick", function(self) if onPick then onPick(self.key) end end)
+        b:SetScript("OnClick", function() if onPick then onPick(b.key) end end)
         b:Paint(false)
         bar.buttons[i] = b
     end
@@ -328,10 +332,20 @@ function S.Well(parent)
     return S.Box(CreateFrame("Frame", nil, parent), C.well, C.line)
 end
 
--- scroll.child holds the content; give it a height and call scroll:Fit() after filling it
-function S.Scroll(parent)
+-- the same area around a list of the game's own (ScrollBox): its rows would cover a border on the list itself
+function S.Around(list)
+    local f = S.Well(list:GetParent())
+    f:SetPoint("TOPLEFT", list, -1, 1)
+    f:SetPoint("BOTTOMRIGHT", list, 1, -1)
+    list:SetFrameLevel(f:GetFrameLevel() + 1)
+    return f
+end
+
+-- scroll.child holds the content (child: a frame of your own instead). The bar follows its height by itself;
+-- scroll:Fit() does that at once.
+function S.Scroll(parent, child)
     local f = CreateFrame("ScrollFrame", nil, parent)
-    f.child = CreateFrame("Frame", nil, f)
+    f.child = child or CreateFrame("Frame", nil, f)
     f.child:SetSize(10, 10)
     f:SetScrollChild(f.child)
     local bar = CreateFrame("Slider", nil, f)
@@ -361,6 +375,49 @@ function S.Scroll(parent)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, d) bar:SetValue((bar:GetValue() or 0) - d * 3 * S.ROW) end)
     f:SetScript("OnSizeChanged", function(self) self:Fit() end)
+    f.child:SetScript("OnSizeChanged", function() f:Fit() end)
+    return f
+end
+
+-- a box for text of many lines. area.input is the edit box; the view follows its cursor.
+function S.Area(parent, w)
+    local f = S.Well(parent)
+    local e = CreateFrame("EditBox", nil, f)
+    e:SetMultiLine(true)
+    e:SetAutoFocus(false)
+    e:SetFontObject(ChatFontNormal)
+    local scroll = S.Scroll(f, e)
+    scroll:SetPoint("TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -14, 6)
+    e:SetWidth(w - 20)
+    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnEditFocusGained", function() f:SetBox(nil, C.accent) end)
+    e:SetScript("OnEditFocusLost", function() f:SetBox(nil, C.line) end)
+    e:SetScript("OnCursorChanged", function(_, _, y, _, h)
+        local top, room, at = -y, scroll:GetHeight() or 0, scroll.bar:GetValue() or 0
+        scroll:Fit()
+        if top < at then scroll.bar:SetValue(top)
+        elseif top + h > at + room then scroll.bar:SetValue(top + h - room) end
+    end)
+    f:EnableMouse(true)
+    f:SetScript("OnMouseDown", function() e:SetFocus() end)   -- click anywhere in it to type
+    f.input, f.scroll = e, scroll
+    return f
+end
+
+-- a small colored label. tag:Set(text, color of the text, color behind it)
+function S.Tag(parent)
+    local f = S.Box(CreateFrame("Frame", nil, parent), C.button, C.button)
+    f.text = S.Text(f)
+    f.text:SetPoint("CENTER")
+    f:SetSize(40, 16)
+    function f:Set(text, color, fill)
+        self.text:SetText(text)
+        self.text:SetTextColor(RGBA(color))
+        self:SetBox(fill, fill)
+        local w = self.text:GetStringWidth()
+        self:SetWidth(math.ceil(type(w) == "number" and w or 40) + 12)
+    end
     return f
 end
 
@@ -423,7 +480,7 @@ end
 function S.Window(o)
     local f = CreateFrame("Frame", o.name, o.parent or UIParent)
     f:SetSize(o.w, o.h)
-    f:SetFrameStrata(o.strata or "HIGH")
+    if o.strata or not o.parent then f:SetFrameStrata(o.strata or "HIGH") end
     f:EnableMouse(true)
     S.Box(f, C.window, C.border)
     local bar = CreateFrame("Frame", nil, f)

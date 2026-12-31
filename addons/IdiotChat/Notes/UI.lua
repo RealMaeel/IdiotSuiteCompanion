@@ -6,28 +6,22 @@ ns.UI = UI
 local win, editor, shareBox
 local state = { filter = "all", search = "" }
 
-local function Button(parent, text, w, h)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, h)
-  b:SetText(text)
-  return b
+local function Button(parent, text, w, h, primary)
+  return IdiotSuiteStyle.Button(parent, text, w, h, primary)
 end
 
+local FONT = { GameFontNormal = { "normal", "white" }, GameFontHighlight = { "normal", "text" },
+  GameFontDisableSmall = { "small", "dim" }, GameFontDisableLarge = { "large", "dim" }, GameFontNormalSmall = { "small", "dim" } }
 local function Text(parent, font)
-  local fs = parent:CreateFontString(nil, "OVERLAY", font)
-  fs:SetJustifyH("LEFT")
-  return fs
+  local S, look = IdiotSuiteStyle, FONT[font] or { "small", "text" }
+  return S.Text(parent, look[1], S.color[look[2]])
 end
 
-local function Movable(f, name)
-  f:SetMovable(true)
-  f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetClampedToScreen(true)
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", f.StopMovingOrSizing)
-  f:SetFrameStrata("DIALOG")
-  if name then tinsert(UISpecialFrames, name) end
+local function Window(name, title, w, h, x, y)
+  local f = IdiotSuiteStyle.Window({ name = name, title = title, w = w, h = h, footer = true, strata = "DIALOG" })
+  f:ClearAllPoints()
+  f:SetPoint("CENTER", x, y)
+  return f
 end
 
 local function Saved(name, tag)
@@ -37,39 +31,35 @@ end
 
 ---------------------------------------------------------------- note editor
 local function CreateEditor()
-  local f = CreateFrame("Frame", "IdiotFilterNotesEditor", UIParent, "BasicFrameTemplateWithInset")
+  local f = Window("IdiotFilterNotesEditor", "Add note", 430, 304, 0, 80)
   editor = f
-  f:SetSize(430, 300)
-  f:SetPoint("CENTER", 0, 80)
-  Movable(f, "IdiotFilterNotesEditor")
-  f.title = Text(f, "GameFontHighlight")
-  f.title:SetPoint("TOP", 0, -5)
+  local body, foot, S = f.body, f.footer, IdiotSuiteStyle
 
-  local nl = Text(f, "GameFontNormal"); nl:SetPoint("TOPLEFT", 16, -34); nl:SetText("Player")
-  f.name = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  f.name:SetPoint("TOPLEFT", 80, -30); f.name:SetSize(330, 22); f.name:SetAutoFocus(false); f.name:SetMaxLetters(48)
+  local nl = Text(body, "GameFontNormal"); nl:SetPoint("TOPLEFT", 16, -14); nl:SetText("Player")
+  f.name = S.Input(body, 334)
+  f.name:SetPoint("TOPLEFT", 80, -10); f.name:SetMaxLetters(48)
 
-  local tl = Text(f, "GameFontNormal"); tl:SetPoint("TOPLEFT", 16, -66); tl:SetText("Category")
+  local tl = Text(body, "GameFontNormal"); tl:SetPoint("TOPLEFT", 16, -47); tl:SetText("Category")
   f.tags = {}
   for i = 1, ns.MAX_CATEGORIES do -- 3 rows of 4; labels are filled in when the editor opens
-    local b = Button(f, "", 96, 22)
+    local b = Button(body, "", 96, 22)
     local col, line = (i - 1) % 4, math.floor((i - 1) / 4)
-    b:SetPoint("TOPLEFT", 16 + col * 100, -84 - line * 26)
+    b:SetPoint("TOPLEFT", 16 + col * 100, -70 - line * 26)
     b:SetScript("OnClick", function(self) f.tag = self.tag; UI.RefreshEditor() end)
     f.tags[i] = b
   end
-  f.cats = Button(f, "Edit categories...", 130, 20)
-  f.cats:SetPoint("TOPRIGHT", -12, -62)
+  f.cats = Button(body, "Edit categories...", 130, 22)
+  f.cats:SetPoint("TOPRIGHT", -16, -42)
   f.cats:SetScript("OnClick", function() UI.Categories() end)
 
-  local ol = Text(f, "GameFontNormal"); ol:SetPoint("TOPLEFT", 16, -170); ol:SetText("Note")
-  f.note = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  f.note:SetPoint("TOPLEFT", 80, -166); f.note:SetSize(330, 22); f.note:SetAutoFocus(false); f.note:SetMaxLetters(200)
-  f.hint = Text(f, "GameFontDisableSmall"); f.hint:SetPoint("TOPLEFT", 80, -192); f.hint:SetWidth(330)
+  local ol = Text(body, "GameFontNormal"); ol:SetPoint("TOPLEFT", 16, -160); ol:SetText("Note")
+  f.note = S.Input(body, 334)
+  f.note:SetPoint("TOPLEFT", 80, -156); f.note:SetMaxLetters(200)
+  f.hint = Text(body, "GameFontDisableSmall"); f.hint:SetPoint("TOPLEFT", 80, -184); f.hint:SetWidth(334)
   f.hint:SetText("Why: \"spams Trade every 30 seconds\", \"great healer, ran BRD with us\". " ..
     "Private unless you include notes when sharing.")
 
-  f.save = Button(f, "Save", 90, 22); f.save:SetPoint("BOTTOMRIGHT", -12, 12)
+  f.save = Button(foot, "Save", 90, 24, true); f.save:SetPoint("RIGHT", -11, 0)
   f.save:SetScript("OnClick", function()
     local name = f.name:GetText():gsub("^%s+", ""):gsub("%s+$", "")
     if name == "" or not ns.Cat(f.tag) then ns.Print("enter a name and pick a category."); return end
@@ -81,7 +71,7 @@ local function CreateEditor()
     Saved(name, f.tag)
     f:Hide()
   end)
-  f.remove = Button(f, "Remove", 90, 22); f.remove:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
+  f.remove = Button(foot, "Remove", 90, 24); f.remove:SetPoint("RIGHT", f.save, "LEFT", -8, 0)
   f.remove:SetScript("OnClick", function()
     local key = f.editKey or ns.Key(f.name:GetText())
     if key and ns.db.players[key] then ns.RemoveEntry(key); ns.Print("removed.") end
@@ -102,7 +92,7 @@ function UI.RefreshEditor()
       b.tag = entry.id
       b:SetText(ns.IconString(entry.c.icon, 14) .. " " .. entry.c.name)
       b:Show()
-      if b.tag == editor.tag then b:LockHighlight() else b:UnlockHighlight() end
+      b:SetSelected(b.tag == editor.tag)
     else
       b.tag = nil
       b:Hide()
@@ -119,7 +109,7 @@ function UI.Edit(name)
   editor.tag = e and e.tag or "avoid"
   if not ns.Cat(editor.tag) then editor.tag = "caution" end
   editor.note:SetText(e and e.note or "")
-  editor.title:SetText(e and not src and "Edit note" or (src and ("Add note (" .. src .. " tagged them)") or "Add note"))
+  editor:SetTitle(e and not src and "Edit note" or (src and ("Add note (" .. src .. " tagged them)") or "Add note"))
   editor.remove:SetShown(e ~= nil and src == nil)
   UI.RefreshEditor()
   editor:Show()
@@ -128,31 +118,17 @@ end
 
 ---------------------------------------------------------------- share dialogs
 local function CreateShareBox()
-  local f = CreateFrame("Frame", "IdiotFilterNotesShare", UIParent, "BasicFrameTemplateWithInset")
+  local f = Window("IdiotFilterNotesShare", "Share your list", 460, 290, 0, 40)
   shareBox = f
-  f:SetSize(460, 260)
-  f:SetPoint("CENTER", 0, 40)
-  Movable(f, "IdiotFilterNotesShare")
-  f.title = Text(f, "GameFontHighlight"); f.title:SetPoint("TOP", 0, -5)
-  f.info = Text(f, "GameFontHighlightSmall"); f.info:SetPoint("TOPLEFT", 14, -30); f.info:SetWidth(430)
+  f.info = Text(f.body, "GameFontHighlightSmall"); f.info:SetPoint("TOPLEFT", 14, -10); f.info:SetWidth(430)
 
-  local holder = CreateFrame("Frame", nil, f, "BackdropTemplate")
-  holder:SetPoint("TOPLEFT", 12, -70); holder:SetPoint("BOTTOMRIGHT", -12, 44)
-  if holder.SetBackdrop then
-    holder:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    holder:SetBackdropColor(0, 0, 0, 0.5); holder:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
-  end
-  local scroll = CreateFrame("ScrollFrame", nil, holder, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 6, -6); scroll:SetPoint("BOTTOMRIGHT", -26, 6)
-  f.box = CreateFrame("EditBox", nil, scroll)
-  f.box:SetMultiLine(true); f.box:SetAutoFocus(false); f.box:SetFontObject(ChatFontNormal); f.box:SetWidth(390)
+  local area = IdiotSuiteStyle.Area(f.body, 440)
+  area:SetPoint("TOPLEFT", 10, -54); area:SetPoint("BOTTOMRIGHT", -10, 10)
+  f.box = area.input
   f.box:SetMaxLetters(0)
   f.box:SetScript("OnEscapePressed", function() f:Hide() end)
-  scroll:SetScrollChild(f.box)
-  holder:EnableMouse(true)
-  holder:SetScript("OnMouseDown", function() f.box:SetFocus() end)
 
-  f.go = Button(f, "Import", 100, 22); f.go:SetPoint("BOTTOMRIGHT", -12, 12)
+  f.go = Button(f.footer, "Import", 100, 24, true); f.go:SetPoint("RIGHT", -9, 0)
   f.go:SetScript("OnClick", function()
     local src, n = ns.Share.Import(f.box:GetText())
     if src then
@@ -163,10 +139,8 @@ local function CreateShareBox()
       ns.Print(n)
     end
   end)
-  f.notes = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-  f.notes:SetPoint("BOTTOMLEFT", 10, 8)
-  f.notesLabel = Text(f, "GameFontHighlightSmall"); f.notesLabel:SetPoint("LEFT", f.notes, "RIGHT", 2, 0)
-  f.notesLabel:SetText("Include my notes (first 80 characters)")
+  f.notes = IdiotSuiteStyle.Check(f.footer, "Include my notes (first 80 characters)")
+  f.notes:SetPoint("LEFT", 10, 0)
   f.notes:SetScript("OnClick", function() UI.Export() end)
   f:Hide()
 end
@@ -177,11 +151,11 @@ function UI.Export()
   local withNotes = f:IsShown() and f.mode == "export" and f.notes:GetChecked() or false
   f.mode = "export"
   local text, n = ns.Share.Export({ bad = true, caution = true }, withNotes)
-  f.title:SetText("Share your list")
+  f:SetTitle("Share your list")
   f.info:SetText(format("Your players in Bad and Caution categories (%d), with those categories. Press Ctrl+C to copy, then paste it to a friend or your guild. " ..
     "They import it with /pnotes import.", n))
   f.box:SetText(text)
-  f.go:Hide(); f.notes:Show(); f.notesLabel:Show()
+  f.go:Hide(); f.notes:Show()
   f.notes:SetChecked(withNotes)
   f:Show()
   f.box:SetFocus()
@@ -192,11 +166,11 @@ function UI.Import()
   if not shareBox then CreateShareBox() end
   local f = shareBox
   f.mode = "import"
-  f.title:SetText("Import a shared list")
+  f:SetTitle("Import a shared list")
   f.info:SetText("Paste a list someone shared (Ctrl+V), then click Import. Imported players are marked with who " ..
     "shared them, and only warned about, never hidden.")
   f.box:SetText("")
-  f.go:Show(); f.notes:Hide(); f.notesLabel:Hide()
+  f.go:Show(); f.notes:Hide()
   f:Show()
   f.box:SetFocus()
 end
@@ -208,9 +182,9 @@ local KIND_CYCLE = { good = "caution", caution = "bad", bad = "neutral", neutral
 local function CatRow(parent, i)
   local r = CreateFrame("Frame", nil, parent)
   r:SetSize(520, 26)
-  r:SetPoint("TOPLEFT", 12, -52 - (i - 1) * 27)
-  r.name = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
-  r.name:SetPoint("LEFT", 6, 0); r.name:SetSize(140, 22); r.name:SetAutoFocus(false); r.name:SetMaxLetters(24)
+  r:SetPoint("TOPLEFT", 8, -28 - (i - 1) * 27)
+  r.name = IdiotSuiteStyle.Input(r, 146)
+  r.name:SetPoint("LEFT", 2, 0); r.name:SetMaxLetters(24)
   local function saveName(self)
     local c = r.id and ns.Cat(r.id)
     local text = (self:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -218,7 +192,7 @@ local function CatRow(parent, i)
     self:ClearFocus()
   end
   r.name:SetScript("OnEnterPressed", saveName)
-  r.name:SetScript("OnEditFocusLost", saveName)
+  r.name:HookScript("OnEditFocusLost", saveName)
   r.name:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   r.icon = Button(r, "", 44, 22); r.icon:SetPoint("LEFT", r.name, "RIGHT", 8, 0)
   r.icon:SetScript("OnClick", function()
@@ -234,21 +208,19 @@ local function CatRow(parent, i)
     if c.kind ~= "bad" then c.hide = false end
     ns.Changed()
   end)
-  r.hide = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate"); r.hide:SetPoint("LEFT", r.kind, "RIGHT", 22, 0)
-  r.hide:SetSize(24, 24)
+  r.hide = IdiotSuiteStyle.Check(r); r.hide:SetPoint("LEFT", r.kind, "RIGHT", 26, 0)
   r.hide:SetScript("OnClick", function(self)
     local c = ns.Cat(r.id); if not c then return end
     c.hide = self:GetChecked() and c.kind == "bad" or false
     ns.Changed()
   end)
-  r.alert = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate"); r.alert:SetPoint("LEFT", r.hide, "RIGHT", 34, 0)
-  r.alert:SetSize(24, 24)
+  r.alert = IdiotSuiteStyle.Check(r); r.alert:SetPoint("LEFT", r.hide, "RIGHT", 42, 0)
   r.alert:SetScript("OnClick", function(self)
     local c = ns.Cat(r.id); if not c then return end
     c.alert = self:GetChecked() and true or false
     ns.Changed()
   end)
-  r.del = Button(r, "Delete", 64, 22); r.del:SetPoint("LEFT", r.alert, "RIGHT", 30, 0)
+  r.del = Button(r, "Delete", 64, 22); r.del:SetPoint("LEFT", r.alert, "RIGHT", 34, 0)
   r.del:SetScript("OnClick", function()
     local c = ns.Cat(r.id); if not c then return end
     local ok, to = ns.DeleteCategory(r.id)
@@ -258,21 +230,17 @@ local function CatRow(parent, i)
 end
 
 local function CreateCategories()
-  local f = CreateFrame("Frame", "IdiotFilterNotesCategories", UIParent, "BasicFrameTemplateWithInset")
+  local f = Window("IdiotFilterNotesCategories", "Categories", 560, 440, -60, 40)
   catWin = f
-  f:SetSize(560, 440)
-  f:SetPoint("CENTER", -60, 40)
-  Movable(f, "IdiotFilterNotesCategories")
-  local t = Text(f, "GameFontHighlight"); t:SetPoint("TOP", 0, -5); t:SetText("Categories")
-  local heads = { { "Name", 18 }, { "Icon", 170 }, { "Type", 226 }, { "Hide in chat", 290 }, { "Warn", 372 } }
+  local heads = { { "Name", 12 }, { "Icon", 166 }, { "Type", 216 }, { "Hide in chat", 290 }, { "Warn", 370 } }
   for _, h in ipairs(heads) do
-    local fs = Text(f, "GameFontNormalSmall"); fs:SetPoint("TOPLEFT", h[2], -34); fs:SetText(h[1])
+    local fs = Text(f.body, "GameFontNormalSmall"); fs:SetPoint("TOPLEFT", h[2], -10); fs:SetText(h[1])
   end
   f.rows = {}
-  for i = 1, ns.MAX_CATEGORIES do f.rows[i] = CatRow(f, i) end
-  f.new = Button(f, "+ New Category", 130, 22); f.new:SetPoint("BOTTOMLEFT", 12, 12)
+  for i = 1, ns.MAX_CATEGORIES do f.rows[i] = CatRow(f.body, i) end
+  f.new = Button(f.footer, "+ New Category", 130, 24, true); f.new:SetPoint("LEFT", 9, 0)
   f.new:SetScript("OnClick", function() StaticPopup_Show("IDIOTFILTERNOTES_NEWCAT") end)
-  f.hint = Text(f, "GameFontDisableSmall"); f.hint:SetPoint("BOTTOMLEFT", 152, 16); f.hint:SetWidth(390)
+  f.hint = Text(f.footer, "GameFontDisableSmall"); f.hint:SetPoint("LEFT", f.new, "RIGHT", 12, 0); f.hint:SetWidth(396)
   f.hint:SetText("Click the icon or type to change it. Good = never filtered. Bad + Hide in chat = hidden there. " ..
     "Warn = alert when they join your group.")
   f:SetScript("OnShow", function() UI.RefreshCategories() end)
@@ -370,15 +338,15 @@ end
 local function RowInit(row, d)
   if not row.built then
     row.built = true
-    row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints()
-    row.name = Text(row, "GameFontHighlight"); row.name:SetPoint("TOPLEFT", 8, -5); row.name:SetWidth(170); row.name:SetWordWrap(false)
-    row.tag = Text(row, "GameFontNormalSmall"); row.tag:SetPoint("TOPLEFT", 184, -6); row.tag:SetWidth(110); row.tag:SetWordWrap(false)
-    row.when = Text(row, "GameFontDisableSmall"); row.when:SetPoint("TOPLEFT", 298, -6); row.when:SetWidth(110); row.when:SetWordWrap(false)
-    row.note = Text(row, "GameFontNormalSmall"); row.note:SetPoint("TOPLEFT", 8, -22); row.note:SetWidth(400); row.note:SetWordWrap(false)
-    row.note:SetTextColor(0.75, 0.75, 0.75)
-    row.edit = Button(row, "Edit", 56, 20); row.edit:SetPoint("TOPRIGHT", -64, -10)
+    IdiotSuiteStyle.Row(row)
+    row.name = Text(row, "GameFontHighlight"); row.name:SetPoint("TOPLEFT", 10, -7); row.name:SetWidth(170); row.name:SetWordWrap(false)
+    row.tag = Text(row, "GameFontNormalSmall"); row.tag:SetPoint("TOPLEFT", 186, -8); row.tag:SetWidth(110); row.tag:SetWordWrap(false)
+    row.when = Text(row, "GameFontDisableSmall"); row.when:SetPoint("TOPLEFT", 288, -8); row.when:SetJustifyH("RIGHT"); row.when:SetWidth(80); row.when:SetWordWrap(false)
+    row.note = Text(row, "GameFontNormalSmall"); row.note:SetPoint("TOPLEFT", 10, -26); row.note:SetWidth(370); row.note:SetWordWrap(false)
+    row.note:SetTextColor(0.714, 0.745, 0.776)
+    row.edit = Button(row, "Edit", 56, 20); row.edit:SetPoint("RIGHT", -72, 0)
     row.edit:SetScript("OnClick", function() UI.Edit(row.d.e.name or row.d.key) end)
-    row.del = Button(row, "Remove", 56, 20); row.del:SetPoint("TOPRIGHT", -4, -10)
+    row.del = Button(row, "Remove", 56, 20); row.del:SetPoint("RIGHT", -8, 0)
     row.del:SetScript("OnClick", function()
       if row.d.src then
         ns.db.imported[row.d.src].entries[row.d.key] = nil; ns.Changed()
@@ -388,9 +356,8 @@ local function RowInit(row, d)
     end)
   end
   row.d = d
-  local shade = d.i % 2 == 0 and 0x14 / 255 or 0x1b / 255
-  row.bg:SetColorTexture(shade, shade, shade, 0.9)
-  row.name:SetText((d.e.name or d.key) .. (ns.FirstNameOnly(d.key) and " |cff999999(no last name)|r" or ""))
+  row:Look(d.i)
+  row.name:SetText((d.e.name or d.key) .. (ns.FirstNameOnly(d.key) and " |cff929ca6(no last name)|r" or ""))
   row.tag:SetText(ns.TagText(d.e.tag, d.src ~= nil))
   row.when:SetText(d.src and ("from " .. d.src) or date("%m/%d/%y", d.e.updated or d.e.added or time()))
   row.note:SetText(d.e.note or "")
@@ -398,43 +365,30 @@ local function RowInit(row, d)
 end
 
 local function CreateWindow()
-  local f = CreateFrame("Frame", "IdiotFilterNotesWindow", UIParent, "ButtonFrameTemplate")
+  local S = IdiotSuiteStyle
+  local f = Window("IdiotFilterNotesWindow", "Idiot Chat - Player notes", 540, 460, 200, 0)
   win = f
-  if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(f) end
-  if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(f) end
-  if f.SetTitle then f:SetTitle("Idiot Chat - Player Notes") end
-  f:SetSize(540, 440)
-  f:SetPoint("CENTER", 200, 0)
-  Movable(f, "IdiotFilterNotesWindow")
-  local body = type(f.Inset) == "table" and f.Inset or f
-  if type(f.Inset) == "table" then
-    f.Inset:ClearAllPoints(); f.Inset:SetPoint("TOPLEFT", 4, -26); f.Inset:SetPoint("BOTTOMRIGHT", -6, 4)
-  end
+  local body = f.body
 
-  f.search = CreateFrame("EditBox", nil, body, "InputBoxTemplate")
-  f.search:SetPoint("TOPLEFT", 14, -8); f.search:SetSize(170, 22); f.search:SetAutoFocus(false)
-  f.search:SetScript("OnTextChanged", function(self) state.search = self:GetText() or ""; UI.Refresh() end)
-  f.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  local add = Button(body, "+ Add", 70, 22); add:SetPoint("TOPRIGHT", -8, -8)
+  f.search = S.Input(body, 190, "Search names and notes", true)
+  f.search:SetPoint("TOPLEFT", 10, -10)
+  f.search:HookScript("OnTextChanged", function(self) state.search = self:GetText() or ""; UI.Refresh() end)
+  local add = Button(body, "+ Add", 70, 22, true); add:SetPoint("TOPRIGHT", -10, -10)
   add:SetScript("OnClick", function() UI.Edit(nil) end)
   local cats = Button(body, "Categories", 90, 22); cats:SetPoint("RIGHT", add, "LEFT", -6, 0)
   cats:SetScript("OnClick", function() UI.Categories() end)
 
-  f.pills = {}
-  for i, flt in ipairs(FILTERS) do
-    local b = Button(body, flt[2], 76, 20)
-    b:SetPoint("TOPLEFT", 8 + (i - 1) * 80, -36)
-    b:SetScript("OnClick", function() state.filter = flt[1]; UI.Refresh() end)
-    b.key = flt[1]
-    f.pills[i] = b
-  end
+  f.kinds = S.Picker(body, FILTERS, function(key) state.filter = key; UI.Refresh() end, "switch")
+  f.kinds:SetPoint("TOPLEFT", 10, -42)
+  f.pills = f.kinds.buttons
 
   local box = CreateFrame("Frame", nil, body, "WowScrollBoxList")
   local bar = CreateFrame("EventFrame", nil, body, "MinimalScrollBar")
-  box:SetPoint("TOPLEFT", 6, -62); box:SetPoint("BOTTOMRIGHT", -22, 40)
-  bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 4, 0); bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 4, 0)
+  box:SetPoint("TOPLEFT", 10, -72); box:SetPoint("BOTTOMRIGHT", -24, 10)
+  bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0); bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
+  S.Around(box)
   local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(40)
+  view:SetElementExtent(46)
   view:SetElementInitializer("Button", RowInit)
   ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
   f.list = box
@@ -442,11 +396,11 @@ local function CreateWindow()
   f.empty = Text(body, "GameFontDisableLarge"); f.empty:SetPoint("CENTER", box, "CENTER"); f.empty:SetJustifyH("CENTER")
   f.empty:SetText("No notes yet.\nRight-click a player and choose Player Notes.")
 
-  local export = Button(body, "Share My List", 110, 22); export:SetPoint("BOTTOMLEFT", 8, 10)
+  local export = Button(f.footer, "Share My List", 110, 24); export:SetPoint("LEFT", 9, 0)
   export:SetScript("OnClick", function() UI.Export() end)
-  local import = Button(body, "Import", 80, 22); import:SetPoint("LEFT", export, "RIGHT", 6, 0)
+  local import = Button(f.footer, "Import", 80, 24); import:SetPoint("LEFT", export, "RIGHT", 8, 0)
   import:SetScript("OnClick", function() UI.Import() end)
-  f.sources = Button(body, "Remove Imported...", 140, 22); f.sources:SetPoint("BOTTOMRIGHT", -8, 10)
+  f.sources = Button(f.footer, "Remove Imported...", 140, 24); f.sources:SetPoint("RIGHT", -9, 0)
   f.sources:SetScript("OnClick", function(self)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(self, function(_, root)
@@ -467,9 +421,7 @@ function UI.Refresh()
   local rows = Rows()
   win.list:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
   win.empty:SetShown(#rows == 0)
-  for _, b in ipairs(win.pills) do
-    if b.key == state.filter then b:LockHighlight() else b:UnlockHighlight() end
-  end
+  win.kinds:Select(state.filter)
   win.sources:SetShown(next(ns.db.imported) ~= nil)
 end
 
