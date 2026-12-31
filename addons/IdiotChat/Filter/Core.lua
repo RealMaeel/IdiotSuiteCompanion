@@ -182,6 +182,8 @@ end
 function ns.ApplyKnown(e)
   local cls, who = ns.KnownVerdict(e.raw)
   if not cls then return false end
+  -- the LLM may have settled "getting head" as a joke; next to talk about the buff it isn't one
+  if who == "llm" and cls == "junk" and e.plainWords then return false end
   local reasons = { { "known:" .. who, 0 } }
   if cls == "junk" then
     -- the LLM alone never fully hides trade posts, links, group calls or questions; you can
