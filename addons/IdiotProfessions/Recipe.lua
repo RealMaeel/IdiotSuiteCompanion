@@ -231,7 +231,7 @@ function ns.RefreshRecipe()
     local left = p and ns.PlanLeft(p)
     if left and planned == times then times = left end    -- crafting one counts the number down
     planned = left
-    if IdiotStashDB.panel and info and ns.planning then
+    if IdiotStashDB.panel and info and ns.planning and ns.GuideOn() then
         if panel then panel:Hide() end
         if not ns.DockGuide(form:GetParent()) then ns.TellNoRoom() end
         return
@@ -247,6 +247,7 @@ function ns.RefreshRecipe()
     panel.count:SetText("To make " .. times)
     panel.less:SetEnabled(times > 1)
     panel.plan:SetShown(#needs > 0)
+    panel.swap:SetShown(ns.GuideOn())
     panel.plan:SetText(not p and "Start plan" or left ~= times and "Update plan" or "Show plan")
     local y = 60
     for i, m in ipairs(needs) do

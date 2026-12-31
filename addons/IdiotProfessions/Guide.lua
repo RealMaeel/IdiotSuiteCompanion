@@ -326,8 +326,17 @@ local function Refresh(win, line)
     Draw(win)
 end
 
+-- The guide can be switched off as a part of the addon; what is saved stays
+function ns.GuideOn() return IdiotStashDB.guide ~= false end
+
 -- Works the route out again; in a fight it waits
 function ns.RefreshGuide()
+    if not ns.GuideOn() then
+        ns.planning = false
+        if docked then docked:Hide() end
+        if free then free:Hide() end
+        return
+    end
     if InCombatLockdown and InCombatLockdown() then return end
     if docked and docked:IsVisible() then Refresh(docked, ns.OpenLine()) end
     if free and free:IsShown() then Refresh(free, free.chosen or free.line) end
@@ -354,6 +363,10 @@ function ns.CloseGuidePanel()
 end
 
 function ns.ToggleGuide()
+    if not ns.GuideOn() then
+        if IdiotSuiteButton and IdiotSuiteButton.SayOff then return IdiotSuiteButton.SayOff("Profession leveling guide") end
+        return ns.Print("the profession leveling guide is turned off.")
+    end
     free = free or Build()
     ns.guide = free
     free:SetShown(not free:IsShown())

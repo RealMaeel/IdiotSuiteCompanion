@@ -162,6 +162,7 @@ end
 
 function ns.RefreshWindow()
     if not win or not win:IsShown() then return end
+    win.level:SetShown(ns.GuideOn())
     local found, all = ns.Search(win.search:GetText() or "")
     for i, it in ipairs(found) do
         local r = Row(i)

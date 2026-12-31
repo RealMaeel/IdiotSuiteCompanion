@@ -514,6 +514,26 @@ ns.RefreshGuide()
 check("guide: no profession", GuideText(ns.guide):find("^No profession yet") ~= nil, GuideText(ns.guide))
 SlashCmdList.IDIOTSTASH("level")
 check("guide: and closed again", not ns.guide:IsShown())
+-- switched off as a part
+SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
+SlashCmdList.IDIOTSTASH("level")
+form:Init({ recipeID = 100, learned = true })
+ns.panel.swap:_OnClick()
+check("guide off: both were open", ns.guide:IsShown() and ns.guidePanel:IsShown())
+IdiotStashDB.guide = false
+local route, worked = ns.Route, 0
+ns.Route = function(...) worked = worked + 1; return route(...) end
+ns.NotifySoon(); Settle()
+check("guide off: both close and the recipe is back", not ns.guide:IsShown() and not ns.guidePanel:IsShown() and ns.panel:IsShown())
+check("guide off: no button on the recipe panel", not ns.panel.swap:IsShown())
+SlashCmdList.IDIOTSTASH("level")
+check("guide off: the command opens nothing, and nothing is worked out", not ns.guide:IsShown() and worked == 0)
+SlashCmdList.IDIOTSTASH("silk")
+check("guide off: no button in the window", ns.win:IsShown() and not ns.win.level:IsShown())
+IdiotStashDB.guide, ns.Route = nil, route
+ns.NotifySoon(); Settle()
+check("guide on again: the buttons are back", ns.panel.swap:IsShown() and ns.win.level:IsShown())
+ns.win:Hide()
 -- the real data: every profession gets a whole route
 LEARNED = {}
 for line in pairs(ns.SkillData) do
