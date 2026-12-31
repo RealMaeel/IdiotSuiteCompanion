@@ -207,6 +207,15 @@ def test_nothing_is_asked_until_a_model_did_well(world, monkeypatch):
     assert world[0].module("guide").inactive_reason(world[0].ctx) == "Not in use yet."
 
 
+@pytest.mark.parametrize("said, kind", [
+    ("too hard for a caster", "caster"), ("I die as a mage", "caster"), ("too hard for melee", "melee"), ("no way as a rogue", "melee"),
+    ("the casters here kill me", "hard"), ("too hard for a mage or a warrior", "hard"), ("too hard for my paladin", "hard"),
+    ("way too strong", "hard")])
+def test_too_hard_for_whom(monkeypatch, said, kind):
+    monkeypatch.setattr(G.W, "chat", lambda *a, **k: {"kind": "hard"})
+    assert G.W.read({}, {"step": "Kill 8 Rats", "said": said}) == kind
+
+
 def test_typed_notes_are_read_once(world, monkeypatch):
     eng, sv, out, _, _ = world
     asked, out = [], out.with_name("GuideFixes.lua")

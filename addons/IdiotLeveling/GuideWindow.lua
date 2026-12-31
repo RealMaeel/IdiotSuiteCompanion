@@ -466,7 +466,14 @@ local function StepMenu(owner, line)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return AskNote(line) end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("What's wrong with this step?")
-        for _, kind in ipairs(L.Choices(line)) do root:CreateButton(L.WORDS[kind], function() L.Say(kind, L.About(line)) end) end
+        for _, kind in ipairs(L.Choices(line)) do
+            if kind == "hard" then
+                local more = root:CreateButton("Too hard")
+                for _, how in ipairs(L.HARD) do more:CreateButton(L.WORDS[how], function() L.Say(how, L.About(line)) end) end
+            else
+                root:CreateButton(L.WORDS[kind], function() L.Say(kind, L.About(line)) end)
+            end
+        end
         root:CreateButton("Something else...", function() AskNote(line) end)
         if L.last then
             root:CreateDivider()

@@ -13,6 +13,7 @@ READY = False    # off until a model has done well in tests/try_guide_words_llm.
 KINDS = {"where": "the monster, item or person isn't at the place the guide shows, or is somewhere else",
          "here": "the player found it and is standing right at it now",
          "hard": "the fight is too difficult or deadly, needs a group or a higher level",
+         "buffs": "the fight is fine or easy with world buffs, such as Rallying Cry, Warchief's Blessing or Songflower",
          "long": "it can be done but costs too much time: a rare drop, few of them, a long walk, crowded",
          "done": "the player has already finished this step or handed it in",
          "skip": "the player doesn't want to do it, without saying why",
@@ -26,10 +27,16 @@ Examples:
 "found him, right where im standing" here
 "got wrecked three times" hard
 "these are elites" hard
+"no way a mage can do this" hard
+"easy once i had world buffs" buffs
 "been at it for half an hour and only one dropped" long
 "i turned this in yesterday" done
 "not interested" skip
 "what does this item do" other""")
+# "Too hard" for whom: said outright, so no model has to guess. Paladins, shamans, druids and hunters can be either.
+_WHO = r"\b(?:for|as|on|a|my) (?:a |an |any |my |us |me as a )?(?:squishy |low |lowbie )?"
+_CASTER = re.compile(_WHO + r"(?:casters?|clothies|clothie|mages?|warlocks?|locks?|priests?)\b", re.I)
+_MELEE = re.compile(_WHO + r"(?:melee|warriors?|rogues?)\b", re.I)
 SCHEMA = {"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string", "enum": list(KINDS)}}}
 
 
@@ -49,8 +56,12 @@ def waiting(notes):
 
 
 def read(llm, n):
-    """Which kind the note is."""
+    """Which entry of the menu the note means, or "other"."""
     kind = chat(llm, SYSTEM, f"Step: {n['step']}\nNote: \"{n['said']}\"", SCHEMA).get("kind")
     if kind not in KINDS:
         raise ValueError("The model didn't choose one of the kinds.")
+    if kind == "hard":
+        caster, melee = _CASTER.search(n["said"]), _MELEE.search(n["said"])
+        if bool(caster) != bool(melee):
+            return "caster" if caster else "melee"
     return kind

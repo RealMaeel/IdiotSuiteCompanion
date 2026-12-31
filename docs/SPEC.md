@@ -223,9 +223,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   holds what was chosen, and an unset chat follows the run mode. The run mode is for everything else; "Only when I click Run now" goes for the LLM too.
   A part only uses the LLM where it learns or decides something the rest can't calculate.
 - **What's wrong with a step** (Idiot Leveling): each step in the next-stop box has a "..." menu: it isn't here, it's here where I stand, too hard
-  alone (comes back two levels later), takes too long, already done, leave it out. The addon corrects the route at once, for the account's other
+  (at this level, for a caster, for melee, or fine with world buffs), takes too long, already done, leave it out. The addon corrects the route at once, for the account's other
   characters too where it's a fact about the quest, and the last pick can be undone in the same menu; "Bring back" in the guide window takes all of
-  them back. "Something else..." takes a typed note. The companion's local LLM (`modules/guide_words.py`) sorts it into one of those entries or none,
+  them back. A quest that's too hard comes back two levels later; said for casters or melee it only goes for characters of that kind. One that's fine
+  with world buffs is in the route from the level it was said at while such a buff lasts another five minutes, and its step names the buff. "Something else..." takes a typed note. The companion's local LLM (`modules/guide_words.py`) sorts it into one of those entries or none,
   after a /reload, and the addon applies it at the next login or /reload and says how it was read. `tests/try_guide_words_llm.py` scores a model.
 - **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the

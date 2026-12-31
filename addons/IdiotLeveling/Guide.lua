@@ -283,6 +283,9 @@ end
 local ICONS = {}
 for kind, file in pairs(ns.SIGNS) do ICONS[kind] = "|T" .. file .. ":14:14:0:0:64:64:5:59:5:59|t " end
 
+-- a quest that is only in the route because of a world buff says so
+local function Buffed(q) return q.buff and (" (OK with %s)"):format(q.buff) or "" end
+
 -- What to do at a stop: { { kind = "finish" | "start" | "work", text, count = "1/3", icon } }
 -- counting: with a count, the text leaves out how many ("1/3" already says it)
 function G.StopLines(stop, counting)
@@ -293,7 +296,7 @@ function G.StopLines(stop, counting)
         if not new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
     end
     for _, a in ipairs(stop.start) do
-        out[#out + 1] = { kind = "start", text = a.q.name .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or ""), who = a.at.who, q = a.q, at = a.at }
+        out[#out + 1] = { kind = "start", text = a.q.name .. (a.to and (" (for %s)"):format(G.ZoneName(a.to)) or "") .. Buffed(a.q), who = a.at.who, q = a.q, at = a.at }
     end
     for _, a in ipairs(stop.finish) do                                  -- taken a few steps away
         if new[a.q.id] then out[#out + 1] = { kind = "finish", text = a.q.name, who = a.at.who, q = a.q, at = a.at } end
@@ -308,6 +311,7 @@ function G.StopLines(stop, counting)
             text = "Pick up " .. n .. (w.itemName or "?") .. " from " .. (w.from and w.from ~= w.itemName and w.from or "the ground")
         elseif w.kind == "go" then text = (w.slow and "Follow the quest: " or "Go here for ") .. a.q.name
         else text = "Use " .. n .. w.name end
+        text = text .. Buffed(a.q)
         if a.at.learned then text = text .. " (where you found it before)" end
         out[#out + 1] = { kind = "work", text = text, quest = a.q.name, count = count, q = a.q, i = a.i, at = a.at, icon = ICONS[w.kind == "kill" and w.itemName and "loot" or w.kind == "go" and w.slow and "escort" or w.kind] }
     end
@@ -315,7 +319,7 @@ function G.StopLines(stop, counting)
 end
 
 -- Why quests of a zone aren't in the route: { { text, { quest, ... } }, ... }
-local OUT = { { "skipped", "You skipped" }, { "hard", "Too hard alone, you said" }, { "long", "Take too long, you said" }, { "where", "Not where the guide thought, you said" },
+local OUT = { { "skipped", "You skipped" }, { "hard", "Too hard at this level, you said" }, { "buffs", "Fine with world buffs, you said" }, { "long", "Take too long, you said" }, { "where", "Not where the guide thought, you said" },
               { "learned", "You dropped them before" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
               { "handin", "Ready to hand in, when you're in that zone" }, { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
               { "item", "Start from an item a mob may drop" }, { "odd", "Need things to buy, make or find" }, { "group", "Only with a group" } }
@@ -325,7 +329,8 @@ function G.LeftOut(plan, stay)
         local list = by[o[1]]
         if list then
             local names = {}
-            for i, q in ipairs(list) do names[i] = q.name .. (o[1] == "handin" and " (" .. G.ZoneName(q.finish[1].zone) .. ")" or o[1] == "later" and (" (from level %d)"):format(q.fromLevel) or "") end
+            for i, q in ipairs(list) do names[i] = q.name .. (o[1] == "handin" and " (" .. G.ZoneName(q.finish[1].zone) .. ")" or o[1] == "later" and (" (from level %d)"):format(q.fromLevel)
+                or (o[1] == "hard" or o[1] == "buffs") and q.back and (" (from level %d)"):format(q.back) or "") end
             out[#out + 1] = { o[2], names }
         end
     end

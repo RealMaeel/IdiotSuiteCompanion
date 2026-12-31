@@ -167,6 +167,7 @@ do
   check("the last word can be taken back", Line(4, "work") and #G.plan.quests[4].work[1].spots == 1)
   Say("hard", 4)
   check("too hard: put aside", Why(4) == "hard" and L.Mine()[4].hard == 14)
+  check("with the level it comes back at", (function() for _, o in ipairs(G.LeftOut(G.plan, G.plan.stays[1])) do if o[1]:find("Too hard", 1, true) then return o[2][1] end end end)() == "Quest 4 (from level 16)")
   T.me.level = 16; Plan()
   check("until two levels later", Line(4, "work"))
   T.me.level = 14; Plan()
@@ -174,6 +175,64 @@ do
   check("other characters learn it too", Why(4) == "hard" and not next(G.Mine().skip or {}))
   who = "Player-1-9"; T.log = { [4] = true }; L.TakeBack(); G.Replan(); T.Settle()
   check("all of it can be taken back", Line(4, "work") and L.HowMany() == 0)
+
+  -- too hard for one kind of character
+  local style = G.plan.me.style
+  local other = style == "caster" and "melee" or "caster"
+  Say(other, 4)
+  check("too hard for the other kind: it stays for this one", Line(4, "work") and L.HowMany() == 1)
+  local Me = ns.Route.Me
+  ns.Route.Me = function(...) local me = Me(...); me.style = other; return me end
+  who = "Player-1-8"; T.log = {}; Plan()
+  check("and the other kind leaves it out", Why(4) == "hard")
+  T.me.level = 16; Plan()
+  check("until two levels later as well", Line(4, "work"))
+  T.me.level, ns.Route.Me = 14, Me
+  who = "Player-1-9"; T.log = { [4] = true }; Plan()
+  Say(style, 4)
+  check("too hard for this kind", Why(4) == "hard")
+  L.Undo(); T.Settle()
+  check("undo goes back to what was said before", L.Mine()[4].style == other and Line(4, "work"))
+  L.TakeBack(); G.Replan(); T.Settle()
+
+  -- world buffs
+  local After, auras, now = C_Timer.After, {}, 5000
+  local Time = GetTime
+  GetTime = function() return now end
+  C_Timer.After = function(s, fn) if s < 100 then After(s, fn) end end
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i) return auras[i] end }
+  local function Buffs(...) auras = { ... }; T.Fire("UNIT_AURA", "player"); T.Settle() end
+  local cry = { name = "Rallying Cry of the Dragonslayer", spellId = 1, expirationTime = now + 7200 }
+  Say("buffs", 4)
+  check("fine with world buffs: out without one", Why(4) == "buffs", Why(4))
+  Buffs({ name = "Mark of the Wild", spellId = 1126, expirationTime = now + 1800 })
+  check("another buff doesn't count", Why(4) == "buffs")
+  Buffs({ name = "Mark of the Wild", spellId = 1126 }, cry)
+  check("back with one, and it says why", Line(4, "work") and Line(4, "work").text:find("OK with Rallying Cry", 1, true) and T.said:find("in your route now", 1, true), T.said)
+  InCombatLockdown = function() return true end
+  Buffs()
+  check("nothing changes in combat", Line(4, "work"))
+  InCombatLockdown = nil
+  T.Fire("PLAYER_REGEN_ENABLED"); T.Settle()
+  check("the buff is gone: out again", Why(4) == "buffs")
+  Buffs({ name = "In another language", spellId = 16609, expirationTime = now + 60 })
+  check("one that is about to run out doesn't count", Why(4) == "buffs")
+  issecretvalue = function(v) return v == "hidden" end
+  Buffs({ name = "hidden", spellId = "hidden" })
+  check("hidden buffs are no error", Why(4) == "buffs")
+  issecretvalue = nil
+  Buffs({ name = "In another language", spellId = 16609, expirationTime = now + 3600 })
+  check("a buff is known by its spell too", Line(4, "work"))
+  T.me.level, who, T.log = 12, "Player-1-8", {}; Plan()
+  check("a lower character isn't sent there, buff or not", not Line(4, "work"))
+  T.me.level = 14; Plan()
+  check("another one of that level is", Line(4, "work"))
+  who, T.log = "Player-1-9", { [4] = true }; Plan()
+  Say("hard", 4)
+  check("too hard with the buff: out all the same", Why(4) == "hard" and not L.Mine()[4].buffs)
+  auras = {}; L.TakeBack(); G.Replan(); T.Settle()
+  L.Buff(); GetTime, C_Timer.After, C_UnitAuras, T.said = Time, After, nil, nil
+
   T.me.x, T.me.y = 0.05, 0.95
   Say("here", 4)
   local l = Line(4, "work")
@@ -196,16 +255,23 @@ do
 
   -- the menu and the note window
   local menu, box = {}, nil
-  local root = { CreateTitle = function() end, CreateDivider = function() end, CreateButton = function(_, text, fn) menu[#menu + 1] = { text = text, fn = fn } end }
-  MenuUtil = { CreateContextMenu = function(_, fn) menu = {}; fn(nil, root) end }
+  local function Sub(list)
+    return { CreateTitle = function() end, CreateDivider = function() end, CreateButton = function(_, text, fn)
+      local more = {}; list[#list + 1] = { text = text, fn = fn, more = more }; return Sub(more) end }
+  end
+  MenuUtil = { CreateContextMenu = function(_, fn) menu = {}; fn(nil, Sub(menu)) end }
   local make = IdiotSuiteStyle.Window
   IdiotSuiteStyle.Window = function(o) local w = make(o); if o.title == "" then box = w end return w end
   G.SetTracker(true); T.Settle()
   local row
   for _, r in ipairs(box.rows) do if r.shown and r.step then row = row or r end end
+  for _, r in ipairs(box.rows) do if r.shown and r.step and r.step.kind == "work" then row = r end end
   local step = row.step
   row.menu.scripts.OnClick()
   check("each step has its menu", row.menu.shown and menu[1].text == "It isn't here" and menu[#menu].text == "Something else...", #menu)
+  local hard
+  for _, m in ipairs(menu) do if m.text == "Too hard" then hard = m.more end end
+  check("too hard has its own choices", hard and #hard == 4 and hard[1].text == "Too hard at this level" and hard[4].text == "Fine with world buffs")
   menu[#menu].fn()
   local ask = IdiotLevelingNote
   check("with a line for other words", ask.shown and ask.step.text == step.text)

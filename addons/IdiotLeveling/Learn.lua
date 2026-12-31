@@ -209,10 +209,65 @@ function Forget(q, side, places)
     end
 end
 
+-- World buffs, by spell. Their names count too: a buff can come from another spell of the same name.
+local WORLD = { { "Rallying Cry of the Dragonslayer", 22888, 355363 }, { "Warchief's Blessing", 16609, 355366 }, { "Might of Stormwind", 460939, 460940 },
+                { "Songflower Serenade", 15366 }, { "Spirit of Zandalar", 24425, 355365 }, { "Fengus' Ferocity", 22817 }, { "Mol'dar's Moxie", 22818 },
+                { "Slip'kik's Savvy", 22820 }, { nil, 23735, 23736, 23737, 23738, 23766, 23767, 23768, 23769 } }     -- the last: Sayge's fortunes
+L.LASTS = 300             -- seconds a world buff has to last, or it's no use for a quest any more
+local isWorld, buff
+local had                 -- was there one when the route was made?
+local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) end
+
+-- The name of a world buff on this character, or nil, and how long it still counts. In combat the game may hide buffs: it stays what it was.
+function L.Buff()
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) or InCombatLockdown and InCombatLockdown() then return buff end
+    if not isWorld then
+        isWorld = {}
+        for _, w in ipairs(WORLD) do
+            if w[1] then isWorld[w[1]] = true end
+            for i = 2, 9 do
+                local name = w[i] and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(w[i])
+                if w[i] then isWorld[w[i]] = true end
+                if name then isWorld[name] = true end
+            end
+        end
+    end
+    local found, left = nil, 0
+    for i = 1, 60 do
+        local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+        if not a then break end
+        if not (Secret(a.name) or Secret(a.spellId) or Secret(a.expirationTime)) and (isWorld[a.name] or isWorld[a.spellId]) then
+            local lasts = (a.expirationTime or 0) > 0 and a.expirationTime - GetTime() - L.LASTS or 86400
+            if lasts > left then found, left = a.name, lasts end
+        end
+    end
+    buff = found
+    return found, left
+end
+
+-- What was said about how hard it is, for the character that plays now: put aside, or fine with the world buff it has
+local function TooHard(plan, q, mine, others)
+    local level, is, ok = UnitLevel("player"), nil, nil
+    local function Counts(rec) return rec.hard and level < rec.hard + L.STRONGER and (not rec.style or rec.style == plan.me.style) end
+    if mine and Counts(mine) then others = { mine } end                  -- its own word goes first
+    for _, rec in ipairs(others) do
+        if Counts(rec) then
+            is, q.back = true, math.max(q.back or 0, rec.hard + L.STRONGER)
+            ok = ok or rec.buffs and level >= rec.hard
+        end
+    end
+    if not is then return end
+    plan.buffed = plan.buffed or ok
+    q.buff = ok and L.Buff() or nil
+    if ok then had = q.buff and true or false end
+    if not q.buff then q.aside = ok and "buffs" or "hard" end
+end
+
 -- Changes what was read from the quest data. Every correction has to fit that data, or it isn't used.
 function L.Apply(plan)
-    local did, left, slow, long = {}, {}, 0, {}
-    for _, q in pairs(plan.quests) do q.aside, q.did = nil, nil end
+    local did, left, slow, long, hard = {}, {}, 0, {}, {}
+    for _, q in pairs(plan.quests) do q.aside, q.did, q.buff, q.back = nil, nil, nil, nil end
+    plan.buffed = nil
     local me = UnitGUID("player") or "?"
     for guid, list in pairs(IdiotPrepDB.learn or {}) do
         for id, rec in pairs(list) do
@@ -226,7 +281,7 @@ function L.Apply(plan)
             if rec.dropped then left[id] = (left[id] or 0) + 1 end
             if q then
                 -- what the player said about it
-                if rec.hard and UnitLevel("player") < rec.hard + L.STRONGER then q.aside = "hard" end
+                if rec.hard then hard[id] = hard[id] or {}; table.insert(hard[id], rec) end
                 if rec.long then long[id] = guid == me and "me" or long[id] or "other" end
                 if guid == me then q.did = rec.did end
                 for side, places in pairs(rec.bad or {}) do Forget(q, side, places) end
@@ -243,6 +298,7 @@ function L.Apply(plan)
             end
         end
     end
+    for id, list in pairs(hard) do TooHard(plan, plan.quests[id], (IdiotPrepDB.learn[me] or {})[id], list) end
     local before = {}         -- quests that open others are never left out
     for _, q in pairs(plan.quests) do
         for _, ids in ipairs({ q.single or {}, q.all or {}, { q.from }, { q.parent } }) do for _, id in ipairs(ids) do before[math.abs(id)] = true end end
@@ -268,10 +324,14 @@ end
 ---------------------------------------------------------------------------------------------- what the player says
 
 L.STRONGER = 2            -- a quest that was too hard comes back this many levels later
-L.WORDS = { where = "It isn't here", here = "It's here, where I stand", hard = "Too hard alone", long = "Takes too long", done = "Already done", skip = "Leave it out" }
+L.WORDS = { where = "It isn't here", here = "It's here, where I stand", hard = "Too hard at this level",
+            caster = "Too hard for a caster at this level", melee = "Too hard for melee at this level", buffs = "Fine with world buffs", long = "Takes too long", done = "Already done", skip = "Leave it out" }
+L.HARD = { "hard", "caster", "melee", "buffs" }                          -- one entry of the menu, with these behind it
+local HARD = { hard = true, caster = true, melee = true, buffs = true }
 local ORDER = { "where", "here", "hard", "long", "done", "skip" }
 local ANSWER = { where = "the guide won't send you to that place for it again", here = "the guide knows this place now",
-                 hard = "it comes back in 2 levels", long = "the guide leaves it out", done = "the guide goes on without it",
+                 hard = "it comes back in 2 levels", caster = "your casters get it 2 levels later", melee = "your melee characters get it 2 levels later",
+                 buffs = "it's in your route while you have a world buff, or from 2 levels later on", long = "the guide leaves it out", done = "the guide goes on without it",
                  skip = "the guide leaves it out" }
 
 -- what can be said about a line of a stop
@@ -300,14 +360,18 @@ function L.Say(kind, about)
     end
     if kind == "here" and not (w and about.here) then return false end
     -- the only giver there is, or something that's no work at all: all that's left is to leave it out
-    local only = kind == "where" and not w and #(q[about.side] or {}) <= 1 or (kind == "hard" or kind == "long" or kind == "done") and not w
+    local only = kind == "where" and not w and #(q[about.side] or {}) <= 1 or (HARD[kind] or kind == "long" or kind == "done") and not w
     if kind == "skip" or only then
         mine.skip = mine.skip or {}
         mine.skip[q.id], undo.skip = true, true
         plan.skip = mine.skip
     else
         rec = Note(q)
-        if kind == "hard" then rec.hard = UnitLevel("player")
+        if HARD[kind] then
+            undo.was = { rec.hard, rec.style, rec.buffs }
+            -- "fine with world buffs" goes with who it was too hard for, if that's this kind of character
+            if kind ~= "buffs" then rec.style = kind ~= "hard" and kind or nil elseif rec.style ~= plan.me.style then rec.style = nil end
+            rec.hard, rec.buffs = UnitLevel("player"), kind == "buffs" or nil
         elseif kind == "long" then rec.long = true
         elseif kind == "done" then rec.did = rec.did or {}; rec.did[about.side] = true
         elseif kind == "here" then
@@ -333,11 +397,12 @@ function L.Undo()
     local rec = L.Mine()[u.id]
     if u.skip then ns.Guide.Mine().skip[u.id] = nil
     elseif rec then
+        if u.was then rec.hard, rec.style, rec.buffs = u.was[1], u.was[2], u.was[3] end
         local key = ({ where = "bad", here = "spots", done = "did" })[u.kind]
         if key and rec[key] then
             if u.kind == "where" and #(rec.bad[u.side] or {}) > 1 then table.remove(rec.bad[u.side]) else rec[key][u.side] = nil end
             if not next(rec[key]) then rec[key] = nil end
-        else rec[u.kind] = nil end
+        elseif not u.was then rec[u.kind] = nil end
         if not (L.Said(rec) or rec.spots or rec.out or rec.dropped) then L.Mine()[u.id] = nil end
     end
     if ns.Guide.base then ns.Guide.base.stale = true end                 -- places that were taken away have to be read again
@@ -349,7 +414,7 @@ function L.HowMany() local n = 0; for _, rec in pairs(L.Mine()) do if L.Said(rec
 function L.TakeBack()
     if L.HowMany() == 0 then return end
     for id, rec in pairs(L.Mine()) do
-        rec.hard, rec.long, rec.bad, rec.did = nil, nil, nil, nil
+        rec.hard, rec.style, rec.buffs, rec.long, rec.bad, rec.did = nil, nil, nil, nil, nil, nil
         if not (rec.spots or rec.out or rec.dropped) then L.Mine()[id] = nil end
     end
     L.last = nil
@@ -397,6 +462,28 @@ function L.About(line)
     return { id = line.q.id, side = line.kind == "work" and line.i or line.kind, zone = line.at.area, mx = line.at.mx, my = line.at.my, learned = line.at.learned,
              here = zone and { zone = zone, mx = x, my = y } or nil }
 end
+
+-- A world buff came or went: quests that are only fine with one come into the route, or leave it
+local looking, due
+local function BuffsChanged()
+    looking = false
+    local plan = Plan()
+    if not plan or not plan.buffed then return end
+    if InCombatLockdown and InCombatLockdown() then return end           -- looked at again after the fight
+    local now, left = L.Buff()
+    if now and not due then due = true; C_Timer.After(left + 1, function() due = false; L.LookSoon() end) end
+    if (now and true or false) == had then return end
+    had = now and true or false
+    if now then ns.Print(now .. ": quests you called fine with world buffs are in your route now.") end
+    ns.Guide.Replan()
+end
+function L.LookSoon()
+    if looking then return end
+    looking = true
+    C_Timer.After(1, BuffsChanged)
+end
+ns.On("UNIT_AURA", function(unit) if unit == "player" and ns.Guide.plan and ns.Guide.plan.buffed then L.LookSoon() end end)
+ns.On("PLAYER_REGEN_ENABLED", function() if ns.Guide.plan and ns.Guide.plan.buffed then L.LookSoon() end end)
 
 ns.On("QUEST_ACCEPTED", Accepted)
 ns.On("QUEST_TURNED_IN", HandedIn)
