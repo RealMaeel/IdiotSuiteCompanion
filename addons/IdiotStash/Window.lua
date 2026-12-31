@@ -15,13 +15,15 @@ function ns.Search(text)
         if c.realm == realm and c.faction == faction then
             for id in pairs(c.bags) do ids[id] = true end
             for id in pairs(c.bank or {}) do ids[id] = true end
+            for id in pairs(c.mail or {}) do ids[id] = true end
         end
     end
     for id in pairs(ids) do
         local name = IdiotStashDB.names[id] or ns.ItemName(id)
         if name:lower():find(text, 1, true) then
             local who, me, total = {}, IdiotStashDB.chars[mine], 0
-            local own = me and (me.bags[id] or 0) + (me.bank and me.bank[id] or 0) or 0
+            local own = me and (me.bags[id] or 0) + (me.bank and me.bank[id] or 0)
+                + (me.mail and me.mail[id] or 0) or 0
             if own > 0 then who[1], total = "You " .. own, own end
             for _, c in ipairs(ns.Others(id)) do
                 who[#who + 1], total = c.name .. " " .. c.total, total + c.total
@@ -156,7 +158,12 @@ local function Build()
     win.hint:SetWidth(W - 60)
     win.chars = Text(win)
     win.chars:SetPoint("BOTTOMLEFT", 14, 40)
-    win.chars:SetWidth(W - 30)
+    win.chars:SetWidth(W - 150)
+    win.plan = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    win.plan:SetSize(110, 22)
+    win.plan:SetPoint("BOTTOMRIGHT", -12, 44)
+    win.plan:SetText("Shopping plan")
+    win.plan:SetScript("OnClick", function() ns.TogglePlan() end)
     Check("Characters in item tooltips", "tooltip"):SetPoint("BOTTOMLEFT", 10, 10)
     Check("Vendors in tooltips", "vendors"):SetPoint("BOTTOMLEFT", 190, 10)
     Check("Panel at recipes", "panel"):SetPoint("BOTTOMLEFT", 335, 10)
@@ -211,6 +218,7 @@ local function Forget(name)
     for guid, c in pairs(IdiotStashDB.chars) do
         if guid ~= UnitGUID("player") and (c.name or ""):lower() == name then
             IdiotStashDB.chars[guid] = nil
+            ns.EndPlansOf(guid)
             ns.Print("forgot " .. c.name .. ".")
             ns.NotifySoon()
             return
@@ -224,6 +232,7 @@ SlashCmdList.IDIOTSTASH = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     local name = msg:match("^forget%s+(.+)$")
     if name then return Forget(name) end
+    if msg == "plan" then return ns.TogglePlan() end
     if not win then Build() end
     ns.leveling = msg == "level"
     if ns.leveling then

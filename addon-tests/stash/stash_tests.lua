@@ -47,7 +47,7 @@ UIParent, GameTooltip, ItemRefTooltip, DEFAULT_CHAT_FRAME, MerchantFrame = Obj()
 MerchantFrame:Hide()
 UISpecialFrames, SlashCmdList, tinsert = {}, {}, table.insert
 IsShiftKeyDown = function() return false end
-hooksecurefunc = function(t, k, f) local old = t[k]; t[k] = function(...) old(...); f(...) end end
+hooksecurefunc = function(t, k, f) if type(t) == "string" then t, k, f = _G, t, k end; local old = t[k]; t[k] = function(...) old(...); f(...) end end
 local later = {}
 C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
 local function Settle() local n = 0; while #later > 0 do n = n + 1; assert(n < 200, "never settles"); table.remove(later, 1)() end end
@@ -82,7 +82,7 @@ local TABS = { 6 }
 C_Bank = { FetchPurchasedBankTabIDs = function() return TABS end }
 local function Held(id, from, to)
   local n = 0
-  for b = from, to do for _, it in ipairs(BAGS[b] or {}) do if it[1] == id then n = n + it[2] end end end
+  for b = from, to do for _, it in pairs(BAGS[b] or {}) do if type(it) == "table" and it[1] == id then n = n + it[2] end end end
   return n
 end
 local requested = 0
@@ -126,8 +126,46 @@ C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = fu
 local post
 TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end }
 
+-- the mailbox: INBOX = { { cod = n, { id, count }, ... }, ... }; attachments are { id, count, bag, slot }
+local INBOX, HIDDEN, ATTACHED, CURSOR = {}, 0, {}, nil
+MailFrame, SendMailFrame, SendMailNameEditBox = Obj(), Obj(), Obj()
+SendMailFrame:Hide()
+MailFrameTab_OnClick = function(_, tab) SendMailFrame:SetShown(tab == 2) end
+InCombatLockdown = function() return false end
+GetInboxNumItems = function() return #INBOX, #INBOX + HIDDEN end
+GetInboxHeaderInfo = function(i) return 1, 1, "x", "y", 0, INBOX[i].cod or 0 end
+GetInboxItem = function(i, s) local it = INBOX[i][s]; if it then return NAMES[it[1]], it[1], 1, it[2] end end
+GetSendMailItem = function(i) local it = ATTACHED[i]; if it then return NAMES[it[1]], it[1], 1, it[2] end end
+SendMail = function() end
+ClearCursor = function() CURSOR = nil end
+C_Container.GetContainerNumFreeSlots = function() return 5, 0 end
+local info = C_Container.GetContainerItemInfo
+C_Container.GetContainerItemInfo = function(b, s)
+  local it = info(b, s)
+  if type(it) == "table" then it.isLocked = BAGS[b][s].locked end
+  return it
+end
+C_Container.PickupContainerItem = function(b, s)
+  if CURSOR and CURSOR.split then                         -- arrives a moment later, both ends locked until then
+    local from, n = CURSOR.from, CURSOR.split
+    BAGS[b] = BAGS[b] or {}
+    from.locked = true
+    later[#later + 1] = function() from[2] = from[2] - n; from.locked = nil; BAGS[b][s] = { from[1], n } end
+    CURSOR = nil
+  else
+    CURSOR = { from = BAGS[b][s] }
+  end
+end
+C_Container.SplitContainerItem = function(b, s, n) CURSOR = { from = BAGS[b][s], split = n } end
+ClickSendMailItemButton = function()
+  assert(CURSOR and not CURSOR.split, "a split stack straight into the mail")
+  CURSOR.from.locked = true
+  ATTACHED[#ATTACHED + 1] = CURSOR.from
+  CURSOR = nil
+end
+
 local ns = {}
-for _, file in ipairs({ "Core", "Vendors", "RecipeData", "Learn", "Path", "Recipe", "Leveling", "Window" }) do
+for _, file in ipairs({ "Core", "Vendors", "RecipeData", "Learn", "Path", "Recipe", "Mail", "Plan", "Leveling", "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotStash", ns)
 end
 local ev = frames[1]
@@ -444,8 +482,153 @@ ns.win.checks[3]:Click(); Settle()
 check("panel can be turned off", not IdiotStashDB.panel and not ns.panel:IsShown())
 form:Init({ recipeID = 100 })
 check("and stays off", not ns.panel:IsShown())
+IdiotStashDB.panel = true
+
+---------------------------------------------------------------- the shopping plan
+local function PlanText()
+  local t = {}
+  for _, r in ipairs(ns.planWin.rows) do if r:IsShown() then t[#t + 1] = r.text:GetText() end end
+  return (table.concat(t, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+local function Has(name, text)
+  local got = PlanText()
+  check(name, got:find(text, 1, true) ~= nil, got)
+end
+local function Mail(e) ns.mailEvents:_OnEvent(e); Settle() end
+local casts = 0
+local function Craft(spell) casts = casts + 1; ns.planEvents:_OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast" .. casts, spell); Settle() end
+local said = {}
+function DEFAULT_CHAT_FRAME.AddMessage(_, t) said[#said + 1] = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+local function Enter(who, bags)                           -- log in to someone, their bags stay theirs
+  said, ns.reminded, ns.mailOpen = {}, nil, false
+  Login(who, bags)
+  ns.planEvents:_OnEvent("PLAYER_ENTERING_WORLD", true, false); Settle()
+end
+-- sends what is attached, the way the game does it
+local function Send(to)
+  SendMail(to)
+  for _, it in ipairs(ATTACHED) do
+    for _, bag in pairs(BAGS) do for s, x in pairs(bag) do if x == it then bag[s] = nil end end end
+  end
+  ATTACHED = {}
+  Mail("MAIL_SEND_SUCCESS"); Fire("BAG_UPDATE_DELAYED"); Settle()
+end
+Orc.realm = "Elsewhere"
+IdiotStashDB.chars["P-2"].bags, IdiotStashDB.chars["P-2"].bank = {}, {}
+-- five widgets of 4 silk each: Pim has enough for three, Tess for two and some to spare
+local Tess = { guid = "P-5", first = "Tess", last = "Vale", realm = "Testrealm", faction = "Alliance" }
+RECIPES[200] = { reagentSlotSchematics = { Slot(1, 4) } }
+local miraBags, pimBags, tessBags = { [0] = {} }, { [0] = { { 1, 12 } } }, { [0] = { { 1, 7 }, { 1, 3 } } }
+Login(Bank, pimBags)
+Login(Tess, tessBags)
+Enter(Mira, miraBags)
+check("plan: quiet at login without one", #said == 0, said[1])
+SlashCmdList.IDIOTSTASH("plan")
+Has("plan: says how to start one", "press Start plan")
+form:Init({ recipeID = 200, name = "Widget" })
+check("plan: the button", ns.panel.plan:GetText() == "Start plan")
+for _ = 1, 4 do ns.panel.more:_OnClick() end
+ns.panel.plan:_OnClick(); Settle()
+check("plan: started", ns.panel.plan:GetText() == "Show plan")
+Has("plan: everyone's share adds up", "5 x Widget\nYou craft it, 0 made\nSilk Cloth  0 / 20\n    Pim Vale sends 12 (12 in bags)\n    Tess Vale sends 8 (8 in bags)")
+
+Enter(Bank, pimBags)
+check("plan: told at login what to send", said[1] == "Idiot Stash: shopping plan: send 12 Silk Cloth to Mira Vale. Details: /istash plan", said[1])
+Has("plan: the same on the next character", "Send to Mira Vale\n12  Silk Cloth")
+ns.planWin:Hide()
+Mail("MAIL_SHOW")
+check("plan: opens at the mailbox", ns.planWin:IsShown())
+ns.planWin.fill:_OnClick(); Settle()
+check("plan: fills in the mail", SendMailNameEditBox:GetText() == "Mira Vale" and #ATTACHED == 1 and ATTACHED[1][2] == 12)
+Has("plan: shows it is attached", "12  Silk Cloth  12 attached")
+Send("Mira Vale")
+check("plan: nothing left to send", not ns.planWin.fill:IsShown() and not PlanText():find("Send to"))
+Has("plan: what was sent counts, the rest is asked of the other", "Silk Cloth  12 / 20\n    12 of them in their mailbox\n    Tess Vale sends 8")
+Mail("MAIL_CLOSED")
+check("plan: and goes away with it", not ns.planWin:IsShown())
+
+Enter(Tess, tessBags)
+check("plan: still only 8 of the 10", said[1]:find("send 8 Silk Cloth to Mira Vale", 1, true) ~= nil, said[1])
+Mail("MAIL_SHOW")
+ns.planWin.fill:_OnClick(); Settle()
+local sum = 0
+for _, it in ipairs(ATTACHED) do sum = sum + it[2] end
+check("plan: splits a stack to send exactly 8", sum == 8 and #ATTACHED == 2, sum)
+ns.planWin.fill:_OnClick(); Settle()
+check("plan: filling in twice adds nothing", #ATTACHED == 2)
+ATTACHED[3] = { 1, 2 }
+Mail("MAIL_SEND_INFO_UPDATE")
+Has("plan: warns about too many", "10 attached, 2 too many")
+ATTACHED[3] = nil
+SendMail("mira-vale")
+Mail("MAIL_FAILED"); Mail("MAIL_SEND_SUCCESS")
+check("plan: a failed mail doesn't count", IdiotStashDB.chars["P-1"].mail[1] == 12)
+Send("mira-vale")
+check("plan: both mails add up", IdiotStashDB.chars["P-1"].mail[1] == 20)
+Has("plan: all of it is on its way", "Silk Cloth  20 / 20\n    20 of them in their mailbox")
+Mail("MAIL_CLOSED")
+Enter(Bank, pimBags)
+check("plan: nobody is asked again", #said == 0, said[1])
+
+INBOX = { { { 1, 12 } }, { { 1, 5 }, { 1, 3 } }, { cod = 100, { 1, 50 } } }
+Enter(Mira, miraBags)
+check("plan: the crafter hears it has arrived", said[1] and said[1]:find("materials for Widget are in your mailbox; you have everything for 5 x Widget", 1, true) ~= nil, said[1])
+form:Init({ recipeID = 200, name = "Widget" })
+check("panel: your own mailbox", PanelText():find("Your mailbox: 20", 1, true) ~= nil, PanelText())
+check("panel: remembers the plan's number", ns.panel.count:GetText() == "To make 5")
+Mail("MAIL_SHOW"); Mail("MAIL_INBOX_UPDATE")
+check("plan: mail you'd have to pay for isn't yours", IdiotStashDB.chars["P-1"].mail[1] == 20)
+table.remove(INBOX, 1); miraBags[0][1] = { 1, 12 }
+Fire("BAG_UPDATE_DELAYED"); Mail("MAIL_INBOX_UPDATE")
+Has("plan: taking mail out counts once", "Silk Cloth  20 / 20\n    8 of them in your mailbox")
+INBOX, HIDDEN = {}, 3
+Mail("MAIL_INBOX_UPDATE")
+check("plan: a mailbox too full to show it all is trusted less", IdiotStashDB.chars["P-1"].mail[1] == 8)
+HIDDEN = 0; miraBags[0][2] = { 1, 8 }
+Fire("BAG_UPDATE_DELAYED"); Mail("MAIL_INBOX_UPDATE"); Mail("MAIL_CLOSED")
+
+ns.TogglePlan(true)
+miraBags[0][2] = { 1, 4 }
+Fire("BAG_UPDATE_DELAYED"); Craft(200)
+Has("plan: crafting counts down", "5 x Widget\nYou craft it, 1 made\nSilk Cloth  16 / 16")
+check("panel: and so does its number", ns.panel.count:GetText() == "To make 4" and ns.panel.plan:GetText() == "Show plan", ns.panel.count:GetText())
+Craft(999)
+check("plan: other spells don't", IdiotStashDB.plans[1].made == 1)
+ns.panel.more:_OnClick()
+check("plan: a new number can be saved", ns.panel.plan:GetText() == "Update plan")
+ns.panel.plan:_OnClick(); Settle()
+Has("plan: changed", "6 x Widget\nYou craft it, 1 made\nSilk Cloth  16 / 20\n    Tess Vale sends 2 (2 in bags)\n    Still to get: 2")
+
+-- a second crafter needs silk too and keeps their own; two plans never count the same cloth twice
+RECIPES[201] = { reagentSlotSchematics = { Slot(1, 3) } }
+Enter(Tess, tessBags)
+ns.StartPlan(201, 1, "Gadget"); Settle()
+Has("plan: a crafter keeps what they need", "Silk Cloth  2 / 3\n    Still to get: 1")
+check("plan: and isn't asked to send it", not PlanText():find("You send"), PlanText())
+-- soulbound materials count for the crafter only
+tessBags[0][9] = { 1, 5, true }
+Fire("BAG_UPDATE_DELAYED"); Settle()
+Has("plan: soulbound ones are used first", "Silk Cloth  3 / 3")
+Has("plan: the rest can go", "Send to Mira Vale\n2  Silk Cloth")
+IdiotStashDB.chars["P-2"].mail, IdiotStashDB.chars["P-2"].bank = { [1] = 1 }, { [1] = 1 }
+Enter(Bank, { [0] = {} })
+Has("plan: what has to be fetched first", "2  Silk Cloth (1 in your bank, 1 in your mailbox)")
+Mail("MAIL_SHOW")
+check("plan: nothing in the bags to fill in yet", ns.planWin.fill:IsShown() and not ns.planWin.fill._enabled)
+Mail("MAIL_CLOSED")
+Enter(Far, { [0] = {} })
+Has("plan: not on another realm", "No plan yet")
+Enter(Mira, miraBags)
+for _ = 1, 5 do Craft(200) end
+check("plan: finished ones go away", ns.PlanFor(200) == nil and said[#said]:find("plan finished: 6 x Widget", 1, true) ~= nil, said[#said])
+ns.TogglePlan(true)
+for _, r in ipairs(ns.planWin.rows) do if r:IsShown() and r.plan then r.done:_OnClick(); break end end
+check("plan: End ends it", #IdiotStashDB.plans == 0)
+table.insert(IdiotStashDB.plans, { guid = "P-2", recipe = 1, name = "x", want = 1, made = 0, mats = {} })
+
 SlashCmdList.IDIOTSTASH("forget Pim Vale"); Settle()
-check("forget a character", IdiotStashDB.chars["P-2"] == nil and #ns.Others(1) == 0)
+check("a forgotten character's plans go too", #IdiotStashDB.plans == 0)
+check("forget a character", IdiotStashDB.chars["P-2"] == nil and #ns.Others(1) == 1)
 SlashCmdList.IDIOTSTASH("forget Mira Vale")
 check("never the one you're on", IdiotStashDB.chars["P-1"] ~= nil)
 

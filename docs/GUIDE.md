@@ -108,9 +108,18 @@ It needs the QuestieDB addon, and Auctionator for prices and lists.
 
 ## Idiot Stash
 
-Open a profession and pick a recipe. A panel beside the window, on the side that has room, lists each material, how many you have, and where to get what is missing: your own bank, another character's bags or bank, or a vendor and where they stand. Press **+** to count for more than one.
+Open a profession and pick a recipe. A panel beside the window, on the side that has room, lists each material, how many you have, and where to get what is missing: your own bank or mailbox, another character's bags or bank, or a vendor and where they stand. Press **+** to count for more than one.
 
 The same lines show in every item's tooltip, so it also works for quest items. Type `/istash` to search everything your characters have, or to turn the panel or the tooltip lines off.
+
+**Shopping plan.** Making several, with the materials spread over your characters? Set the number and press **Start plan**. From then on every character you log in to is told exactly what to send, and nothing is asked for twice:
+
+- A chat line at login says what this character should send, or that materials are waiting in the mail.
+- At a mailbox the plan opens by itself. **Fill in the mail** writes the name and attaches the exact number from your bags, splitting a stack if it has to. Check it and press Send yourself. If you attach items by hand, the plan says when it's too many.
+- What you sent counts as on its way, until the crafter takes it out of the mail. Crafting counts the number down, and the plan goes away when you're done.
+- To change the number, set a new one at the recipe and press **Update plan**. **End** in the plan window stops it. You can have several plans at once.
+
+A plan covers the recipe's own materials. If one of those has to be crafted first, give it a plan too. Characters on different WoW accounts or computers don't see each other's plans.
 
 To fill it, log in to each character once and open its bank once. After that it keeps itself up to date. It leaves out soulbound items, and characters of another realm or faction, because those can't be mailed.
 
@@ -126,6 +135,7 @@ Vendors come from the QuestieDB addon, the leveling route from ItemTree, who tea
 |---|---|
 | `/istash` | Open the window |
 | `/istash silk` | Search for something |
+| `/istash plan` | Open the shopping plan |
 | `/istash level` | Next skill tiers, and materials on your other characters for leveling professions |
 | `/istash forget Name` | Forget a character you deleted or moved |
 

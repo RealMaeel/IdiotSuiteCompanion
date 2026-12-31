@@ -3,7 +3,8 @@
 -- soulbound. Forever only allows mail between characters of the same realm and faction, so only those are shown.
 --
 -- IdiotStashDB.chars[GUID] = { name, realm, faction, seen = time, bags = { [itemID] = count },
---                              bank = { [itemID] = count } or nil if never opened, bankSeen = time }
+--                              bank = { [itemID] = count } or nil if never opened, bankSeen = time,
+--                              mail = see Mail.lua, own = see Plan.lua }
 local ADDON, ns = ...
 
 ns.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"
@@ -90,18 +91,20 @@ end
 
 ---------------------------------------------------------------------------------------------- finding
 
--- Your other characters that could mail this, most first: { { name, bags, bank, total, seen }, ... }
+-- Your other characters that could mail this, most first: { { name, bags, bank, mail, total, seen }, ... }
 function ns.Others(item)
     local mine, out = UnitGUID("player"), {}
     local realm, faction = GetRealmName(), (UnitFactionGroup("player"))
     for guid, c in pairs(IdiotStashDB.chars) do
         if guid ~= mine and c.realm == realm and c.faction == faction then
             local bags, bank = c.bags[item] or 0, c.bank and c.bank[item] or 0
-            if bags + bank > 0 then
+            local mail = c.mail and c.mail[item] or 0
+            if bags + bank + mail > 0 then
                 -- the older of the two, as far as they count
                 local seen = bags > 0 and c.seen or c.bankSeen
                 if bank > 0 and (c.bankSeen or 0) < (seen or 0) then seen = c.bankSeen end
-                out[#out + 1] = { name = c.name or "?", bags = bags, bank = bank, total = bags + bank, seen = seen }
+                out[#out + 1] = { name = c.name or "?", bags = bags, bank = bank, mail = mail,
+                                  total = bags + bank + mail, seen = seen }
             end
         end
     end
@@ -127,9 +130,11 @@ end
 
 -- "12 in bags, 8 in bank"
 function ns.Split(c)
-    if c.bank == 0 then return c.bags .. " in bags" end
-    if c.bags == 0 then return c.bank .. " in bank" end
-    return ("%d in bags, %d in bank"):format(c.bags, c.bank)
+    local out = {}
+    for _, place in ipairs({ "bags", "bank", "mail" }) do
+        if (c[place] or 0) > 0 then out[#out + 1] = c[place] .. " in " .. place end
+    end
+    return table.concat(out, ", ")
 end
 
 local asked = {}
@@ -179,6 +184,7 @@ f:SetScript("OnEvent", function(_, event, a)
             if IdiotStashDB[k] == nil then IdiotStashDB[k] = v end
         end
         IdiotStashDB.chars = IdiotStashDB.chars or {}
+        IdiotStashDB.plans = IdiotStashDB.plans or {}
         IdiotStashDB.names = IdiotStashDB.names or {}     -- [itemID] = name, so the search needn't ask the game
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
                              "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED", "ITEM_DATA_LOAD_RESULT" }) do
@@ -188,7 +194,7 @@ f:SetScript("OnEvent", function(_, event, a)
         return
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- bags fill up in the first moments after a login
-        C_Timer.After(2, function() ns.ready = true; ns.RecordBags() end)
+        C_Timer.After(2, function() ns.ready = true; ns.RecordBags(); ns.NotifySoon() end)
         return
     elseif event == "BANKFRAME_OPENED" then
         ns.bankOpen = true
