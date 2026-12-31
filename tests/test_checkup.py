@@ -101,3 +101,13 @@ def test_every_job_is_complete():
     for _, title, what, parts in checkup.JOBS:
         assert title and what.endswith(".") and len(parts) > 1
         assert all(p.how.endswith(".") and "{" not in p.how for p in parts)
+
+
+def test_mob_stats_quest_icons(wow):
+    have(wow, "IdiotCheck_MobStats", "Questie", "EnhanceQoL")
+    char(wow, "Testy-Mctest")
+    assert ids(wow) == []  # Mob Stats hides Questie's icon itself
+    eqol(wow, '["nameplateQuestMarkers"] = true,')
+    assert "quest-plates-own:IdiotCheck_MobStats:EnhanceQoL" in ids(wow)
+    saved(wow, "IdiotCheck_MobStats", 'IdiotCheckMobStatsDB = {\n["settings"] = {\n["questIcons"] = false,\n},\n}\n')
+    assert not any(i.startswith("quest-plates-own") for i in ids(wow))

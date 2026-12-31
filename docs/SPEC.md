@@ -35,6 +35,11 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   shows them as icons; says "no resists" for learned mobs that resist nothing. Shows ENRAGED while the target is.
 - **Mob Stats, one set of numbers:** Idiot Check's HP and mana numbers win on the target frame. The game's and other
   addons' numbers on those bars are made invisible while ours show; no game setting is changed.
+- **Mob Stats, quest icons on nameplates** (`Plates.lua`): a small icon on mobs the player's quests still need, removed when
+  that part is done. The game's own unit tooltip says so; Questie's public API is asked where it says nothing. The game's
+  raid marks aren't used: addons can't place them on their own, and there are only 8. Questie's nameplate icon is made
+  invisible while ours shows. Optionally the bars of other mobs are hidden, always or in crowds (off by default), by making them
+  invisible: the target, mobs fighting the player, players and raid marks stay, and nothing is hidden inside instances.
 - **Idiot Filter:** guild-recruitment topic and a limit on repeated ads.
 - **Idiot Filter Notes:** marks above tagged players' nameplates (bigger, glow for bad categories, optional
   label), a switch for friendly nameplates, icons next to names in chat.

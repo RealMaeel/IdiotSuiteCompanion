@@ -124,6 +124,12 @@ JOBS = (
              how="In Questie's options, under Nameplates, turn off the nameplate icons."),
         Part("Plumber", on=_plumber("NameplateQuest"), how="In Plumber, turn off Nameplate: Quest Indicator."),
         Part(**_eqol("nameplateQuestMarkers"), how="In EnhanceQoL, turn off Show quest icons."))),
+    # not Questie: Mob Stats already hides its icon while its own shows
+    ("quest-plates-own", "Quest icons on nameplates", "Quest mobs get two icons.", (
+        Part("IdiotCheck_MobStats", "Idiot Check - Mob Stats", on=lambda s: all(
+            _at(s("IdiotCheckMobStatsDB"), "settings", k, default=True) for k in ("enabled", "questIcons"))),
+        Part("Plumber", on=_plumber("NameplateQuest"), how="In Plumber, turn off Nameplate: Quest Indicator."),
+        Part(**_eqol("nameplateQuestMarkers"), how="In EnhanceQoL, turn off Show quest icons."))),
     ("auto-quests", "Accepting and turning in quests", "Both click through quests, so you can miss text or a choice.", (
         Part("Questie", on=_questie(("autocomplete",), ("autoAccept", "enabled")),
              how="In Questie's options, under Auto, turn off auto accept and auto complete."),

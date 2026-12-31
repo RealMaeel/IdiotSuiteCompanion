@@ -35,6 +35,21 @@ local function RegisterSettings()
   Check("showGuesses", "Show Name-Based Guesses", "Faded icons guessed from a mob's name and type (like fire elementals) until real data exists.")
   Slider("minSamples", "Attempts Before Showing an Icon", "How many of your attacks of a school it needs to see before judging.", 2, 15, 1)
   Slider("iconSize", "Icon Size", "Size of the resist icons.", 14, 36, 1)
+  Check("questIcons", "Quest Icons on Nameplates",
+    "A small icon on mobs your quests still need, for the kill or for something they drop. It goes away once that part of the quest is done. Questie's nameplate icon is hidden while this one shows. Needs enemy nameplates (V), and doesn't work inside instances.")
+  Slider("questIconSize", "Quest Icon Size", "The game's skull and cross marks are 22.", 8, 32, 1)
+  if Settings.CreateDropdown and Settings.CreateControlTextContainer then
+    local setting = Settings.RegisterProxySetting(category, "ICMOBSTATS_HIDEBARS", VT.String or "string", "Nameplate Bars", ns.DEFAULTS.hideBars,
+      function() return s.hideBars end, function(v) ns.Plates.SetBars(v) end)
+    Settings.CreateDropdown(category, setting, function()
+      local c = Settings.CreateControlTextContainer()
+      c:Add("show", "Always Show")
+      c:Add("crowd", "Hide in Crowds")
+      c:Add("always", "Always Hide")
+      return c:GetData()
+    end, "Hide mobs' health bars and names so they don't block the view; quest icons stay. Your target, mobs fighting you, players and raid marks always show, and nothing is hidden inside instances. /icmob bars switches it.")
+  end
+  Slider("crowdSize", "Mobs in a Crowd", "For Hide in Crowds: hide the bars when at least this many mobs' nameplates are in view.", 3, 20, 1)
   Check("autoCombatLog", "Turn On Combat Logging at Login",
     "Writes Logs\\WoWCombatLog.txt so the companion can learn resists, including in dungeons. The file grows quickly; delete it now and then.",
     function(v) ns.SetCombatLog(v) end)
@@ -85,10 +100,11 @@ SLASH_ICMOBSTATS1 = "/icmob"
 SLASH_ICMOBSTATS2 = "/mobstats"
 SlashCmdList.ICMOBSTATS = function(msg)
   if not ns.db then return end
-  local cmd = ((msg or ""):match("^%s*(%S*)") or ""):lower()
+  local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(%S*)")
   local s = ns.db.settings
   if cmd == "" or cmd == "info" then Report()
   elseif cmd == "on" or cmd == "off" then s.enabled = cmd == "on"; ns.Display.Update(); ns.Print(s.enabled and "on." or "off.")
+  elseif cmd == "bars" then ns.Plates.Command(rest)
   elseif cmd == "status" then Status()
   elseif cmd == "settings" or cmd == "options" then
     if Settings and Settings.OpenToCategory then pcall(Settings.OpenToCategory, "Idiot Check - Mob Stats") end
@@ -98,6 +114,7 @@ SlashCmdList.ICMOBSTATS = function(msg)
     else ns.Print("target a mob it has learned about.") end
   else
     ns.Print("/icmob - what it knows about your target;  /icmob status - is learning working?")
+    ns.Print("/icmob bars - hide or show nameplate bars;  /icmob bars crowd | always | show")
     ns.Print("/icmob on | off;  /icmob forget - clear live data for your target;  /icmob settings")
     ns.Print("Move the fallback panel (used when another addon replaces the target frame): Shift-drag it.")
   end

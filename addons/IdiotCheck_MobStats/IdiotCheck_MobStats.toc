@@ -2,7 +2,7 @@
 ## Title: Idiot Check - Mob Stats
 ## Notes: Mob HP and mana on your target frame, plus icons for what each mob resists and the dangerous things it does (enrage, fear, stun, sleep...), learned from your fights. Built for World of Warcraft: Forever.
 ## Author: RealMaeel
-## Version: 1.4.2
+## Version: 1.5.0
 ## SavedVariables: IdiotCheckMobStatsDB, IdiotSuiteButtonDB
 
 MobStatsLearned.lua
@@ -12,5 +12,6 @@ Abilities.lua
 Bags.lua
 Overlap.lua
 Display.lua
+Plates.lua
 Options.lua
 IdiotSuiteButton.lua

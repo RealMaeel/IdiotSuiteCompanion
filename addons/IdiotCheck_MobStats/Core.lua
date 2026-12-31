@@ -1,7 +1,7 @@
 -- Idiot Check - Mob Stats: core, saved data, mob IDs, magic schools, secret-value helpers
 local ADDON, ns = ...
 IdiotCheckMobStats = ns
-ns.version = "1.4.1"
+ns.version = "1.5.0"
 
 local issecret = issecretvalue or function() return false end
 ns.issecret = issecret
@@ -87,6 +87,10 @@ local DEFAULTS = {
   dangerWarning = true,  -- a line above the target when this kind of mob killed you or costs you a lot of health
   autoCombatLog = true,  -- turn on /combatlog at login for the companion
   recordBags = true,     -- remember which consumables you carry, for the companion's Play tab
+  questIcons = true,     -- a small icon on the nameplates of mobs your quests still need
+  questIconSize = 14,    -- the game's own raid marks are 22
+  hideBars = "show",     -- nameplate bars: "show", "crowd" (hide in a crowd) or "always" (hide)
+  crowdSize = 6,         -- this many mobs in view is a crowd
   iconSize = 22,
   panelPos = nil,        -- only used when the standard target frame isn't there
 }
@@ -137,6 +141,7 @@ end)
 ns.On("PLAYER_LOGIN", function()
   if ns.db.settings.autoCombatLog then ns.SetCombatLog(true) end
   if ns.Display and ns.Display.Init then ns.Display.Init() end
+  if ns.Plates and ns.Plates.Init then ns.Plates.Init() end
   if ns.Options and ns.Options.Init then ns.Options.Init() end
 end)
 

@@ -37,6 +37,12 @@ dangerous things it does (enrage, fear, stun, sleep, charm...), all learned from
   - The kind comes from the game's own description of the spell (so "Dream Venom" counts as a stun), or its name.
   - ENRAGE comes first, and covers any buff a mob puts on itself to hit harder or faster ("Battle Fury").
   - Hover for every spell the mob used: how often, how often it landed on you, and which ones it buffed itself with.
+- **Quest icons:** a small icon on the nameplates of mobs your quests still need, for the kill or for something they
+  drop. It goes away once that part of the quest is done. Set its size in the settings. Questie's own nameplate icon is
+  hidden while this one shows. Needs enemy nameplates (V), and doesn't work inside instances.
+- **Nameplate bars out of the way** (off at first): hide mobs' bars and names always, or only when many mobs are in view,
+  and keep just the quest icons. Your target, mobs fighting you, players and raid marks always show. `/icmob bars`
+  switches it, so it can go in a macro.
 - If another addon replaces the standard target frame, everything shows in a small panel instead
   (Shift-drag to move it).
 
@@ -61,6 +67,6 @@ tab can show an unused potion in a death recap. It stays on your computer.
 
 ## Commands
 `/icmob` what it knows about your target · `/icmob status` is learning working? ·
-`/icmob on|off` · `/icmob forget` clear live data for your target · `/icmob settings`
+`/icmob on|off` · `/icmob bars` hide or show nameplate bars · `/icmob forget` clear live data for your target · `/icmob settings`
 
 Settings: Esc → Options → AddOns → Idiot Check - Mob Stats.
