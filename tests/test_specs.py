@@ -33,19 +33,21 @@ def test_reads_wow_settings(tmp_path):
 
 def test_advice_per_pc(tmp_path):
     w = wow(tmp_path)
+    phi = [m for m in S.MODELS if m["name"] == "phi4-mini"]
+    advise = lambda pc, wow: S.advise(pc, wow, phi)
     assert S.game_needs(w, (1920, 1200)) == pytest.approx(3.9, abs=0.1)     # as measured
-    a = S.advise(pc(8), w)
+    a = advise(pc(8), w)
     assert (a["model"], a["playing"]) == ("phi4-mini", True)
     assert a["facts"] == "Card (8 GB), 16 GB RAM, WoW at 1920x1200, high graphics"
-    a = S.advise(pc(6), w)
+    a = advise(pc(6), w)
     assert (a["model"], a["playing"]) == ("phi4-mini", False) and "leaves about 2" in a["why"]
-    assert not S.advise(pc(8, screen=(3840, 2160)), w)["playing"]           # 4K takes the room
-    assert S.advise(pc(6), dict(w, quality=1, scale=0.5))["playing"]        # low settings give room
-    a = S.advise(pc(0.1), w)                                                # built-in graphics
+    assert not advise(pc(8, screen=(3840, 2160)), w)["playing"]           # 4K takes the room
+    assert advise(pc(6), dict(w, quality=1, scale=0.5))["playing"]        # low settings give room
+    a = advise(pc(0.1), w)                                                # built-in graphics
     assert a["model"] == "phi4-mini" and "slowly" in a["why"] and "0 GB" not in a["facts"]
-    assert S.advise(pc(0.1, ram=8), w)["model"] is None
-    assert S.advise(pc(8, ram=4), w)["model"] is None
-    a = S.advise(pc(None, card=""), w)                                      # unknown: the careful choice
+    assert advise(pc(0.1, ram=8), w)["model"] is None
+    assert advise(pc(8, ram=4), w)["model"] is None
+    a = advise(pc(None, card=""), w)                                      # unknown: the careful choice
     assert (a["model"], a["playing"]) == ("phi4-mini", False)
 
 

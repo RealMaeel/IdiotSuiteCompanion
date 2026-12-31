@@ -687,7 +687,7 @@ class SettingsTab(QWidget):
             self._set_llm("model", self.model.currentText())
             msgs.append(f"Ollama is running. Installed models: {', '.join(r['models']) or 'none'}.")
             if not r["models"]:
-                msgs.append("No model yet: press \"Install Ollama / download the model\", or run: ollama pull phi4-mini")
+                msgs.append("No model yet: press \"Install Ollama / download the model\", or run: ollama pull " + cur)
         else:
             msgs.append(r["error"] + (" Press \"Install Ollama / download the model\" below."
                                       if self.eng.settings.llm.get("allow_install") else

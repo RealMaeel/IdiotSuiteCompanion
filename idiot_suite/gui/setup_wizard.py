@@ -257,7 +257,7 @@ class LlmPage(QWizardPage):
             self.model.setCurrentText(llm.pick_installed(r["models"], cur))
             msgs.append(f"Ollama is running with {len(r['models'])} model(s).")
         else:
-            msgs.append(r["error"] + " Install Ollama from ollama.com, then run: ollama pull phi4-mini")
+            msgs.append(r["error"] + " Install Ollama from ollama.com, then run: ollama pull " + str(self.model.currentText()))
         msgs += r["warnings"]
         self.note.setText("\n".join(msgs))
 

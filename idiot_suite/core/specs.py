@@ -9,10 +9,15 @@ import re
 from .settings import LLM_PARTS
 
 GB = 1 << 30
-# Best first. Only models that did well in tests/try_*_llm.py belong here: the prompts are tuned for small models, and not every
-# one follows them. gpu: graphics memory while working, in GB. ram: what the PC needs to run it without a graphics card.
+# Best first, by tests/try_local_llm.py and try_guide_notes_llm.py. Only models that did well there belong here: the prompts are tuned
+# for small models, and not every one follows them. Too weak: gemma3:1b, llama3.2:1b and :3b, granite4:3b, ministral-3:3b.
+# gpu: graphics memory while working, in GB (phi4-mini as measured on a card, the others as Ollama reports them).
+# ram: what the PC needs to run it without a graphics card.
 MODELS = [
+    {"name": "qwen3.5:4b", "maker": "Alibaba, China", "download": 3.3, "gpu": 3.4, "ram": 16},
+    {"name": "gemma3:4b", "maker": "Google, USA", "download": 3.4, "gpu": 3.1, "ram": 16},
     {"name": "phi4-mini", "maker": "Microsoft, USA", "download": 2.5, "gpu": 3.2, "ram": 16},
+    {"name": "ministral-3:8b", "maker": "Mistral, France", "download": 6.0, "gpu": 6.9, "ram": 32},
 ]
 SPARE = 0.5         # graphics memory left free on top, in GB
 MIN_RAM = 8
