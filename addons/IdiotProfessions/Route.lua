@@ -219,7 +219,8 @@ end
 --   { gap = true, from, to } where nothing known gives skill
 -- choices, if given: { { id, from, to }, ... }, recipes picked elsewhere (the companion). One is only followed where this
 -- calculation allows it too, and where it doesn't add things without a price; everywhere else the cheapest goes.
-function ns.Route(line, rank, cap, choices)
+-- pause, if given, is called along the way, so the work can be spread over frames.
+function ns.Route(line, rank, cap, choices, pause)
     local list, makers = Recipes(line)
     local w, steps, s = World(makers), {}, rank
     local reagent = {}
@@ -235,6 +236,7 @@ function ns.Route(line, rank, cap, choices)
         local best, picked, wanted
         for _, c in ipairs(choices or {}) do if s >= c.from and s < c.to then wanted = c.id; break end end
         for _, r in ipairs(list) do
+            if pause then pause() end
             if r.skill <= s and r.gray > s and not w.Waits(r.id) then
                 local fee, learn, guessed = Learning(w, r)
                 if fee then

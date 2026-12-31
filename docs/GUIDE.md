@@ -114,12 +114,14 @@ Do this once per character on each computer. Healer and tank specs aren't simula
 
 | Icon | What it means |
 |---|---|
-| Coin | Sell it to a vendor: a gray item, or soulbound gear that's no upgrade for you and that nothing needs, or something that hardly earns more at the auction house |
+| Coin | Sell it to a vendor: a gray item, or soulbound gear that's no upgrade for you and that nothing needs, something that hardly earns more at the auction house, or profession materials nobody needs |
 | Gold letters **AH** | Auction it: that pays more than a vendor by at least your limit, after the auction house's cut |
-| Letter | An upgrade for another of your characters on this realm: mail it to them |
-| Key | Looks sellable, but keep it: a quest still needs it, it's part of a set, it has a "Use:" effect, or a known Forever secret needs it |
+| Letter | An upgrade for another of your characters on this realm, or a material they need for a profession: mail it to them |
+| Key | Keep it: you need it to level a profession or for a shopping plan, a quest still needs it, it's part of a set, it has a "Use:" effect, or a known Forever secret needs it |
 
-No icon means it can't tell, so decide yourself. That goes for trinkets, for one-handers while you use a two-hander (and the other way round), and for materials and food. Don't agree? Hold **Alt and right-click** the item: once to always keep it, twice to always sell it, three times to let the addon decide again.
+No icon means it can't tell, so decide yourself. That goes for trinkets, for one-handers while you use a two-hander (and the other way round), and for food and potions. Don't agree? Hold **Alt and right-click** the item: once to always keep it, twice to always sell it, three times to let the addon decide again.
+
+**Profession materials.** With Idiot Professions installed, the tips also know what your professions need: the leveling route of every character, and your shopping plans. The tooltip says what for, such as *Needed for leveling Blacksmithing (40, from skill 75)*. Your own needs come first, then your other characters'. It counts what you have in bags and bank, so once enough is set aside the rest gets a coin or **AH**. For materials, the auction limit goes by everything you have left over. Things a vendor sells are never sent. Ore counts when one of your characters can smelt it into bars somebody needs. Each character has to log in once before the others know its professions, and until all of them have, materials get no coin or **AH**.
 
 When your bags are full, a window offers to delete the least valuable thing that has a coin. Nothing is deleted until you press **Delete it**, and rare items are never offered. If Scrap already does this for you, the window stays away.
 

@@ -248,6 +248,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   something is called sellable it is checked against QuestieDB's quests (read at run time), item and equipment sets, "Use:" effects and
   a short list of known secrets; rare soulbound gear new in Forever is kept. In doubt it shows nothing. It never sells or mails.
   Full bags offer to delete the cheapest item marked for the vendor, below rare quality and only on a click.
+  Profession materials go by what Idiot Professions knows (`IdiotProfessions/Needs.lua`, asked through `IdiotSuiteButton.materials`):
+  each character saves what its leveling routes take, and shopping plans count too. Stacks are handed out in order: this character,
+  the others (by mail, unless a vendor sells it), and the rest is sold, with the auction limit on the whole rest. Ore counts for bars,
+  cloth for bolts and so on. While a known character hasn't saved its professions, or the guide is off, nothing is called spare.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window
   lists the player's own bank, the other characters that have it, and the handiest vendor; item tooltips say the same,
   and `/iprof` searches everything. The panel goes on the side with room and never covers the window; with no room it stays away. In game only; the companion just installs it. Bags are saved as they change and the
