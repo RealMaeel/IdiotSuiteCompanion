@@ -192,7 +192,7 @@ Leveling a profession? Press **Leveling guide** on that panel, or type `/iprof l
 
 If the step you're on needs things you don't have, **Buy first** above the steps lists them and says which ones a vendor sells. **Auctionator list** makes a shopping list of them.
 
-Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. **Shopping plan** opens your plan, or makes one of the first step.
+Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. The guide counts your own crafts, on all your characters, and corrects its numbers as you go: a few lucky ones change little, many change more. Open a step to see your results for that recipe. **Shopping plan** opens your plan, or makes one of the first step.
 
 Vendors come from the QuestieDB addon, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 

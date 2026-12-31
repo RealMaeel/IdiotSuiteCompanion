@@ -69,6 +69,11 @@ local function StepEntry(s, first)
     if next(s.own) then Line("good", "You have", Items(s.own)) end
     if next(s.buy) then Line("need", "Get", Items(s.buy)) end
     if next(s.make) then Line("dim", "Make", Items(s.make)) end
+    local made, points, color = ns.Results(r, s.from)
+    if made then
+        Line("dim", "Your results", ("%d %s from %d %s while %s"):format(points, points == 1 and "point" or "points",
+            made, made == 1 and "craft" or "crafts", color))
+    end
     return e
 end
 
@@ -117,6 +122,10 @@ function ns.Guide(line)
     g.summary = ("To 300: %s, about %d crafts."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts)
     if guess > 0 then g.summary = g.summary .. " ~ is a guess: no price seen yet." end
     if gap > 0 then g.summary = g.summary .. (" %d points have no recipe."):format(gap) end
+    local learned = ns.CraftsSeen()
+    if learned > 0 then
+        g.summary = g.summary .. (" Learned from %d of your crafts."):format(learned)
+    end
     if not (Auctionator and Auctionator.API) then g.summary = "Install Auctionator for prices. Without it every cost is a guess." end
     return g
 end

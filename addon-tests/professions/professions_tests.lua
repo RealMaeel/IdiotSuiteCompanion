@@ -169,7 +169,7 @@ C_Spell = { GetSpellInfo = function(id) return SPELLS[id] and { name = SPELLS[id
 SPELLS = {}
 
 local ns = {}
-for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Recipe", "Mail", "Plan", "Guide",
+for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide",
                         "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
 end
@@ -558,6 +558,70 @@ ns.guidePanel.swap:_OnClick()
 ns.NotifySoon(); Settle()
 check("guide on again: the buttons are back", ns.panel.swap:IsShown() and ns.win.level:IsShown())
 ns.win:Hide()
+-- learning from your own crafts
+do
+  LEARNED = { [901] = true, [902] = true, [903] = true }
+  SKILLS = { [999] = { name = "Weaving", rank = 270, maxRank = 300 } }
+  pim.bags, BAGS = {}, { [0] = {} }
+  local bolt, line = ns.FindRecipe(901)
+  check("skill-ups: finds a craft's recipe", bolt and line == 999 and not ns.FindRecipe(12345))
+  local n = 0
+  local function Cast(id, points, stop, late)
+    n = n + 1
+    ns.skillEvents:_OnEvent("UNIT_SPELLCAST_START", "player", "c" .. n, id)
+    if points and not late then SKILLS[999].rank = SKILLS[999].rank + points end
+    if not stop then ns.skillEvents:_OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c" .. n, id) end
+    if points and late then SKILLS[999].rank = SKILLS[999].rank + points end
+  end
+  local function At(skill) local t = IdiotStashDB.skillups and IdiotStashDB.skillups[901]; t = t and t[skill]; return t and t[1] .. "/" .. t[2] or "none" end
+  check("skill-ups: nothing seen, the estimate as it was", ns.Chance(bolt, 260) == 1 and ns.Chance(bolt, 270) == 0.5 and ns.Chance(bolt, 280) == 0)
+  Cast(901, 0); Settle()
+  Cast(901, 0); Cast(901, 1); Settle()
+  check("skill-ups: counted at the skill they were made at", At(270) == "3/1", At(270))
+  Cast(901, 1, nil, true); Settle()
+  check("skill-ups: also when the skill rises after the craft", At(271) == "1/1", At(271))
+  Cast(901, nil, true); Cast(12345); Settle()
+  check("skill-ups: not a stopped craft, or another spell", At(272) == "none", At(272))
+  ns.skillEvents:_OnEvent("UNIT_SPELLCAST_START", "player", SECRET, SECRET)
+  SKILLS[999].rank = 280
+  Cast(901); Settle()
+  check("skill-ups: not a gray craft", At(280) == "none")
+  SKILLS[999].rank, SKILLS[999].maxRank = 275, 275
+  Cast(901); Settle()
+  check("skill-ups: not at the cap", At(275) == "none")
+  SKILLS[999].rank, SKILLS[999].maxRank = 272, 300
+  IdiotStashDB.guide = false
+  Cast(901, 1); Settle()
+  check("skill-ups: not with the guide off", At(272) == "none")
+  IdiotStashDB.guide = nil
+
+  local function Saw(id, skill, crafts, points) IdiotStashDB.skillups = { [id] = { [skill] = { crafts, points } } }; ns.skillEvents:_OnEvent("UNIT_SPELLCAST_START", "player", "x", id) end
+  local function Fresh()                                    -- a craft of the hat makes it look again; the hat's skill is far off
+    LEARNED[905] = true
+    SKILLS[999].rank = 299
+    Cast(905, 1); Settle()
+    SKILLS[999].rank = 270
+  end
+  Saw(901, 270, 4, 4); Fresh()
+  local lucky = ns.Chance(bolt, 270)
+  check("skill-ups: four lucky crafts change little", lucky > 0.5 and lucky < 0.6, lucky)
+  Saw(901, 270, 400, 100); Fresh()
+  local sure = ns.Chance(bolt, 270)
+  check("skill-ups: four hundred count for nearly everything", math.abs(sure - 0.25) < 0.02, sure)
+  check("skill-ups: never more than certain once yellow", ns.Chance(bolt, 260) == 1 and ns.Chance(bolt, 270) <= 1)
+  local shirt = ns.FindRecipe(902)
+  local green = ns.Chance(shirt, 310)
+  check("skill-ups: other green recipes follow", math.abs(green - 0.25) < 0.03, green)
+  got = ns.Route(999, 270, 300)[1]
+  check("skill-ups: the route plans more crafts, and materials", got.id == 901 and got.crafts > 59 * 1.8 and got.buy[50] > 118 * 1.8, got.crafts)
+  local g = ns.Guide(999)
+  local text = Plain(table.concat(g.entries[1].details, "\n"))
+  check("skill-ups: the guide shows your results", text:find("Your results: 100 points from 400 crafts while green", 1, true) ~= nil
+    and g.summary:find("Learned from 401 of your crafts", 1, true) ~= nil, text .. " " .. g.summary)
+  IdiotStashDB.skillups = nil
+  Fresh()
+  IdiotStashDB.skillups = nil
+end
 -- the real data: every profession gets a whole route
 LEARNED = {}
 for line in pairs(ns.SkillData) do

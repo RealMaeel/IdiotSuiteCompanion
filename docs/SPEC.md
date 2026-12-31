@@ -252,7 +252,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   300 at the lowest cost, with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is
-  taken to fall evenly, which is an assumption. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
+  taken to fall evenly, which is an assumption. `Skillups.lua` corrects it live: every craft is saved with the skill it was made at and the points
+  it gave (all characters on the account), and the estimate weighs as much as 10 points that went as expected. Other recipes of the same color correct a
+  recipe first, its own results on top. Counting does this exactly, so no LLM is involved. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
   What the current step still needs from the auction house or a vendor is in a box above the steps, with a button for an Auctionator list.
   People and places are read from the installed What's Training? at run time. `ns.Route` can also be given choices made elsewhere, such as by the companion's
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.
