@@ -82,6 +82,8 @@ Kill(2, x, y)
 check("once elsewhere isn't used yet", L.Mine()[4].spots[1].n == 1 and #w.spots == 1)
 Kill(3, x, y)
 check("twice is, right away", #w.spots == 2 and w.spots[2].learned and math.abs(w.spots[2].mx - x * 100) < 1)
+T.progress[4] = 4 / 8; T.Fire("QUEST_LOG_UPDATE"); T.Settle()
+check("a count that comes in late is seen", L.Tally().watched >= 3 and L.Mine()[4].spots[1].n == 3)
 Plan()
 check("and only once in the list", #G.plan.quests[4].work[1].spots == 2)
 local _, at = InRoute(4)
@@ -90,8 +92,8 @@ local said = false
 for _, l in ipairs(text) do said = said or l.text:find("where you found it before", 1, true) end
 check("the stop says where it's from", at.at.learned and said)
 UnitOnTaxi = function() return true end
-Kill(4, 0.5, 0.05)
-check("nothing is learned in flight", L.Mine()[4].spots[1].n == 2)
+Kill(5, 0.5, 0.05)
+check("nothing is learned in flight", L.Mine()[4].spots[1].n == 3)
 UnitOnTaxi = nil
 who = "Player-1-4"; T.done, T.log, T.progress = {}, {}, {}; Plan()
 check("other characters go there too", #G.plan.quests[4].work[1].spots == 2)

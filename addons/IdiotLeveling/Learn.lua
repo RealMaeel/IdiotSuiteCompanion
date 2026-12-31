@@ -20,7 +20,7 @@ function L.Mine()
 end
 
 -- How it went so far, so that "nothing to correct" can be told from "nothing was seen":
--- { took, left = taken although left out, moved = steps of progress, handed, pace = { time a kill took next to the guess, ... } }
+-- { took, left = taken although left out, moved = steps of progress, watched = times the game said that a quest moved on, handed, pace = { time a kill took next to the guess, ... } }
 function L.Tally()
     IdiotPrepDB.learnTally = IdiotPrepDB.learnTally or {}
     local id = UnitGUID("player") or "?"
@@ -28,7 +28,7 @@ function L.Tally()
     IdiotPrepDB.learnTally[id] = t
     return t
 end
-local function Tick(key) local t = L.Tally(); t[key] = t[key] + 1 end
+local function Tick(key) local t = L.Tally(); t[key] = (t[key] or 0) + 1 end
 
 local function Plan() return ns.Guide.On() and ns.Guide.plan or nil end
 
@@ -488,5 +488,9 @@ ns.On("PLAYER_REGEN_ENABLED", function() if ns.Guide.plan and ns.Guide.plan.buff
 ns.On("QUEST_ACCEPTED", Accepted)
 ns.On("QUEST_TURNED_IN", HandedIn)
 ns.On("QUEST_REMOVED", Removed)
-ns.On("QUEST_WATCH_UPDATE", Count)
-ns.On("UNIT_QUEST_LOG_CHANGED", function(unit) if unit == "player" then Count() end end)
+-- The game may say that a quest moved on before its own counts are up to date. They are at the next QUEST_LOG_UPDATE: without that
+-- the last step would only be seen later, somewhere else.
+local stirred
+ns.On("QUEST_WATCH_UPDATE", function() stirred = true; Tick("watched"); Count() end)
+ns.On("UNIT_QUEST_LOG_CHANGED", function(unit) if unit == "player" then stirred = true; Count() end end)
+ns.On("QUEST_LOG_UPDATE", function() if stirred then stirred = false; Count() end end)
