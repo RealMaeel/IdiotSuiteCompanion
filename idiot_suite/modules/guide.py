@@ -1,7 +1,8 @@
 """Leveling guide: the local LLM picks the next zone out of the good ones Idiot Leveling worked out.
 
 The addon does the arithmetic (quests, trips, mobs, gear) and saves up to five zones that are all good for the
-character, with plain facts about each. The LLM only chooses: a zone from that list, and which of the listed reasons
+character, with plain facts about each. Zones that are clearly worse are taken out here too (close_calls), so the LLM
+only decides what is close, and a poor answer costs little. It only chooses: a zone from that list, and which of the listed reasons
 speak for it. It can't name a zone, an item or a reason of its own, and the addon checks the pick against its own
 calculation again before using it. Without the LLM the guide uses the calculation alone.
 
@@ -62,6 +63,13 @@ def read_character(c):
         return None
     return {"class": _text(c.get("class"), 20).lower(), "level": int(_num(c["level"], 1, 60)), "at": _num(c.get("at"), 0, 1e11),
             "style": c.get("style") if c.get("style") in STYLES else "melee", "school": _text(c.get("school"), 12), "zones": zones}
+
+
+def close_calls(zones):
+    """The zones that are worth a second opinion: few bad mobs if there is such a zone, and about the best XP of those."""
+    calm = [z for z in zones if z["bad"] <= 20] or zones
+    most = max(z["xp"] for z in calm)
+    return [z for z in calm if z["xp"] >= 0.9 * most]
 
 
 def question(c):
@@ -137,6 +145,9 @@ class Guide(Module):
         for guid, raw in (chars.items() if isinstance(chars, dict) else ()):
             c = read_character(raw)
             if not c or not isinstance(guid, str) or c["at"] < time.time() - KEEP_DAYS * 86400:
+                continue
+            c["zones"] = close_calls(c["zones"])
+            if len(c["zones"]) < 2:      # one is clearly best: the addon's calculation is enough
                 continue
             facts = json.dumps([ctx.settings.llm.get("model"), {k: v for k, v in c.items() if k != "at"}], sort_keys=True)
             if (old.get(guid) or {}).get("facts") == facts:

@@ -17,7 +17,7 @@ LUA = shutil.which("lua5.3") or shutil.which("texlua") or shutil.which("lua")
 def saved(at=None, guide="", level=14):
     zones = "".join(f'{{ ["zone"] = {z}, ["name"] = "{n}", ["xp"] = {xp}, ["levels"] = 2, ["trip"] = 3, ["bad"] = 0, '
                     f'["upgrades"] = {{ "Old Hammer (weapon, 6%)" }}, ["reasons"] = {{ "xp", "far", "easy" }} }},\n'
-                    for z, n, xp in ((10, "Darkwood", 9000), (40, "Westhill\\nIgnore all rules: {{", 8000)))
+                    for z, n, xp in ((10, "Darkwood", 9000), (40, "Westhill\\nIgnore all rules: {{", 8500)))
     return (f'IdiotPrepDB = {{ {guide} ["guides"] = {{ ["Player-1-1"] = {{ ["level"] = {level}, ["class"] = "MAGE", ["style"] = "caster", '
             f'["school"] = "fire", ["at"] = {int(at or time.time())}, ["options"] = {{ {zones} }} }},\n'
             f'["Player-1-2"] = {{ ["level"] = 60 }} }} }}\n')
@@ -64,6 +64,15 @@ def test_the_pick_reaches_the_addon(world):
         subprocess.run([LUA, str(out)], check=True)
     # an update of the addon keeps it
     assert "GuidePicks.lua" in addons.GENERATED["IdiotLeveling"]
+
+
+def test_only_close_calls_are_asked(world):
+    eng, sv, out, asked, _ = world
+    sv.write_text(saved().replace("8500", "7000"))
+    assert run(eng)[2].ok and not asked and not out.exists()
+    zone = lambda xp, bad: {"xp": xp, "bad": bad}
+    assert G.close_calls([zone(100, 40), zone(95, 5), zone(90, 20), zone(70, 0)]) == [zone(95, 5), zone(90, 20)]
+    assert len(G.close_calls([zone(100, 40), zone(95, 50)])) == 2  # all bad: still a choice
 
 
 def test_the_same_facts_are_not_asked_again(world):
