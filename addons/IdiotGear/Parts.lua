@@ -16,3 +16,7 @@ IdiotSuiteButton.AddPart({ addon = "IdiotGear", key = "bags", name = "Selling Ti
     tip = "Small icons on what to sell, auction, keep or send to another character, and why in the tooltip. Never sells or mails anything.",
     get = function() return ns.Bags.IsOn() end,
     set = function(on) ns.Bags.TurnOn(on) end })
+IdiotSuiteButton.AddPart({ addon = "IdiotGear", key = "crafted", name = "Gear Upgrades You Can Craft",
+    tip = "On the profession window: which recipes make something better than what you wear, now and in your next levels. Needs Idiot Professions and Pawn.",
+    get = function() return IdiotCheckGearDB.crafted ~= false end,
+    set = function(on) IdiotCheckGearDB.crafted = on; ns.CraftedChanged() end })

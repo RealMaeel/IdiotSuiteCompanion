@@ -49,7 +49,7 @@ local chat = { Filter = { IsOff = function() return not filterOn end, TurnOn = f
 local combat = { Range = { modules = { range = { Refresh = Refresh }, reminders = { Refresh = Refresh } } },
                  MobStats = { db = { settings = { enabled = true } }, Display = { Update = Refresh } } }
 IdiotCheckGearDB, IdiotPrepDB, IdiotStashDB = {}, {}, { tooltip = true, vendors = true, panel = true }
-local suites = { IdiotChat = chat, IdiotCombat = combat, IdiotGear = { Bags = { IsOn = function() return tipsOn end, TurnOn = function(v) tipsOn = v end } },
+local suites = { IdiotChat = chat, IdiotCombat = combat, IdiotGear = { CraftedChanged = Refresh, Bags = { IsOn = function() return tipsOn end, TurnOn = function(v) tipsOn = v end } },
   IdiotLeveling = { Plates = { Refresh = Refresh }, TurnOnShopping = function(v) IdiotPrepDB.shopping = v end,
                     TurnOnGuide = function(v) IdiotPrepDB.guide = v end },
   IdiotProfessions = { NotifySoon = Refresh, TurnOnPlan = function(v) IdiotStashDB.shopPlan = v end } }

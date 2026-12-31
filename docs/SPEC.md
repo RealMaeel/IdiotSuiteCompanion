@@ -291,6 +291,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   What the current step still needs from the auction house or a vendor is in a box above the steps, with a button for an Auctionator list.
   People and places are read from the installed What's Training? at run time. `ns.Route` can also be given choices made elsewhere, such as by the companion's
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.
+  Craftable gear upgrades (`Upgrades.lua`, `/iprof upgrades`): known recipes, and those the player can get and will have the skill for within the
+  chosen number of levels (0 to 20, 5 at first; five skill points a level), whose item beats what is worn. Idiot Gear compares (`Crafted.lua`, asked through
+  `IdiotSuiteButton.upgrades`) with every scale shown in Pawn, also for items above the player's level. All of them are marked in the
+  game's recipe list; the list beside the window shows the best per slot, leaving out what something as easy to get beats. Its switch is with Idiot Gear.
   All of it is in game: nothing needs a switch to the companion.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
   same job at once, which to keep, and where to turn the others off. Names aren't enough: for

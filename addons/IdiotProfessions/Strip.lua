@@ -1,4 +1,5 @@
--- The next leveling step on the profession window itself: a line along its edge that opens the whole guide. It needs no
+-- The next leveling step on the profession window itself: a line along its edge that opens the whole guide, with a button
+-- for the gear upgrades you can craft (Upgrades.lua). It needs no
 -- room beside the window, so it shows wherever that window was moved.
 local _, ns = ...
 
@@ -30,6 +31,7 @@ local function Place()
     end
     strip:SetHeight(side == "inside" and INSIDE or H)
     strip.button:SetHeight(side == "inside" and 16 or 20)
+    strip.gear:SetHeight(side == "inside" and 16 or 20)
 end
 
 local function Build()
@@ -40,12 +42,15 @@ local function Build()
     strip:SetFrameLevel(600)                              -- over the window's title bar, if it has to go there
     strip.button = S.Button(strip, "Leveling guide", 110, 20, true)
     strip.button:SetPoint("RIGHT", -4, 0)
+    strip.gear = S.Button(strip, "Gear upgrades", 170, 20)
+    strip.gear:SetScript("OnClick", function() ns.OpenUpgrades() end)
+    S.Tip(strip.gear, "Gear upgrades you can craft", "What you can make here that is better than what you wear, now and in your next levels. "
+        .. "Those recipes are marked in the list too.")
     strip.text = S.Text(strip, "small", S.color.white)
     strip.text:SetPoint("LEFT", 10, 0)
-    strip.text:SetPoint("RIGHT", strip.button, "LEFT", -8, 0)
     strip.text:SetWordWrap(false)
     for _, b in ipairs({ strip, strip.button }) do
-        b:SetScript("OnClick", function() ns.OpenGuide(line) end)
+        b:SetScript("OnClick", function() if ns.GuideOn() then ns.OpenGuide(line) end end)
         S.Tip(b, "Profession leveling guide", function() return strip.tip end)
     end
     strip:SetScript("OnUpdate", function(self, elapsed)   -- the window can be dragged
@@ -56,10 +61,23 @@ local function Build()
     end)
 end
 
+-- The button for gear upgrades, and what else is there to make room for
+function ns.StripUpgrades()
+    if not strip or not strip:IsShown() then return end
+    local label = ns.UpgradeButton(line)
+    strip.gear:SetShown(label ~= nil)
+    strip.gear:SetText(ns.UpgradesShown() and "Close upgrades" or label or "")
+    local guide = ns.GuideOn()
+    strip.button:SetShown(guide)
+    strip.gear:ClearAllPoints()
+    if guide then strip.gear:SetPoint("RIGHT", strip.button, "LEFT", -4, 0) else strip.gear:SetPoint("RIGHT", -4, 0) end
+    strip.text:SetPoint("RIGHT", label and strip.gear or strip.button, "LEFT", -8, 0)
+end
+
 -- only: work it out again only if another profession was opened
 function ns.RefreshStrip(only)
     if not ProfessionsFrame or not ProfessionsFrame:IsVisible() then return end
-    if not ns.GuideOn() then
+    if not ns.GuideOn() and not ns.UpgradesOn() then
         if strip then strip:Hide() end
         line = nil
         return
@@ -75,7 +93,11 @@ function ns.RefreshStrip(only)
     if only and strip and strip:IsShown() and now == line then return end
     line = now
     local text, tip
-    if line then text, tip = ns.NextStep(line) end
+    if line and ns.GuideOn() then
+        text, tip = ns.NextStep(line)
+    elseif line then
+        text, tip = (ns.Skill(line)), "Gear upgrades you can craft."
+    end
     if not text then
         if strip then strip:Hide() end
         return
@@ -86,5 +108,6 @@ function ns.RefreshStrip(only)
     strip.button:SetText(ns.GuideShown() and "Close guide" or "Leveling guide")
     Place()
     strip:Show()
+    ns.StripUpgrades()
 end
 ns.OnUpdate(function() ns.RefreshStrip() end)
