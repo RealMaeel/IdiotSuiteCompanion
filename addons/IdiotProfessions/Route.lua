@@ -185,6 +185,15 @@ local function Learning(w, r)
     return nil
 end
 
+-- For Upgrades.lua: a profession's recipes, what there is, and whether you could get a recipe (and how: nil if it comes
+-- with the profession)
+function ns.RecipesOf(line) return (Recipes(line)) end
+function ns.NewWorld() return World({}) end
+function ns.CanLearn(w, r)
+    local fee, learn = Learning(w, r)
+    return fee ~= nil, learn
+end
+
 ---------------------------------------------------------------------------------------------- the route
 
 -- Moves what a choice uses into the world, and into the step it belongs to

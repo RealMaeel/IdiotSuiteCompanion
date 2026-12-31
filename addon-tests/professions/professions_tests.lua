@@ -169,7 +169,7 @@ C_Spell = { GetSpellInfo = function(id) return SPELLS[id] and { name = SPELLS[id
 SPELLS = {}
 
 local ns = {}
-for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide", "Strip",
+for _, file in ipairs({ "IdiotSuiteStyle", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide", "Upgrades", "Strip",
                         "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
 end
@@ -678,6 +678,121 @@ do
   IdiotStashDB.skillups = nil
   Fresh()
   IdiotStashDB.skillups = nil
+end
+-- gear upgrades you can craft (Upgrades.lua), with a made-up Idiot Gear that compares
+do
+  local clock, level, heard = 0, 20, IdiotSuiteButton
+  GetTime = GetTime or function() return clock end
+  debugprofilestop = function() clock = clock + 1; return clock end
+  UnitLevel = function() return level end
+  NAMES[60], NAMES[61], NAMES[62], NAMES[63], NAMES[64], NAMES[50] = "Shirt", "Robe", "Cape", "Hat", "Boots", "Linen"
+  local GEAR = { [60] = { need = 18, more = 0.12, score = 12, slot = 5 }, [61] = { need = 23, more = 0.4, score = 40, slot = 5 },
+    [62] = { need = 10, more = 0.5, score = 5, slot = 15 }, [63] = { need = 20, more = 1, score = 9, slot = 1, empty = true },
+    [64] = { need = 20, more = 0.05, score = 5, slot = 5 } }
+  C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 1, GEAR[id] and 4 or 7, 1 end
+  ns.RecipeData[999][906], ns.SkillData[999][906] = nil, nil
+  local state, slow, asked, listeners = "on", {}, 0, {}
+  IdiotSuiteButton = { SayOff = function() end, upgrades = { listeners = listeners, State = function() return state end,
+    For = function(id, most)
+      asked = math.max(asked, most)
+      if slow[id] then return nil end
+      local g = GEAR[id]
+      if not g or g.need > most then return false end
+      return { need = g.need, more = g.more, score = g.score, scale = "Test", slot = g.slot, equip = "INVTYPE_X", empty = g.empty }
+    end } }
+  INVTYPE_X = "Slot"
+  LEARNED = { [902] = true }
+  AH, VENDOR = { [90] = 500 }, {}
+  pim.bags, BAGS = {}, { [0] = { { 51, 1 } } }
+  SKILLS = { [999] = { name = "Weaving", rank = 280, maxRank = 300 } }
+  WIN.left, ns.planning = 16, false
+  -- the game's recipe list
+  local rows, onInit = {}, nil
+  local function GameRow(id)
+    local r = Obj()
+    r.CreateFontString = function(s) s.mark = Obj(); return s.mark end
+    return { row = r, node = { GetData = function() return { recipeInfo = id and { recipeID = id } } end } }
+  end
+  for i, id in ipairs({ 902, 903, 905, 901 }) do rows[i] = GameRow(id) end
+  ScrollUtil = { AddInitializedFrameCallback = function(_, fn, owner) onInit = function(...) fn(owner, ...) end end }
+  ProfessionsFrame.CraftingPage.RecipeList = { ScrollBox = Obj() }
+  ProfessionsFrame.CraftingPage.RecipeList.ScrollBox.ForEachFrame = function(_, fn) for _, r in ipairs(rows) do fn(r.row, r.node) end end
+  ns.HookRecipeList()
+  local function Mark(i) local m = rows[i].row.mark; return m and m:IsShown() and Plain(m:GetText()) or "none" end
+  local function Names(line)
+    local t = {}
+    for _, e in ipairs(ns.UpgradeList(line)) do t[#t + 1] = e.kind .. " " .. NAMES[e.item] end
+    return table.concat(t, ", ")
+  end
+
+  slow[60] = true
+  ns.NotifySoon(); Settle()
+  check("upgrades: says it's still looking", Names() == "2 Hat, 3 Robe", Names())
+  slow[60] = nil
+  ns.NotifySoon(); Settle()
+  check("upgrades: now, to learn first, and soon", Names() == "1 Shirt, 2 Hat, 3 Robe", Names())
+  check("upgrades: five levels ahead unless told otherwise", asked == 25, asked)
+  check("upgrades: nothing nobody knows how to get", not Names():find("Cape"))
+  check("upgrades: the button at the profession window", ns.strip.gear:IsShown() and ns.strip.gear:GetText() == "Upgrades: 1 now, 2 soon", ns.strip.gear:GetText())
+  check("upgrades: marks in the recipe list", Mark(1) == "+12%" and Mark(2) == "level 23" and Mark(3) == "upgrade" and Mark(4) == "none",
+    Mark(1) .. " " .. Mark(2) .. " " .. Mark(3) .. " " .. Mark(4))
+  rows[1].node = rows[4].node
+  onInit(rows[1].row, rows[1].node)
+  check("upgrades: a reused row loses its mark", Mark(1) == "none")
+  local text = {}
+  for _, e in ipairs(ns.UpgradeList()) do text[NAMES[e.item]] = Plain(table.concat(ns.UpgradeLines(e), " / ")) end
+  check("upgrades: how much, and what is missing", text.Shirt == "Slot, 12% better / Missing: 1 Fine Thread", text.Shirt)
+  check("upgrades: an empty slot, and where the recipe is", text.Hat:find("nothing worn there now", 1, true)
+    and text.Hat:find("Learn first: recipe from the auction house, 5s", 1, true) ~= nil, text.Hat)
+  check("upgrades: the level it needs", text.Robe:find("Needs: level 23", 1, true) ~= nil, text.Robe)
+
+  -- the list beside the window
+  ns.strip.gear:_OnClick()
+  local function Rows(win) local n, t = 0, {}; for _, r in ipairs(win.rows) do if r:IsShown() then t[#t + 1] = Plain(r.name:GetText()) end end return table.concat(t, ", ") end
+  check("upgrades: a list beside the window", ns.upgradesPanel:IsShown() and not ns.panel:IsShown() and Rows(ns.upgradesPanel)
+    == "Craft and wear now, Shirt, Now, once you learn the recipe, Hat, In your next 5 levels, Robe", Rows(ns.upgradesPanel))
+  local opened
+  C_TradeSkillUI.OpenRecipe = function(id) opened = id end
+  ns.upgradesPanel.rows[2]:_OnClick()
+  check("upgrades: a click shows the recipe", opened == 902, opened)
+  form:Init({ recipeID = 100, learned = true })
+  check("upgrades: and the list stays", ns.upgradesPanel:IsShown() and not ns.panel:IsShown())
+  for _ = 1, 3 do ns.upgradesPanel.less:_OnClick() end
+  Settle()
+  check("upgrades: fewer levels", IdiotStashDB.upgradeLevels == 2 and Names() == "1 Shirt, 2 Hat" and ns.upgradesPanel.count:GetText() == "Look ahead: next 2 levels", Names())
+  for _ = 1, 30 do ns.upgradesPanel.more:_OnClick() end
+  Settle()
+  check("upgrades: at most 20", IdiotStashDB.upgradeLevels == 20)
+  ns.strip.button:_OnClick()
+  check("upgrades: the guide takes its place", ns.guidePanel:IsShown() and not ns.upgradesPanel:IsShown())
+  ns.strip.gear:_OnClick()
+  check("upgrades: and the other way round", ns.upgradesPanel:IsShown() and not ns.guidePanel:IsShown())
+  ns.strip.gear:_OnClick()
+  check("upgrades: and closes", not ns.upgradesPanel:IsShown() and not ns.upgrading)
+
+  -- skill that is still to come: five points a level
+  SKILLS[999].rank, IdiotStashDB.upgradeLevels = 262, 3
+  LEARNED = {}
+  ns.NotifySoon(); Settle()
+  check("upgrades: not a recipe that is 18 points away with 3 levels", Names() == "", Names())
+  IdiotStashDB.upgradeLevels = 4
+  level = 30
+  ns.NotifySoon(); Settle()
+  check("upgrades: but with 4, the better of two for one slot", Names() == "3 Robe, 3 Hat" or Names() == "3 Hat, 3 Robe", Names())
+  text = Plain(table.concat(ns.UpgradeLines(ns.UpgradeList()[1]), " / "))
+  check("upgrades: says the skill", text:find("Needs: Weaving 280 (you have 262)", 1, true) ~= nil, text)
+
+  -- a window of its own, and off
+  SlashCmdList.IDIOTSTASH("upgrades"); Settle()
+  check("upgrades: /iprof upgrades", ns.upgrades:IsShown())
+  state = "pawn"; ns.NotifySoon(); Settle()
+  check("upgrades: says that Pawn is missing", ns.upgrades.note:GetText():find("needs the Pawn addon", 1, true) ~= nil and not ns.strip.gear:IsShown())
+  IdiotSuiteButton.upgrades = nil
+  ns.NotifySoon(); Settle()
+  check("upgrades: or Idiot Gear", ns.upgrades.note:GetText():find("needs the Idiot Gear addon", 1, true) ~= nil and Mark(2) == "none")
+  ns.upgrades:Hide()
+  IdiotStashDB.upgradeLevels, IdiotSuiteButton, level = nil, heard, 9
+  LEARNED = {}
 end
 -- the real data: every profession gets a whole route
 LEARNED = {}

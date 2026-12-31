@@ -113,7 +113,7 @@ local function Build()
     ns.win = win
     win.rows, win.checks = {}, {}
     local body = win.body
-    win.search = S.Input(body, 200, "Search all your characters", true)
+    win.search = S.Input(body, 170, "Search all your characters", true)
     win.search:SetPoint("TOPLEFT", 10, -10)
     win.search:HookScript("OnTextChanged", function() ns.RefreshWindow() end)
     win.status = S.Text(body, "small", S.color.dim)
@@ -122,6 +122,10 @@ local function Build()
     win.level:SetPoint("TOPRIGHT", -10, -10)
     win.level:SetScript("OnClick", function() ns.ToggleGuide() end)
     S.Tip(win.level, "Leveling guide", "The cheapest route to level your professions, step by step.")
+    win.gear = S.Button(body, "Gear upgrades", 110, 22)
+    win.gear:SetPoint("RIGHT", win.level, "LEFT", -6, 0)
+    win.gear:SetScript("OnClick", function() ns.ToggleUpgrades() end)
+    S.Tip(win.gear, "Gear upgrades you can craft", "What your professions can make that is better than what you wear, now and in your next levels.")
     for _, head in ipairs({ { "Item", 36, "LEFT" }, { "Total", WHO - 12, "RIGHT" }, { "Who has it", WHO, "LEFT" } }) do
         local t = S.Text(body, "small", S.color.dim)
         t:SetPoint("TOP" .. head[3], body, "TOPLEFT", 11 + head[2], -42)
@@ -197,6 +201,7 @@ SlashCmdList.IDIOTSTASH = function(msg)
     if name then return Forget(name) end
     if msg == "plan" then return ns.TogglePlan() end
     if msg == "level" then return ns.ToggleGuide() end
+    if msg == "upgrades" or msg == "gear" then return ns.ToggleUpgrades() end
     if not win then Build() end
     if msg ~= "" then
         win:Show()

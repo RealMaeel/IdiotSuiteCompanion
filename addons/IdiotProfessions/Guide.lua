@@ -46,6 +46,8 @@ local function LearnText(s)
     return place or "sold by a vendor"
 end
 
+ns.LearnText = LearnText
+
 -- "~": part of it is a guess, as the auction house or vendor price isn't known yet
 local function CostText(s)
     if s.cost < 1 then return Say("good", "free") end
@@ -481,7 +483,7 @@ function ns.OpenGuide(line)
     else
         local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
         if page and page:IsVisible() and ns.DockGuide(page) then
-            ns.planning = true
+            ns.planning, ns.upgrading = true, false
             ns.RefreshRecipe()
         else
             ns.ToggleGuide()

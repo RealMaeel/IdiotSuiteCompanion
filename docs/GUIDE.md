@@ -211,6 +211,10 @@ If the step you're on needs things you don't have, **Buy first** above the steps
 
 Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. The guide counts your own crafts, on all your characters, and corrects its numbers as you go: a few lucky ones change little, many change more. Open a step to see your results for that recipe. **Shopping plan** opens your plan, or makes one of the first step.
 
+**Gear upgrades you can craft.** Recipes that make something better than what you wear are marked in the game's own recipe list: green with how much better it is (*+12%*) if you can craft and wear it now, orange if you first need a level, more skill or the recipe. **Gear upgrades** on the profession window lists the best ones for each slot, with what is missing. Press **-** and **+** there to look 0 to 20 levels ahead (5 to start with). Click one to show its recipe. `/iprof upgrades` lists all your professions together. It needs Idiot Gear and the Pawn addon, and goes by the scales you have turned on in Pawn.
+
+Recipes you don't know count if a trainer or vendor has them, one of your characters does, or Auctionator has seen them, and if you can have the skill in that time, at five points a level. One-handed weapons aren't compared with a two-hander you wear, or the other way round.
+
 Vendors come from the QuestieDB addon, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 
 | Command | What it does |
@@ -219,6 +223,7 @@ Vendors come from the QuestieDB addon, who teaches or sells a recipe and where f
 | `/iprof silk` | Search for something |
 | `/iprof plan` | Open the shopping plan |
 | `/iprof level` | The leveling guide for your professions |
+| `/iprof upgrades` | The gear upgrades you can craft |
 | `/iprof forget Name` | Forget a character you deleted or moved |
 
 ## Coming from the seven earlier addons

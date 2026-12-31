@@ -184,6 +184,32 @@ local function Better(c, it)
     return best, scale
 end
 
+-- Your gear and Pawn's scales have been read
+function B.Ready() return me ~= nil and me.scales ~= nil and #me.scales > 0 end
+
+-- An item you don't have (by its number), against what you wear now, up to this level. nil: Pawn or the game isn't ready
+-- yet. false: no upgrade, or nobody can tell. Else { need = level, more = as in Better, scale, score, slot, equip, empty }
+function B.Versus(id, most)
+    if not (me and me.scales and PawnGetItemData) then return nil end
+    local _, _, _, equip, _, class, sub = C_Item.GetItemInfoInstant(id)
+    local slots = SLOTS[equip or ""]
+    if not slots or class ~= WEAPON and class ~= ARMOR or not B.CanUse(me.class, most, class, sub) then return false end
+    local name, link, _, _, need = C_Item.GetItemInfo(id)
+    if not name then
+        if Load(id) then return nil end
+        return false
+    end
+    need = need or 0
+    if need > most or not B.CanUse(me.class, math.max(me.level, need), class, sub) then return false end
+    local more, scale, wait = Better(me, { link = link, equip = equip })
+    if wait then return nil end
+    if not more then return false end
+    local out = { need = need, more = more, scale = scale, slot = slots[1], equip = equip, empty = true }
+    for _, slot in ipairs(slots) do if me.worn[slot] then out.empty = false end end
+    for _, s in ipairs(me.scales) do if s.name == scale then out.score = Worth(link, s.values) end end
+    return out
+end
+
 -- Your other characters it is an upgrade for, the biggest first. Second return: true while the game is fetching items.
 local function Wanted(it)
     local out, mine = {}, UnitGUID("player")

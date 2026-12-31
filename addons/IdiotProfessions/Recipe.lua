@@ -172,7 +172,7 @@ local function Build(parent)
     panel.swap = S.Button(panel.footer, "Leveling guide", 110, 24)
     panel.swap:SetPoint("LEFT", PAD, 0)
     panel.swap:SetScript("OnClick", function()
-        ns.planning = true
+        ns.planning, ns.upgrading = true, false
         ns.RefreshRecipe()
         ns.RefreshStrip()
     end)
@@ -202,6 +202,14 @@ function ns.RefreshRecipe()
     local left = p and ns.PlanLeft(p)
     if left and planned == times then times = left end    -- crafting one counts the number down
     planned = left
+    local mine = ns.upgrading and ns.UpgradesOn()
+    if ns.upgradesPanel and not mine then ns.upgradesPanel:Hide() end
+    if mine then
+        if panel then panel:Hide() end
+        if ns.guidePanel then ns.guidePanel:Hide() end
+        if not ns.DockUpgrades(form:GetParent()) then ns.TellNoRoom() end
+        return
+    end
     if ns.planning and ns.GuideOn() then
         if panel then panel:Hide() end
         if not ns.DockGuide(form:GetParent()) then ns.TellNoRoom() end
@@ -272,6 +280,8 @@ function ns.HookRecipes()
     form = page.SchematicForm
     -- Init runs whenever a recipe is chosen or the window opens
     hooksecurefunc(form, "Init", function() pcall(ns.RefreshRecipe); pcall(ns.RefreshStrip, true) end)
-    ProfessionsFrame:HookScript("OnShow", function() pcall(ns.RefreshStrip) end)
+    ProfessionsFrame:HookScript("OnShow", function() pcall(ns.RefreshStrip); pcall(ns.FindUpgrades) end)
+    pcall(ns.HookRecipeList)
     pcall(ns.RefreshStrip)
+    pcall(ns.FindUpgrades)
 end

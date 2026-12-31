@@ -353,6 +353,32 @@ C_Container.GetContainerItemInfo = function() return SECRET end
 check(B.Judge(0, 1) == false, "a value the game hides: nothing")
 C_Container.GetContainerItemInfo = real
 
+-- what Idiot Professions asks for the things you can craft (Crafted.lua)
+do
+    local keep = IdiotSuiteButton
+    IdiotSuiteButton = {}
+    assert(loadfile("addons/IdiotGear/Crafted.lua"))("IdiotGear", ns)
+    local U, told = IdiotSuiteButton.upgrades, 0
+    U.listeners[1] = function() told = told + 1 end
+    WORN = { [1] = 10 }; Fire("PLAYER_EQUIPMENT_CHANGED")
+    check(told > 0 and U.State() == "on", "crafted: ready, and tells when your gear changes", U.State())
+    local u = U.For(11, 30)
+    check(u and u.need == 28 and math.abs(u.more - 0.8) < 0.001 and u.score == 9 and not u.empty, "crafted: 80% better", u and u.more)
+    check(U.For(12, 30) == false and U.For(13, 30) == false and U.For(2, 30) == false, "crafted: worse, mail for a mage, cloth")
+    I[40] = { "Later Hood", 2, 34, "INVTYPE_HEAD", 200, 4, 1, int = 20 }
+    check(U.For(40, 33) == false and U.For(40, 35).need == 34, "crafted: a level or two too early")
+    missing[40] = true; B.Reset()
+    check(U.For(40, 35) == nil and requested[#requested] == 40, "crafted: asks the game for an item it doesn't know")
+    missing[40] = nil; Fire("ITEM_DATA_LOAD_RESULT", 40)
+    check(U.For(40, 35) and U.For(40, 35).score == 20, "crafted: and then compares it")
+    WORN = { [16] = 30 }; Fire("PLAYER_EQUIPMENT_CHANGED")
+    check(U.For(12, 30).empty, "crafted: an empty slot")
+    IdiotCheckGearDB.crafted = false
+    check(U.State() == "off", "crafted: can be turned off")
+    IdiotCheckGearDB.crafted, IdiotSuiteButton, I[40] = nil, keep, nil
+    WORN = { [1] = 10 }; Fire("PLAYER_EQUIPMENT_CHANGED")
+end
+
 -- without the other addons, and while quests are being read
 GetLibQuestieDB = nil
 local function Fresh()
