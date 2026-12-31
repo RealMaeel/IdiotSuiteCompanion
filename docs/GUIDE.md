@@ -12,6 +12,8 @@ How to use the Idiot Suite addons and the companion app. To install them, see th
 
 **Which parts:** in the game, open Options > AddOns > **Idiot Suite** (or type `/isuite options`). Each addon has two to four switches there, for its main parts. Everything is on to begin with. A part that's off shows nothing, and keeps what it has saved.
 
+**Windows:** drag a window by its title bar. To resize it, drag its right edge, bottom edge or bottom right corner; it keeps that size. Small boxes have a fixed size.
+
 ## Idiot Chat
 
 Two parts: a chat filter and notes on players.
@@ -114,6 +116,8 @@ More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 **Leveling guide.** Type `/ilevel guide`. The Route tab says where to quest next and why, with the zones after it. It goes by your level, class, talents, gear, the quests you've done and what you know about the mobs there. Quests that give something you'd wear count extra. Click a zone for its rewards and stops. Rather go somewhere else? Pick a zone under **Also good now** and press **Go here first**.
 
+**What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
+
 **Show next stop** (or `/ilevel next`) puts a small box on your screen with what to do next: which quests to take, what to kill, where to hand in. The box follows your quest log. **Skip** leaves out a stop you can't or don't want to do; the guide window can bring it back.
 
 **TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used.
@@ -124,7 +128,7 @@ Good to know: times are estimates. Quests for a group or a dungeon aren't part o
 
 **Quest mobs.** With enemy nameplates on (V), a small icon marks the mobs your quests still need. It goes away once that part of the quest is done. If nameplates block your view, type `/ilevel bars crowd` to hide the bars when many mobs are around and keep just the quest icons; `/ilevel bars` switches back. Your target and mobs fighting you always keep their bars. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. Neither works inside instances.
 
-**Shopping lists.** Type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
+**Shopping lists.** Press **Shopping list** in the leveling guide, or type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
 
 At first it lists only quests that are done as soon as you hand in the items, and leaves items a vendor sells off your shopping list. Untick **Instant turn-ins only** or **Skip vendor items** to change that. For vendor items it names a vendor and where they stand.
 
@@ -164,7 +168,9 @@ Pick a recipe you don't know yet and the panel says how to learn it: the skill i
 
 Leveling a profession? Press **Leveling guide** on that panel, or type `/iprof level`. It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
-Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. **Plan this step** turns the first step into a shopping plan.
+If the step you're on needs things you don't have, **Buy first** above the steps lists them and says which ones a vendor sells. **Auctionator list** makes a shopping list of them.
+
+Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. **Shopping plan** opens your plan, or makes one of the first step.
 
 Vendors come from the QuestieDB addon, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 

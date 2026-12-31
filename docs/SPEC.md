@@ -16,7 +16,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 
 - **One look for all addons**: flat, dark, green accents, drawn by one shared file (`addon-shared/IdiotSuiteStyle.lua`) that
   every addon carries. Windows use its pieces instead of drawing their own. Item tooltips and the game's own Settings pages
-  keep WoW's look, because other addons share them.
+  keep WoW's look, because other addons share them. Windows are solid, and the one opened or clicked last is in front of the others.
+  The larger ones can be resized by the right edge, the bottom edge or the corner, down to a size where everything fits, and keep their size.
+  Small boxes and the panels beside the profession window have a fixed size.
 - **Addons ship inside the companion.** Setup installs them; the Addons tab and each
   start update the ones a player has, never overwriting what the companion learned.
 - **Five addons, one per job** (from 0.17.0): Idiot Chat (filter, player notes), Idiot Combat (range, Mob Stats), Idiot Gear,
@@ -171,7 +173,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   the way a player would (nearest stop with the most to do), adds up XP and time, and plans up to six zones ahead, a bit per frame.
   Time per mob depends on the class, on what Mob Stats learned in the player's own fights (resists, deaths, silences) and, without that, on
   the mob's name for casters. A quest reward that beats what is worn counts as time saved later; stat values come from the companion's
-  sims when there are any (`Rewards.lua`). Group, elite and dungeon quests are listed but not routed. All times are estimates, only
+  sims when there are any (`Rewards.lua`). The guide itself says what to buy before going to a zone: a count on the zone in the route, the
+  items at the top of the zone's page with a button to its shopping list, and a button in the next-stop box. These come from the shopping
+  list (`ns.ToBuy`), vendor items included, and disappear with its switch. Group, elite and dungeon quests are listed but not routed. All times are estimates, only
   meant to compare zones. Quests come from the player's QuestieDB at run time, never bundled. `Classes.lua` holds talent order and
   spell advice per class in the project's own words; trees and level 60 builds are WoWSims Forever's (MIT), and a test
   checks that every point can be taken when it's its turn. The local LLM will only pick, and is switched off (`READY` in
@@ -194,6 +198,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is
   taken to fall evenly, which is an assumption. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
+  What the current step still needs from the auction house or a vendor is in a box above the steps, with a button for an Auctionator list.
   People and places are read from the installed What's Training? at run time. `ns.Route` can also be given choices made elsewhere, such as by the companion's
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.
   All of it is in game: nothing needs a switch to the companion.

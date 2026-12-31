@@ -34,7 +34,11 @@ local frame = {
   SetScript = function(s, k, f) s.scripts[k] = f end, GetFrameLevel = function() return 1 end,
 }
 local Frame = Kind(frame, [[SetFrameStrata EnableMouse EnableMouseWheel SetFrameLevel SetClampedToScreen SetMovable RegisterForDrag
-  StartMoving StopMovingOrSizing SetHitRectInsets]])
+  StartMoving StopMovingOrSizing SetHitRectInsets SetResizable]])
+function frame.SetToplevel(s, v) s.top = v end
+function frame.Raise(s) s.raised = (s.raised or 0) + 1 end
+function frame.SetResizeBounds(s, w, h) s.least = { w, h } end
+function frame.StartSizing(s, point) s.sizing = point end
 local button = { SetFontString = function(s, f) s.fs = f end, SetText = function(s, t) s.fs.text = t end,
   Enable = function(s) s.scripts.OnEnable(s) end, Disable = function(s) s.scripts.OnDisable(s) end,
   SetCheckedTexture = function(s) s.mark = New(Texture) end, GetCheckedTexture = function(s) return s.mark end }
@@ -76,6 +80,29 @@ win:Show(); win.close.scripts.OnClick(win.close)
 check("the cross closes it", not win.shown)
 local fixed = S.Window({ name = "StylePanel", w = 280, h = 200, fixed = true })
 check("a fixed panel can't be dragged and leaves Escape alone", not fixed.scripts.OnDragStart and #UISpecialFrames == 1 and not fixed.footer)
+
+-- in front of each other, and their size
+do
+  local made, old = {}, CreateFrame
+  CreateFrame = function(...) local f = old(...); made[#made + 1] = f; return f end
+  local resized, sizes = 0, { Sized = { 900, 100 } }
+  UIParent:SetSize(1000, 700)
+  local w = S.Window({ name = "Sized", w = 400, h = 300, footer = true, min = { 300, 200 }, sizes = sizes, resized = function() resized = resized + 1 end })
+  CreateFrame = old
+  check("a click brings a window to the front, a fixed panel stays put", w.top and not fixed.top)
+  for _, f in ipairs(made) do if f.scripts.OnShow then f.scripts.OnShow(f) end end
+  check("so does opening it", w.raised == 1)
+  check("it opens in the size it was left in, but never too small", w.w == 900 and w.h == 200 and w.least[1] == 300)
+  local corner = w.grips[3]
+  corner.scripts.OnMouseDown(corner, "LeftButton")
+  corner.scripts.OnUpdate(corner, 0.03)
+  check("dragging the corner changes the size", w.sizing == "BOTTOMRIGHT" and resized == 0)
+  corner.scripts.OnUpdate(corner, 0.03)
+  w:SetSize(500.4, 350)
+  corner.scripts.OnMouseUp(corner)
+  check("what's inside follows, and the size is kept", resized == 2 and sizes.Sized[1] == 500 and sizes.Sized[2] == 350 and not corner.scripts.OnUpdate)
+  check("a window is solid", S.color.window[4] == 1)
+end
 
 -- button
 local b = S.Button(win, "Go", 80, 22, true)

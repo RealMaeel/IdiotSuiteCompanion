@@ -269,7 +269,6 @@ local function Row(i)
     if not r then
         local S = IdiotSuiteStyle
         r = S.Row(CreateFrame("Frame", nil, win.child))
-        r:SetWidth(WIDE)
         S.Line(r, "BOTTOM")
         r.text = S.Text(r)
         r.text:SetPoint("TOPLEFT", PAD, -10)
@@ -286,7 +285,8 @@ end
 
 local function Build()
     local S = IdiotSuiteStyle
-    win = S.Window({ name = "IdiotStashPlan", w = W, h = H, title = "Shopping plan", footer = true, moved = function(self)
+    win = S.Window({ name = "IdiotStashPlan", w = W, h = H, title = "Shopping plan", footer = true,
+                     min = { 300, 220 }, sizes = ns.WindowSizes(), resized = function() ns.RefreshPlan() end, moved = function(self)
         local p, _, rel, x, y = self:GetPoint()
         IdiotStashDB.planAt = { p, rel, x, y }
     end })
@@ -301,7 +301,7 @@ local function Build()
     local scroll = S.Scroll(well)
     scroll:SetPoint("TOPLEFT", 1, -1)
     scroll:SetPoint("BOTTOMRIGHT", -13, 1)
-    win.child = scroll.child
+    win.scroll, win.child = scroll, scroll.child
     win.child:SetWidth(WIDE)
     win.hint = S.Text(win.footer, "small", S.color.dim)
     win.hint:SetPoint("LEFT", PAD, 0)
@@ -331,15 +331,16 @@ end
 
 function ns.RefreshPlan()
     if not win or not win:IsShown() then return end
-    local rows, y = ns.PlanRows(), 0
+    local rows, y, wide = ns.PlanRows(), 0, IdiotSuiteStyle.Wide(win.scroll, WIDE)
     for i, d in ipairs(rows) do
         local r = Row(i)
         r.plan = d.plan
         r.text:SetText(d.text)
-        r.text:SetWidth(WIDE - 2 * PAD - (d.plan and 58 or 0))     -- room for the End button
+        r.text:SetWidth(wide - 2 * PAD - (d.plan and 58 or 0))     -- room for the End button
         r.done:SetShown(d.plan ~= nil)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, -y)
+        r:SetPoint("RIGHT")
         r:Look(i)
         local h = r.text:GetStringHeight() + 20
         r:SetHeight(h)

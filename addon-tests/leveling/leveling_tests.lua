@@ -283,5 +283,20 @@ check("shopping lists turned off: the command only says so", off == "Shopping li
 ns.TurnOnShopping(true); off = nil
 check("and back on", pcall(SlashCmdList.IDIOTPREP, "") and off == nil)
 
+do                                                         -- what the leveling guide says to buy
+  IdiotPrepDB.instantOnly, IdiotPrepDB.chains, IdiotPrepDB.skipVendor, IdiotPrepDB.off = false, true, true, {}
+  BAGS, BANK = {}, {}
+  ns.Scan(); Settle(); ns.Notify(); Settle()
+  local buy = ns.ToBuy(33)
+  local names = {}
+  for _, m in ipairs(buy and buy.items or {}) do names[m.name] = m end
+  check("the guide hears what a zone needs, also from vendors", names["Red Dye"] and names["Red Dye"].vendor and names["Silk Cloth"] and buy.quests > 1)
+  check("and nothing for a zone without such quests", ns.ToBuy(4242) == nil)
+  ns.win:Hide()
+  ns.OpenShopping(33)
+  check("its button opens the list at that zone", ns.win:IsShown() and ns.win.current.id == 33)
+  IdiotPrepDB.shopping = false
+  check("no hints with the list switched off", ns.ToBuy(33) == nil)
+end
 io.write(fails == 0 and "ALL PASS\n" or (fails .. " FAILED\n"))
 os.exit(fails == 0 and 0 or 1)

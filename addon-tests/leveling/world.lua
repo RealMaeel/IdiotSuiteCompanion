@@ -11,7 +11,7 @@ end
 local M = {}
 for m in ([[SetPoint ClearAllPoints SetAllPoints SetAlpha SetJustifyH SetWordWrap SetSpacing SetTexCoord SetDesaturated SetVertexColor
   SetColorTexture SetFrameStrata EnableMouse EnableMouseWheel SetFrameLevel SetClampedToScreen SetMovable RegisterForDrag StartMoving
-  StopMovingOrSizing SetHitRectInsets SetOrientation SetScrollChild SetVerticalScroll SetFontString]]):gmatch("%S+") do M[m] = function() end end
+  StopMovingOrSizing SetHitRectInsets SetOrientation SetScrollChild SetVerticalScroll SetFontString SetToplevel SetResizable SetResizeBounds StartSizing]]):gmatch("%S+") do M[m] = function() end end
 local function Obj() return setmetatable({ shown = true, scripts = {} }, { __index = M }) end
 function M.SetSize(s, w, h) s.w, s.h = w, h end
 function M.SetWidth(s, w) s.w = w end
@@ -27,6 +27,7 @@ function M.GetTop() return 500 end
 function M.GetFrameLevel() return 1 end
 function M.GetStringWidth(s) return 6 * #(s.text or "") end
 function M.GetStringHeight() return 12 end
+function M.Raise(s) T.raised = s end
 function M.SetText(s, t) s.text = t end
 function M.SetTextColor() end
 function M.SetTexture(s, t) s.texture = t end
@@ -139,13 +140,17 @@ T.lib = {
 -- loads the addon the way its .toc lists it, but only the guide's files, on top of a small Core
 function T.Load()
   local ns, on = {}, {}
-  IdiotPrepDB = IdiotPrepDB or {}
+  IdiotPrepDB = IdiotPrepDB or { ahead = 5, off = {}, instantOnly = true, chains = true, skipVendor = true }
+  ns.listeners = {}
+  ns.OnUpdate = function(fn) table.insert(ns.listeners, fn) end
+  ns.Notify = function() for _, fn in ipairs(ns.listeners) do fn() end end
+  ns.NotifySoon = ns.Notify
   ns.On = function(e, fn) on[e] = on[e] or {}; table.insert(on[e], fn) end
   ns.Print = function(t) T.said = t end
   ns.Library = function() if T.lib then ns.lib = T.lib end return T.lib, "missing" end
   T.ns = ns
   T.Fire = function(e, ...) for _, fn in ipairs(on[e] or {}) do fn(...) end end
-  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "GuidePicks", "Guide", "GuideWindow" }) do
+  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "GuidePicks", "Guide", "Window", "GuideWindow" }) do
     assert(loadfile(DIR .. f .. ".lua"))("IdiotLeveling", ns)
   end
   return ns
