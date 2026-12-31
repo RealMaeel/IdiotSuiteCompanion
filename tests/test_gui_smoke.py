@@ -303,6 +303,8 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path, monkeypatch):
               "models": [dict(m, fits=f) for m, f in (({"name": "phi4-mini", "maker": "A, B", "download": 2.5}, "logout"),
                                                       ({"name": "tiny:1b", "maker": "C, D", "download": 1.0}, "play"))]}
     monkeypatch.setattr(specs, "advice_for", lambda wow_dir: laptop)
+    from idiot_suite.modules import guide_words
+    monkeypatch.setattr(guide_words, "GOOD", {"tiny:1b"}, raising=False)
     eng.settings.llm.update(model="other", parts={"guide": "play"})
     st.show_advice()
     assert eng.settings.llm["model"] == "other"
@@ -311,6 +313,7 @@ def test_window_and_wizard(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     if qt == "real":
         assert st.parts["guide"].currentData() == "logout" and "It fits." in st.advice_note.text()
         assert st.models.rows["phi4-mini"].isChecked()
+        assert [n for n, r in st.models.rows.items() if "typed quest notes" in r.text()] == ["tiny:1b"]
         st.models.rows["tiny:1b"].click()               # the player's own pick from the list
         assert eng.settings.llm["model"] == "tiny:1b" and st.models.rows["tiny:1b"].isChecked()
         st.use_advice()

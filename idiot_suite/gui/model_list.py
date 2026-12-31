@@ -2,6 +2,7 @@
 from PySide6.QtWidgets import QButtonGroup, QLabel, QRadioButton, QVBoxLayout, QWidget
 
 from ..core import specs
+from ..modules import guide_words
 
 
 class ModelList(QWidget):
@@ -20,8 +21,11 @@ class ModelList(QWidget):
             self.lay.removeWidget(old)
             old.deleteLater()
         self.rows, self.group = {}, QButtonGroup(self)
+        # the models that may read typed quest notes; where guide_words has no such list, none does and nothing is said
+        notes = getattr(guide_words, "GOOD", ())
         for m in advice["models"]:
-            row = QRadioButton(specs.row_text(m, m["name"] == advice["model"]))
+            text = specs.row_text(m, m["name"] == advice["model"])
+            row = QRadioButton(text + (", also reads your typed quest notes" if m["name"] in notes else ""))
             row.setEnabled(m["fits"] != "no")
             row.clicked.connect(lambda _on=False, name=m["name"]: self.on_pick(name))
             self.group.addButton(row)
