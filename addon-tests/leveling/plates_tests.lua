@@ -112,7 +112,7 @@ local function Obj(text) return { type = 8, leftText = text } end
 local function Tick(n) CLOCK = CLOCK + (n or 0.5); ns.Plates.ticker._OnUpdate(ns.Plates.ticker, 0.5) end
 Load()
 local st = IdiotPrepDB.marks
-check("bars are left alone unless asked", st.hideBars == "show" and st.questIcons)
+check("bars hide in crowds as it comes", st.hideBars == "crowd" and st.questIcons)
 
 Plate("nameplate1", MOB:format(11)); QUEST.nameplate1 = { { type = 17, leftText = "Boars" }, Obj("Boar slain: 3/8") }
 Plate("nameplate2", MOB:format(12))
@@ -185,6 +185,48 @@ Fire("NAME_PLATE_UNIT_REMOVED", "nameplate8")
 check("5 still are, so bars don't flicker", Alpha(1) == 0)
 Fire("NAME_PLATE_UNIT_REMOVED", "nameplate7"); Fire("NAME_PLATE_UNIT_REMOVED", "nameplate4"); Tick()
 check("3 aren't", Alpha(1) == 1)
+
+-- a mob that is done as a kill but still drops something, where only Questie knows the drop
+QUEST.nameplate2 = { Obj("Worg slain: 5/5") }
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("kill part done, still drops a quest item: icon stays", IconOn("nameplate2"))
+
+-- escorts
+LOG = { { isHeader = true }, { questID = 74 }, { questID = 75 }, { questID = 76 } }
+FAILED, READY = {}, {}
+C_QuestLog = { GetNumQuestLogEntries = function() return #LOG end, GetInfo = function(i) return LOG[i] end,
+  IsFailed = function(id) return FAILED[id] or false end, ReadyForTurnIn = function(id) return READY[id] or false end, IsComplete = function() return false end }
+local QD = {
+  [74] = { flags = 2, by = 501, text = "Escort Bobby through the wolves, to Jane Doe." },
+  [75] = { flags = 2, by = 502, text = "Explore the mine, then return to Marshal Miner.", trigger = { "Scout through the mine" } },
+  [76] = { flags = 0, by = 503, text = "Help Farmer Fred." },
+}
+ns.lib = { Quest = { specialFlags = function(id) return QD[id].flags end, triggerEnd = function(id) return QD[id].trigger end,
+  objectivesText = function(id) return { QD[id].text } end, startedBy = function(id) return { { QD[id].by } } end },
+  Npc = { name = function(n) return ({ [501] = "Deathstalker Bobby", [502] = "Marshal Miner", [503] = "Farmer Fred" })[n] end } }
+CVARS, COMBAT = { nameplateShowFriendlyNpcs = "0" }, true
+GetCVar, SetCVar = function(k) return CVARS[k] end, function(k, v) CVARS[k] = v end
+InCombatLockdown = function() return COMBAT end
+local function Friend(i, id) Plate("nameplate" .. i, MOB:format(id))._friend = true; Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
+Fire("QUEST_LOG_UPDATE"); Tick()
+check("escort: no game setting changed in combat", CVARS.nameplateShowFriendlyNpcs == "0")
+COMBAT = false; Tick()
+check("...friendly NPC nameplates on after it", CVARS.nameplateShowFriendlyNpcs == "1" and st.raised)
+Friend(11, 501); Friend(12, 502); Friend(13, 503)
+check("the escorted character is marked, other quest givers aren't", IconOn("nameplate11") and not IconOn("nameplate12") and not IconOn("nameplate13"))
+check("their bar shows, bars that are only there for the escort don't", Alpha(11) == 1 and Alpha(12) == 0 and Alpha(13) == 0)
+FAILED[74] = true; Fire("QUEST_LOG_UPDATE"); Tick()
+check("failed: icon gone, game setting put back", not IconOn("nameplate11") and CVARS.nameplateShowFriendlyNpcs == "0" and not st.raised)
+FAILED[74] = nil; Fire("QUEST_LOG_UPDATE"); Tick()
+check("taken again: marked again", IconOn("nameplate11") and CVARS.nameplateShowFriendlyNpcs == "1")
+CVARS.nameplateShowFriendlyNpcs = "0"; Tick(); Tick()
+check("turned off by the player meanwhile: stays off", CVARS.nameplateShowFriendlyNpcs == "0" and not st.raised)
+READY[74] = true; Fire("QUEST_LOG_UPDATE"); Tick()
+check("done: icon gone", not IconOn("nameplate11"))
+READY[74] = nil; CVARS.nameplateShowFriendlyNpcs = "1"; Fire("QUEST_LOG_UPDATE"); Tick()
+check("already on by choice: other friendly bars are left alone", IconOn("nameplate11") and Alpha(12) == 1 and not st.raised)
+LOG = {}; Fire("QUEST_LOG_UPDATE"); Tick()
+check("...and it stays on afterwards", CVARS.nameplateShowFriendlyNpcs == "1" and not IconOn("nameplate11"))
 SlashCmdList.IDIOTPREP("options")
 check("the options command doesn't open the shopping list", IdiotPrepWindow == nil)
 check("no errors along the way", not ns.errShown, printed[#printed])
@@ -199,4 +241,12 @@ check("...once", IdiotPrepDB.marks.questIconSize == 20)
 IdiotPrepDB, IdiotCheckMobStatsDB = nil, { settings = { enabled = false, questIcons = true, hideBars = "always" } }
 Load()
 check("Mob Stats was off: no icons, bars shown", IdiotPrepDB.marks.questIcons == false and IdiotPrepDB.marks.hideBars == "show")
+IdiotPrepDB, IdiotCheckMobStatsDB = { marks = { questIcons = true, hideBars = "show" } }, nil
+Load()
+check("never tried hiding bars: gets the new start", IdiotPrepDB.marks.hideBars == "crowd")
+ns.Plates.SetBars("show"); Load()
+check("...but a choice for showing them sticks", IdiotPrepDB.marks.hideBars == "show")
+IdiotPrepDB = { marks = { hideBars = "show", lastHide = "always" } }
+Load()
+check("tried it and went back: left alone", IdiotPrepDB.marks.hideBars == "show")
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

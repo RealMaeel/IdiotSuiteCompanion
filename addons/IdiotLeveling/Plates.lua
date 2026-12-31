@@ -1,8 +1,10 @@
 -- Idiot Leveling: nameplates
 --   * a small icon on mobs your quests still need, gone once that part of the quest is done
---   * optional: hide the bars of the other mobs, always or only in a crowd, so they don't block the view
--- Bars are made invisible (alpha 0), nothing else about them changes and no game setting is touched, so they come
--- straight back. The icon sits on the nameplate itself, not on the bars, so it stays when they go. Kept visible: your
+--   * the same icon on a friendly character you escort, until that quest is done or failed
+--   * hide the bars of the other mobs, only in a crowd (as it comes) or always, so they don't block the view
+-- Bars are made invisible (alpha 0), nothing else about them changes, so they come straight back. The one game setting it
+-- touches is friendly NPC nameplates: on during an escort, back off after it, with the other friendly bars hidden.
+-- The icon sits on the nameplate itself, not on the bars, so it stays when they go. Kept visible: your
 -- target, mobs fighting you, players, friendly nameplates, raid marks, and everything inside instances.
 local _, ns = ...
 local P = {}
@@ -12,6 +14,7 @@ local units = {}  -- nameplate unit -> { plate, uf = its bars, need = a quest ne
 local icons = setmetatable({}, { __mode = "k" }) -- plate -> our icon
 local crowded = false
 local pending, lateScan = false, nil
+local escorts = {} -- npc ID -> true: characters my quests want brought somewhere safely
 
 local function InInstance() return ns.Read(IsInInstance) and true or false end
 
@@ -57,8 +60,76 @@ local function Scan(unit, st)
   local guid = ns.Read(UnitGUID, unit)
   if not ns.NpcIdFromGUID(guid) then return end -- hidden from addons right now: keep what we knew
   local need = FromTooltip(unit)
-  if need == nil then need = FromQuestie(guid) end
-  st.need = need
+  -- also when the tooltip says "done": a mob can be done as a kill and still drop something
+  st.need = need or FromQuestie(guid)
+end
+
+---------------------------------------------------------------- who am I escorting?
+-- An escort is a quest where "something has to happen" (specialFlags 2), and whose text wants its giver kept safe.
+-- That is also how a place to explore, or a story to listen to, looks, so the giver has to be named in such a sentence.
+local CARE = { "escort", "protect", "defend", "ensure", "help", "lead", "follow", "safe", "go with", "show", "survive" }
+
+local function Names(sentence, name)
+  if sentence:find(name, 1, true) then return true end
+  for word in name:gsub("'s", ""):gmatch("[%w']+") do
+    if (#word >= 4 or word:find("^%u%u%u$")) and (" " .. sentence .. " "):find("%W" .. word .. "%W") then return true end
+  end
+  return false
+end
+
+function P.IsEscort(name, texts)
+  for _, text in ipairs(texts) do
+    for sentence in text:gmatch("[^.!?]+") do
+      if Names(sentence, name) then
+        local s = " " .. sentence:lower()
+        for _, w in ipairs(CARE) do if s:find("%W" .. w) then return true end end
+      end
+    end
+  end
+  return false
+end
+
+local function Over(id)
+  local L = C_QuestLog
+  return ns.Read(L.IsFailed, id) or ns.Read(L.ReadyForTurnIn, id) or ns.Read(L.IsComplete, id)
+end
+
+local function ReadEscorts()
+  escorts = {}
+  local lib = ns.Library()
+  if not (lib and C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then return end
+  local Q = lib.Quest
+  for i = 1, ns.Read(C_QuestLog.GetNumQuestLogEntries) or 0 do
+    local info = ns.Read(C_QuestLog.GetInfo, i)
+    local id = info and not info.isHeader and info.questID
+    if id and (Q.specialFlags(id) or 0) % 4 >= 2 and not Over(id) then
+      local texts, trigger = {}, Q.triggerEnd(id)
+      for _, t in ipairs(Q.objectivesText(id) or {}) do texts[#texts + 1] = t end
+      if trigger and trigger[1] then texts[#texts + 1] = trigger[1] end
+      for _, npc in ipairs((Q.startedBy(id) or {})[1] or {}) do
+        local name = lib.Npc.name(npc)
+        if name and P.IsEscort(name, texts) then escorts[npc] = true end
+      end
+    end
+  end
+end
+
+-- Friendly NPCs have no nameplate unless a game setting says so. It goes on for the escort and back off after it.
+-- marks.raised is saved, so it is also put back when the escort ended with a logout.
+local FRIENDLY = "nameplateShowFriendlyNpcs"
+local declined = false -- the player turned them off during this escort: leave them off
+local function FriendlyPlates(s)
+  if not (GetCVar and SetCVar) or ns.Read(InCombatLockdown) then return end -- not allowed in combat: next pass
+  local on = ns.Read(GetCVar, FRIENDLY)
+  if on == nil then return end
+  local want = s.questIcons and next(escorts) ~= nil and not InInstance()
+  if s.raised and on == "0" then s.raised, declined = nil, want end
+  if not want then
+    declined = false
+    if s.raised then pcall(SetCVar, FRIENDLY, "0"); s.raised = nil end
+  elseif on == "0" and not declined then
+    if pcall(SetCVar, FRIENDLY, "1") then s.raised = true end
+  end
 end
 
 ---------------------------------------------------------------- the icon
@@ -99,10 +170,12 @@ local function ShowIcon(st)
     return
   end
   local f = Icon(st.plate)
-  f:SetSize(s.questIconSize, s.questIconSize)
+  local size = s.questIconSize * (st.escort and 1.5 or 1) -- one to keep in sight, not one of many
+  f:SetSize(size, size)
   f:ClearAllPoints()
   local bar = not st.hidden and st.uf and st.uf.HealthBarsContainer
-  if bar then f:SetPoint("LEFT", bar, "RIGHT", 3, 0) else f:SetPoint("CENTER", st.plate, "CENTER") end
+  -- above the name: beside the bar are the level box, raid marks and the elite dragon
+  if bar then f:SetPoint("BOTTOM", st.uf.name or bar, "TOP", 0, 2) else f:SetPoint("CENTER", st.plate, "CENTER") end
   f:Show()
   MuteQuestie(st)
 end
@@ -142,6 +215,8 @@ function P.Refresh()
   local scan = pending or (lateScan and now >= lateScan)
   if pending then lateScan = now + 2 elseif scan then lateScan = nil end -- once more: tooltips can lag behind the quest log
   pending = false
+  if scan then ReadEscorts(); P.ready = true end
+  if P.ready then FriendlyPlates(s) end -- not before the quest log is there
 
   local mobs = 0
   for unit in pairs(units) do if IsMob(unit) then mobs = mobs + 1 end end
@@ -151,9 +226,15 @@ function P.Refresh()
 
   for unit, st in pairs(units) do
     local mob = IsMob(unit)
-    if not mob then st.need = false
+    if not mob then
+      local npc = not ns.Read(UnitIsPlayer, unit) and ns.NpcIdFromGUID(ns.Read(UnitGUID, unit))
+      st.escort = npc and escorts[npc] or false
+      st.need = st.escort
+      st.extra = npc and s.raised and not st.escort -- only there because of the escort
     elseif s.questIcons and (scan or st.need == nil) then Scan(unit, st) end
-    SetHidden(st, (hiding and mob and not IsTarget(unit, st) and not FightsMe(unit)) and true or false)
+    if mob then st.escort, st.extra = false, false end
+    local hide = st.extra or (hiding and mob and not FightsMe(unit))
+    SetHidden(st, (hide and not IsTarget(unit, st)) and true or false)
     ShowIcon(st)
   end
 end

@@ -69,7 +69,7 @@ ns.MarkEvents = ev
 ns.MARKS = {
     questIcons = true,     -- a small icon on the nameplates of mobs your quests still need
     questIconSize = 14,    -- the game's own raid marks are 22
-    hideBars = "show",     -- nameplate bars: "show", "crowd" (hide in a crowd) or "always" (hide)
+    hideBars = "crowd",    -- nameplate bars: "show", "crowd" (hide in a crowd) or "always" (hide)
     crowdSize = 6,         -- this many mobs in view is a crowd
 }
 
@@ -84,6 +84,11 @@ ns.On("PLAYER_LOGIN", function()
             if old.enabled == false then marks.questIcons, marks.hideBars = false, "show" end
         end
         IdiotPrepDB.marks = marks
+    end
+    -- hiding was off at first, saved like a choice: who never tried it gets the new start, once
+    if not marks.barsAsked then
+        marks.barsAsked = true
+        if marks.hideBars == "show" and not marks.lastHide and marks.questIcons ~= false then marks.hideBars = nil end
     end
     for k, v in pairs(ns.MARKS) do if marks[k] == nil then marks[k] = v end end
     ns.Plates.Init()
