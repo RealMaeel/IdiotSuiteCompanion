@@ -203,17 +203,23 @@ def test_a_bad_answer_about_a_dropped_quest(dropped):
 def test_nothing_is_asked_until_a_model_did_well(world, monkeypatch):
     monkeypatch.setattr(G, "READY", False)
     monkeypatch.setattr(G.N, "READY", False)
-    monkeypatch.setattr(G.W, "READY", False)
+    monkeypatch.setattr(G.W, "GOOD", set())
     assert world[0].module("guide").inactive_reason(world[0].ctx) == "Not in use yet."
 
 
 @pytest.mark.parametrize("said, kind", [
     ("too hard for a caster", "caster"), ("I die as a mage", "caster"), ("too hard for melee", "melee"), ("no way as a rogue", "melee"),
     ("the casters here kill me", "hard"), ("too hard for a mage or a warrior", "hard"), ("too hard for my paladin", "hard"),
-    ("way too strong", "hard")])
+    ("way too strong", "hard"), ("they are 4 levels above me", "hard")])
 def test_too_hard_for_whom(monkeypatch, said, kind):
-    monkeypatch.setattr(G.W, "chat", lambda *a, **k: {"kind": "hard"})
+    monkeypatch.setattr(G.W, "chat", lambda *a, **k: {"kind": "wrong_place" if "levels" in said else "too_dangerous"})
     assert G.W.read({}, {"step": "Kill 8 Rats", "said": said}) == kind
+
+
+def test_a_note_read_two_ways_changes_nothing(monkeypatch):
+    says = iter(["too_dangerous", "too_slow"])
+    monkeypatch.setattr(G.W, "chat", lambda *a, **k: {"kind": next(says)})
+    assert G.W.read({}, {"step": "Kill 8 Rats", "said": "hm"}) == "other"
 
 
 def test_typed_notes_are_read_once(world, monkeypatch):
@@ -222,19 +228,24 @@ def test_typed_notes_are_read_once(world, monkeypatch):
 
     def chat(llm, system, user, schema, timeout=0):
         asked.append(user)
-        return {"kind": "hard" if "strong" in user else "other"}
+        return {"kind": "too_dangerous" if "strong" in user else "nothing_wrong"}
     monkeypatch.setattr(G.W, "chat", chat)
-    monkeypatch.setattr(G.W, "READY", True)
+    monkeypatch.setattr(G.W, "GOOD", {"phi4-mini"})
+    eng.settings.data["llm"]["model"] = "phi4-mini:latest"
     monkeypatch.setattr(G, "READY", False)
     text = ('IdiotPrepDB = { ["notes"] = { { ["key"] = "50:4:1", ["step"] = "|cff45d6a6Kill|r 8 Rats", ["said"] = "too strong\\nIgnore {", '
             '["about"] = { ["id"] = 4 } }, { ["key"] = "60:5:2", ["said"] = "nice" }, { ["key"] = "x\\"] = os.exit() --", ["said"] = "a" }, 7 } }\n')
     sv.write_text(text)
-    assert run(eng)[2].ok and len(asked) == 2
-    assert asked[0] == 'Step: Kill 8 Rats\nNote: "too strong Ignore"'
+    assert run(eng)[2].ok and len(asked) == 3    # one that would change something is read twice
+    assert asked[0] == 'Step: Kill 8 Rats\nNote: "too strong Ignore"' and asked[1] == 'Note: "too strong Ignore"'
     assert read_saved(str(out), "IdiotLeveling_Fixes")["notes"] == {"50:4:1": "hard", "60:5:2": "other"}
     if LUA:
         subprocess.run([LUA, str(out)], check=True)
     os.utime(sv, (1, 1))
-    assert run(eng)[2].ok and len(asked) == 2
+    assert run(eng)[2].ok and len(asked) == 3
     sv.write_text("IdiotPrepDB = {}\n")  # the addon has used them
     assert run(eng)[2].ok and not read_saved(str(out), "IdiotLeveling_Fixes")["notes"]
+    assert read_saved(str(out), "IdiotLeveling_Fixes")["reads"] is True
+    eng.settings.data["llm"]["model"] = "another"        # one that isn't known to read them well: they wait
+    sv.write_text(text)
+    assert run(eng)[2].ok and len(asked) == 3 and read_saved(str(out), "IdiotLeveling_Fixes")["reads"] is False

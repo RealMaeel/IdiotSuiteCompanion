@@ -212,6 +212,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   follows what comes before a quest and `O.Path` puts it in order, across zones, at any level: closest first, the dungeon once nothing
   outside is left. Each quest says who gives it and where. Quests from another season that nobody was seen doing in Forever are left out.
   In the leveling route important quests are marked, weigh more, and are suggested when they start elsewhere.
+- **Group quests in the leveling guide**: left out until the player takes one; from then on it's routed like the others and marked "bring a group"
+  (not in a dungeon, and only up to a level above the character). The box names one at its giver when its place is on the route (`R.Also`).
 - **Trips and quest log in the leveling guide** (`Route.lua`: `Trip`, `Away`, `Start`): a quest that is ready to be handed in elsewhere
   becomes a trip when its XP, with what follows there, is at least as good as killing mobs for that long (less is asked when the zone is
   done, and hardly anything when the player is already there). Otherwise the next-stop box names it under "Hand in later". Trips don't count when
@@ -220,8 +222,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Learning from play** (Idiot Leveling, `Learn.lua`): the addon notes, per character, where play went against the guide, and corrects what
   it can be sure of by itself, for all characters of the account: a place more than 400 yards from every known one where a quest moved on twice
   (or was finished at once), a quest left out as slow that paid like one in the route or was done on two characters, and a quest dropped on two
-  characters. Three slow quests done lower the bar for slow ones for that character. Kills for quests are timed
-  (solo, one kill to the next); the middle of the last 40 corrects how long a kill takes that character, from 15 on, between 0.6 and 1.7 times
+  characters. One left out because it takes a group, but done alone, is in the route for characters
+  of at least that level. Quests that had only just opened, or only wait to be handed in, don't count as left out. Three slow quests done lower the bar for slow ones for that character. Kills for quests are timed
+  (solo, one kill to the next); the average of the last 40 corrects how long a kill takes that character, from 15 on, between 0.6 and 1.7 times
   the usual. `IdiotPrepDB.learnTally` counts what was seen, to tell "nothing to correct" from "nothing noticed". A quest that opens others is never left out. A corrected
   place says so in the next-stop box. A quest dropped only once goes to the local LLM (`modules/guide_notes.py`), which reads its text and says
   what kind of quest it is (all but ordinary ones are bad for leveling alone; 25 or more of something is counted without it); the answer comes back in `GuideFixes.lua` and only counts for quests that were dropped.
@@ -236,7 +239,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   characters too where it's a fact about the quest, and the last pick can be undone in the same menu; "Bring back" in the guide window takes all of
   them back. A quest that's too hard comes back two levels later; said for casters or melee it only goes for characters of that kind. One that's fine
   with world buffs is in the route from the level it was said at while such a buff lasts another five minutes, comes sooner than the rest, and its step names the buff. "Something else..." takes a typed note. The companion's local LLM (`modules/guide_words.py`) sorts it into one of those entries or none,
-  after a /reload, and the addon applies it at the next login or /reload and says how it was read. `tests/try_guide_words_llm.py` scores a model.
+  reading it twice in different ways and only going by what both say,
+  after a /reload, and the addon applies it at the next login or /reload and says how it was read. `tests/try_guide_words_llm.py` scores a model,
+  and only models that did well there are used (`GOOD` in guide_words.py; phi4-mini isn't one). With another model, or none, the menu doesn't offer typed notes.
 - **Next talent on the talent window** (Idiot Leveling, `Talents.lua`): the talents to take now are marked in the game's own window,
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
   game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game

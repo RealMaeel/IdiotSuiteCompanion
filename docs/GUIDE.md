@@ -139,6 +139,8 @@ The route starts from where you stand and follows you: quests you come past on t
 
 **What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
 
+**Quests for a group** aren't in the route by themselves. When you're at someone who gives one, and the route goes to that place anyway, the box says "With a group, also take ...". Take it, and it joins the route.
+
 **Important quests and dungeon quests.** The list at the top left of the Route tab says what the route is for:
 
 - **All quests, for leveling** is the normal route. Class quests, mounts and keys that are open to you stand at the top under *Do these first*, and are marked in the route.

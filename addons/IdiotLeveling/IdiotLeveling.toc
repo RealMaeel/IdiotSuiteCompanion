@@ -2,7 +2,7 @@
 ## Title: Idiot Leveling
 ## Notes: Where to quest next for your class, talents and spells while leveling, small icons on the mobs your quests still need, and the quest items you can buy or gather before you go to a leveling zone, as Auctionator shopping lists (needs QuestieDB). Built for World of Warcraft: Forever.
 ## Author: RealMaeel
-## Version: 2.4.0
+## Version: 2.4.2
 ## OptionalDeps: QuestieDB, Auctionator, TomTom, IdiotCombat, IdiotGear
 ## SavedVariables: IdiotPrepDB, IdiotSuiteButtonDB
 

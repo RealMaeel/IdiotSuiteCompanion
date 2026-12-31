@@ -6,6 +6,7 @@ for id = 1, 6 do Q(id, 10) end
 for id = 7, 9 do Q(id, 10, { xp = 60, set = { objectives = {}, triggerEnd = { "Escort", { [10] = { { 50, 50 } } } }, objectivesText = { "Escort Old Tom " .. id .. "." } } }) end
 Q(30, 10, { after = 5 })
 for id = 21, 24 do Q(id, 40, { xp = 100 }) end
+Q(40, 10, { rank = 1 }); Q(41, 10, { rank = 1 }); Q(42, 10, { after = 1 })
 local clock = 1000
 time = function() return clock end
 local who = "Player-1-1"
@@ -29,6 +30,24 @@ check("the made-up slow quests are left out", Why(7) == "slow" and Why(8) == "sl
 -- a quest the guide had right leaves nothing behind
 Accept(1); clock = clock + 300; Finish(1, 1200)
 check("a quest that went by the guide isn't noted", not next(L.Mine()))
+
+-- one that opened with it
+Accept(42)
+check("nor is a follow-up that wasn't in the route yet", not L.Mine()[42] and L.Tally().left == 0)
+Drop(42); L.Mine()[42] = nil; T.done[1] = nil; Plan()
+
+-- too hard for one, the guide thought
+local function Hit(id, n) T.progress[id] = n / 8; T.Fire("QUEST_WATCH_UPDATE", id); T.Settle() end
+check("elites are for a group", Why(40) == "group" and Why(41) == "group")
+Accept(40); Hit(40, 1); Hit(40, 2); Finish(40, 900)
+Accept(41); Hit(41, 1); IsInGroup = function() return true end; Hit(41, 2); IsInGroup = nil; Finish(41, 900)
+check("done alone, or with help", L.Mine()[40].alone and not L.Mine()[40].helped and L.Mine()[41].helped)
+do
+  local was = who
+  who, T.done = "Player-1-20", {}; Plan()
+  check("your others get the one that can be done alone", InRoute(40) and Why(41) == "group", Why(40))
+  who = was; IdiotPrepDB.learn[who][40], IdiotPrepDB.learn[who][41] = nil, nil; Plan()
+end
 
 -- one it left out
 Accept(7)
@@ -82,6 +101,8 @@ Kill(2, x, y)
 check("once elsewhere isn't used yet", L.Mine()[4].spots[1].n == 1 and #w.spots == 1)
 Kill(3, x, y)
 check("twice is, right away", #w.spots == 2 and w.spots[2].learned and math.abs(w.spots[2].mx - x * 100) < 1)
+T.progress[4] = 4 / 8; T.Fire("QUEST_LOG_UPDATE"); T.Settle()
+check("a count that comes in late is seen", L.Tally().watched >= 3 and L.Mine()[4].spots[1].n == 3)
 Plan()
 check("and only once in the list", #G.plan.quests[4].work[1].spots == 2)
 local _, at = InRoute(4)
@@ -90,8 +111,8 @@ local said = false
 for _, l in ipairs(text) do said = said or l.text:find("where you found it before", 1, true) end
 check("the stop says where it's from", at.at.learned and said)
 UnitOnTaxi = function() return true end
-Kill(4, 0.5, 0.05)
-check("nothing is learned in flight", L.Mine()[4].spots[1].n == 2)
+Kill(5, 0.5, 0.05)
+check("nothing is learned in flight", L.Mine()[4].spots[1].n == 3)
 UnitOnTaxi = nil
 who = "Player-1-4"; T.done, T.log, T.progress = {}, {}, {}; Plan()
 check("other characters go there too", #G.plan.quests[4].work[1].spots == 2)
@@ -142,7 +163,7 @@ do
   for i = 1, #list do list[i] = 9 end
   check("within limits", L.Pace() == 1.7)
   local t = L.Tally()
-  check("what was seen is counted", t.moved > 30 and IdiotPrepDB.learnTally["Player-1-1"].took >= 5 and IdiotPrepDB.learnTally["Player-1-1"].handed == 3, IdiotPrepDB.learnTally["Player-1-1"].handed)
+  check("what was seen is counted", t.moved > 30 and IdiotPrepDB.learnTally["Player-1-1"].took >= 5 and IdiotPrepDB.learnTally["Player-1-1"].handed == 5, IdiotPrepDB.learnTally["Player-1-1"].handed)
 end
 -- what the player says about a step
 do
@@ -267,6 +288,9 @@ do
   for _, r in ipairs(box.rows) do if r.shown and r.step then row = row or r end end
   for _, r in ipairs(box.rows) do if r.shown and r.step and r.step.kind == "work" then row = r end end
   local step = row.step
+  row.menu.scripts.OnClick()
+  check("typed notes aren't offered while no AI can read them", menu[#menu].text == "Leave it out")
+  IdiotLeveling_Fixes = { format = 1, reads = true }
   row.menu.scripts.OnClick()
   check("each step has its menu", row.menu.shown and menu[1].text == "It isn't here" and menu[#menu].text == "Something else...", #menu)
   local hard
