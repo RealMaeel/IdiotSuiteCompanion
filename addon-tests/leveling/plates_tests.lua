@@ -253,7 +253,7 @@ check("no errors along the way", not ns.errShown, printed[#printed])
 -- chosen in Mob Stats before the move
 IdiotPrepDB, IdiotCheckMobStatsDB = nil, { settings = { enabled = true, questIcons = true, questIconSize = 20, hideBars = "crowd", crowdSize = 9 } }
 Load()
-check("Mob Stats' choices are taken over", IdiotPrepDB.marks.questIconSize == 20 and IdiotPrepDB.marks.hideBars == "crowd" and IdiotPrepDB.marks.crowdSize == 9)
+check("Mob Stats' choices are taken over", IdiotPrepDB.marks.questIconSize == 20 and IdiotPrepDB.marks.crowdSize == 9)
 IdiotCheckMobStatsDB.settings.questIconSize = 30
 Load()
 check("...once", IdiotPrepDB.marks.questIconSize == 20)
@@ -269,4 +269,9 @@ check("...but a choice for showing them sticks", IdiotPrepDB.marks.hideBars == "
 IdiotPrepDB = { marks = { hideBars = "show", lastHide = "always" } }
 Load()
 check("tried it and went back: left alone", IdiotPrepDB.marks.hideBars == "show")
+IdiotPrepDB = { marks = { questIcons = true, hideBars = "crowd", lastHide = "crowd", barsAsked = true } }
+Load()
+check("crowd from before moves to only in combat", IdiotPrepDB.marks.hideBars == "combat")
+ns.Plates.SetBars("crowd"); Load()
+check("...once: crowd chosen now sticks", IdiotPrepDB.marks.hideBars == "crowd")
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

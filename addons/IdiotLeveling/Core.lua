@@ -91,6 +91,11 @@ ns.On("PLAYER_LOGIN", function()
         if marks.questIconSize == 14 then marks.questIconSize = nil end
         if marks.hideBars == "show" and not marks.lastHide and marks.questIcons ~= false then marks.hideBars = nil end
     end
+    -- "only in combat" came later than "crowd", and keeps mobs' bars away in a crowd as well: moves over, once
+    if marks.barsAsked ~= "combat" then
+        marks.barsAsked = "combat"
+        if marks.hideBars == "crowd" then marks.hideBars, marks.lastHide = "combat", "combat" end
+    end
     for k, v in pairs(ns.MARKS) do if marks[k] == nil then marks[k] = v end end
     ns.Plates.Init()
     ns.InitOptions()
