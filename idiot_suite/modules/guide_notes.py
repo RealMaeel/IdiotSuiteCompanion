@@ -2,9 +2,10 @@
 
 Idiot Leveling notes where play went against the guide (Learn.lua) and puts right by itself what can be calculated: a place
 that was wrong, a quest that was quicker than thought, or the same thing seen on two characters. A quest dropped once could
-also be a matter of taste. The LLM reads its text and says whether it's a bad one for leveling alone. It can't name a quest or a change of its own, and the addon only
+also be a matter of taste. The LLM reads its text and says what kind of quest it is; all but ordinary ones are bad for leveling alone. It can't name a quest or a change of its own, and the addon only
 uses an answer that fits both what happened and the quest data.
 """
+import re
 import time
 
 from .gear_advice import chat
@@ -13,12 +14,24 @@ OUT = "GuideFixes.lua"
 MOST = 40        # quests asked about, the newest first
 READY = False    # off until a model has done well in tests/try_guide_notes_llm.py
 
-SYSTEM = """You check a World of Warcraft leveling guide. The guide wants fast experience for a player who is alone.
-It sent the player to a quest, and the player gave that quest up. Should the guide leave it out for the player's other characters?
-yes: the quest's text shows something that makes it a bad quest for leveling alone: very many kills, a rare drop, a strong
-boss or elite, a dungeon, a group, a long escort.
-no: it's an ordinary quest, so the player probably only made room or changed plans."""
-SCHEMA = {"type": "object", "required": ["leave_out"], "properties": {"leave_out": {"type": "string", "enum": ["yes", "no"]}}}
+KINDS = {"ordinary": "kill a few monsters, collect or deliver a few things, talk to someone, use something",
+         "rare": "find something that is rare or that few monsters carry",
+         "strong": "beat a boss, an elite or something so mighty that one player needs help",
+         "dungeon": "go into a dungeon, or a keep or fortress full of elites",
+         "escort": "walk with someone and keep them alive, or hold out against waves of attackers"}
+MANY = 25        # this many of something is a long job: counted here, not by the model
+SYSTEM = ("You sort World of Warcraft quests by what they ask the player to do. Answer with one kind.\n"
+          + "\n".join(f"{k}: {v}" for k, v in KINDS.items())
+          + """
+Most quests are ordinary. Choose another kind only when the text says so.
+Examples:
+"Kill 7 Plains Boars." ordinary
+"Take this parcel to Innkeeper Hale." ordinary
+"Kill the poacher Dunn and bring me his knife." ordinary
+"Hardly any of the crabs has a Black Pearl. Find one." rare
+"Gather allies and slay the giant Morg." strong
+"Walk with Brother Ames to the chapel and see that he gets there alive." escort""")
+SCHEMA = {"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string", "enum": list(KINDS)}}}
 
 
 def _num(v, high=1e6):
@@ -48,10 +61,12 @@ def question(n):
 
 def decide(llm, n):
     """True when the guide should leave the quest out from now on."""
-    said = chat(llm, SYSTEM, question(n), SCHEMA).get("leave_out")
-    if said not in ("yes", "no"):
-        raise ValueError("The model didn't answer yes or no.")
-    return said == "yes"
+    if any(int(x) >= MANY for x in re.findall(r"\d+", n["text"][:300])):
+        return True
+    kind = chat(llm, SYSTEM, question(n), SCHEMA).get("kind")
+    if kind not in KINDS:
+        raise ValueError("The model didn't choose one of the kinds.")
+    return kind != "ordinary"
 
 
 def fixes_lua(fixes):

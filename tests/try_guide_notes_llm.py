@@ -39,6 +39,25 @@ DROPPED = [
     (False, "Kill the thief Little Jory and bring back the purse."),
     (False, "Light the 3 beacons on the hill."),
 ]
+# written before the model saw any of them, and never used to change the question
+NEW = [
+    (True, "Lord Vharn commands the dead of the Sunken Vault. Enter the vault and end his rule."),
+    (True, "Guard Elia while she mends the broken gate. The ghouls will not let her work in peace."),
+    (True, "Once in a long while a silver stag is seen in these woods. Bring me its antlers."),
+    (True, "The drake Ossyrix has killed every hunter who went alone. Do not go without friends."),
+    (True, "Lead the lost child home through the marsh."),
+    (True, "Bring me 30 Spider Legs."),
+    (True, "The Golden Scarab is almost never found, but the dune beetles sometimes hide one."),
+    (True, "Storm the Black Citadel and defeat General Karsk and his elite soldiers."),
+    (False, "Kill 12 Dust Vultures."),
+    (False, "Ask the flight master about the missing supplies."),
+    (False, "Bring 8 Chunks of Boar Meat to the cook at the camp."),
+    (False, "Slay the bandit leader Rusk and return with his mask."),
+    (False, "Place the flag on top of the watchtower."),
+    (False, "Collect 10 Swift Feathers from the raptors to the east."),
+    (False, "Give the healer's report to Commander Vale in the city."),
+    (False, "Fill the empty flask at the moon well."),
+]
 
 
 def rule(n):
@@ -48,17 +67,20 @@ def rule(n):
 
 
 def main():
-    cases = [(want, {"id": i, "name": f"Quest {i}", "text": text}) for i, (want, text) in enumerate(DROPPED)]
-    print(f"plain rule: {sum(rule(n) == want for want, n in cases)}/{len(cases)}")
+    sets = {"first": DROPPED, "new": NEW}
+    cases = [(part, want, {"id": i, "name": f"Quest {i}", "text": text}) for part, all_ in sets.items() for i, (want, text) in enumerate(all_)]
+
+    def score(says):
+        return ", ".join(f"{part} {sum(says[i] == c[1] for i, c in enumerate(cases) if c[0] == part)}/{len(all_)}" for part, all_ in sets.items())
+    print("plain rule: " + score([rule(n) for _, _, n in cases]))
     for model in sys.argv[1:] or ["phi4-mini"]:
         llm = {"model": model, "url": URL, "keep_alive": "5m"}
-        start, right = time.time(), 0
-        for want, n in cases:
-            said = N.decide(llm, n)
-            right += said == want
-            if said != want:
-                print(f"  wrong: wanted {'yes' if want else 'no'}: {n['text']}")
-        print(f"{model}: {right}/{len(cases)}; {(time.time() - start) / len(cases):.1f}s each")
+        start, said = time.time(), []
+        for part, want, n in cases:
+            said.append(N.decide(llm, n))
+            if said[-1] != want:
+                print(f"  wrong, {part}: wanted {'leave out' if want else 'keep'}: {n['text']}")
+        print(f"{model}: {score(said)}; {(time.time() - start) / len(cases):.1f}s each")
 
 
 if __name__ == "__main__":
