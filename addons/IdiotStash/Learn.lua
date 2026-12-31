@@ -113,6 +113,16 @@ local function WhereLines(spell)
     return lines, trainers[1] and trainers or vendors
 end
 
+-- The people who teach or sell a recipe, handiest first, and which of the two they are
+function ns.WhereTo(spell)
+    local data = Places()
+    local r = data and data.recipes[spell]
+    if not r then return {} end
+    local trainers = Spots(data, r.trainers)
+    if trainers[1] then return trainers, "trainer" end
+    return Spots(data, r.vendors), "vendor"
+end
+
 ---------------------------------------------------------------------------------------------- prices
 
 function ns.Money(copper)
@@ -121,7 +131,8 @@ function ns.Money(copper)
     return ("%dg %ds %dc"):format(math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100)
 end
 
--- What one costs in copper: the vendor's price Auctionator noted at a merchant, or its last auction price, if lower
+-- What one costs in copper: the vendor's price Auctionator noted at a merchant, or its last auction price, if lower.
+-- For something a vendor sells that was never seen at one: four times what vendors pay for it, their usual markup.
 function ns.Price(item)
     local v1 = Auctionator and Auctionator.API and Auctionator.API.v1
     local best
@@ -129,6 +140,10 @@ function ns.Price(item)
         local ok, price
         if v1 and v1[ask] then ok, price = pcall(v1[ask], CALLER, item) end
         if ok and price and (not best or price < best) then best = price end
+    end
+    if not best and #ns.Sellers(item) > 0 then
+        local sell = select(11, C_Item.GetItemInfo(item))
+        if sell and sell > 0 then best = sell * 4 end
     end
     return best
 end
@@ -180,27 +195,6 @@ function ns.TierLines(line)
     if #lines == 0 then lines[1] = GRAY .. (t.item and "From a book a vendor sells|r" or t.cost and "From a trainer|r" or "From a quest|r") end
     table.insert(lines, 1, text)
     return lines, rank >= t.skill and level >= t.level
-end
-
--- All of your professions, for the window
-function ns.TierText()
-    local out = {}
-    for line in pairs(ns.Tiers) do
-        local t, rank, cap, name = ns.NextTier(line)
-        if name then
-            local lines, can = ns.TierLines(line)
-            local head = ("|cffffd100%s %d / %d|r"):format(name, rank, cap)
-            if not t then
-                head = head .. GRAY .. "  highest tier|r"
-            else
-                head = head .. "  " .. (can and GREEN .. "you can learn|r " or "next: ") .. table.concat(lines, "\n    ")
-            end
-            out[#out + 1] = { name, head }
-        end
-    end
-    table.sort(out, function(a, b) return a[1] < b[1] end)
-    for i, o in ipairs(out) do out[i] = o[2] end
-    return table.concat(out, "\n")
 end
 
 ---------------------------------------------------------------------------------------------- for the recipe panel

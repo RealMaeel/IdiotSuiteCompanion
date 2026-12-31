@@ -127,7 +127,7 @@ end
 
 -- Beside the profession window, on the side with room: right, else left. Players and other addons move that window, and
 -- the panel must never cover it, or its recipes can't be clicked. False if neither side has room.
-local function Place()
+function ns.Dock(panel, W)
     local win = ProfessionsFrame
     local scale = win:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local left, right = win:GetLeft(), win:GetRight()
@@ -160,7 +160,7 @@ local function Build(parent)
         self.wait = (self.wait or 0) + elapsed
         if self.wait < 0.2 then return end
         self.wait = 0
-        if not Place() then self:Hide() end
+        if not ns.Dock(self, W) then self:Hide() end
     end)
     panel:EnableMouse(true)
     panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -180,15 +180,16 @@ local function Build(parent)
     end)
     panel.swap = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     panel.swap:SetSize(104, 20)
+    panel.swap:SetText("Leveling guide")
     panel.swap:SetPoint("TOPRIGHT", -26, -4)
     panel.swap:SetScript("OnClick", function()
-        ns.planning = not ns.planning
+        ns.planning = true
         ns.RefreshRecipe()
     end)
     panel.swap:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Cheapest next")
-        GameTooltip:AddLine("What to craft for your next skill points, cheapest first. What you and your other characters "
+        GameTooltip:AddLine("Leveling guide")
+        GameTooltip:AddLine("The cheapest route to level this profession, step by step. What you and your other characters "
             .. "already have counts as free.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -230,9 +231,14 @@ function ns.RefreshRecipe()
     local left = p and ns.PlanLeft(p)
     if left and planned == times then times = left end    -- crafting one counts the number down
     planned = left
-    local plan = IdiotStashDB.panel and info and ns.planning
-    local needs = IdiotStashDB.panel and info and (plan and {} or ns.Needs(info.recipeID, times))
-    local learn = plan and ns.PathRows(info.recipeID) or needs and ns.LearnRows(info) or {}
+    if IdiotStashDB.panel and info and ns.planning then
+        if panel then panel:Hide() end
+        if not ns.DockGuide(form:GetParent()) then ns.TellNoRoom() end
+        return
+    end
+    if ns.guidePanel then ns.guidePanel:Hide() end
+    local needs = IdiotStashDB.panel and info and ns.Needs(info.recipeID, times)
+    local learn = needs and ns.LearnRows(info) or {}
     if not needs or #needs + #learn == 0 then
         if panel then panel:Hide() end
         return
@@ -240,12 +246,9 @@ function ns.RefreshRecipe()
     if not panel then Build(form:GetParent()) end
     panel.count:SetText("To make " .. times)
     panel.less:SetEnabled(times > 1)
-    panel.title:SetText(plan and "Cheapest next" or "Where to get it")
-    panel.swap:SetText(plan and "This recipe" or "Cheapest next")
-    for _, w in ipairs({ panel.less, panel.count, panel.more }) do w:SetShown(not plan) end
-    panel.plan:SetShown(not plan and #needs > 0)
+    panel.plan:SetShown(#needs > 0)
     panel.plan:SetText(not p and "Start plan" or left ~= times and "Update plan" or "Show plan")
-    local y = plan and 34 or 60
+    local y = 60
     for i, m in ipairs(needs) do
         m.text = ("%s  %s%d / %d|r"):format(m.name, m.missing == 0 and GREEN or AMBER, m.have, m.need)
         if m.missing > 0 then m.text = m.text .. "\n" .. table.concat(ns.SourceLines(m), "\n") end
@@ -263,14 +266,26 @@ function ns.RefreshRecipe()
     end
     for i = #learn + 1, #panel.rows do panel.rows[i]:Hide() end
     panel:SetHeight(y + 4)
-    local room = Place()
+    local room = ns.Dock(panel, W)
     panel:SetShown(room)
-    if not room and not ns.toldNoRoom then
+    if not room then ns.TellNoRoom() end
+end
+
+function ns.TellNoRoom()
+    if not ns.toldNoRoom then
         ns.toldNoRoom = true
         ns.Print("no room beside the profession window for the recipe panel. Move the window, or point at a material instead.")
     end
 end
 ns.OnUpdate(function() if form and form:IsVisible() then ns.RefreshRecipe() end end)
+
+-- The skill line of the profession that is open
+function ns.OpenLine()
+    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+    local id = base and base.professionID
+    if id and ns.Tiers[id] then return id end
+    return ns.recipe and (ns.RecipeFacts(ns.recipe)) or nil
+end
 
 function ns.HookRecipes()
     local page = ProfessionsFrame and ProfessionsFrame.CraftingPage

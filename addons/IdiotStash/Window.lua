@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local W, H, ROW, MOST = 480, 440, 20, 200
-local GRAY, AMBER = "|cff9a9a9a", "|cffffb040"
+local GRAY = "|cff9a9a9a"
 local win
 
 -- Everything on this character and the ones it can trade mail with: { { id, name, total, who }, ... } by name.
@@ -94,7 +94,6 @@ local function Row(i)
         r:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(self.item)
-            if self.why then GameTooltip:AddLine(self.why, 1, 0.7, 0.25, true) end
             GameTooltip:Show()
         end)
         r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -132,15 +131,12 @@ local function Build()
     win.level = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
     win.level:SetSize(110, 22)
     win.level:SetPoint("TOPRIGHT", -12, -31)
-    win.level:SetScript("OnClick", function()
-        ns.leveling = not ns.leveling
-        ns.RefreshWindow()
-    end)
+    win.level:SetText("Leveling guide")
+    win.level:SetScript("OnClick", function() ns.ToggleGuide() end)
     win.level:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("For leveling")
-        GameTooltip:AddLine("What your next skill tier needs, and materials your other characters have for your leveling route. "
-            .. "The route comes from the ItemTree addon.", 1, 1, 1, true)
+        GameTooltip:AddLine("Leveling guide")
+        GameTooltip:AddLine("The cheapest route to level your professions, step by step.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     win.level:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -150,12 +146,6 @@ local function Build()
     win.child = CreateFrame("Frame", nil, scroll)
     win.child:SetSize(W - 50, 10)
     scroll:SetScrollChild(win.child)
-    win.tiers = Text(win.child)                           -- your professions' next tiers, above the list
-    win.tiers:SetPoint("TOPLEFT", 4, -4)
-    win.tiers:SetWidth(W - 60)
-    win.tiers:SetSpacing(3)
-    win.hint = Text(win.child)
-    win.hint:SetWidth(W - 60)
     win.chars = Text(win)
     win.chars:SetPoint("BOTTOMLEFT", 14, 40)
     win.chars:SetWidth(W - 150)
@@ -172,38 +162,18 @@ end
 
 function ns.RefreshWindow()
     if not win or not win:IsShown() then return end
-    local text, found, all, hint = win.search:GetText() or "", nil, nil, nil
-    if ns.leveling then
-        found, hint = ns.ForLeveling(text)
-        if found and #found == 0 and text == "" then
-            hint = "Your other characters have nothing your leveling route still needs."
-        end
-        found = found or {}
-        all = #found
-    else
-        found, all = ns.Search(text)
-    end
-    local top, tiers = 0, ns.leveling and ns.TierText() or ""
-    win.tiers:SetText(tiers)
-    if tiers ~= "" then top = win.tiers:GetStringHeight() + 14 end
-    win.hint:SetText(hint or "")
-    win.hint:ClearAllPoints()
-    win.hint:SetPoint("TOPLEFT", 4, -top - 4)
-    if hint then top = top + win.hint:GetStringHeight() + 8 end
-    win.level:SetText(ns.leveling and "Show all" or "For leveling")
+    local found, all = ns.Search(win.search:GetText() or "")
     for i, it in ipairs(found) do
         local r = Row(i)
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 0, -top - (i - 1) * ROW)
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
         r.item = it.id
         r.icon:SetTexture(C_Item.GetItemIconByID(it.id) or 134400)
         r.name:SetText(("%s  %sx%d|r"):format(it.name, GRAY, it.total))
-        r.who:SetText(it.need and ("%sneed %d:|r %s"):format(AMBER, it.need, it.who) or it.who)
-        r.why = it.profession and (it.need and ("%s: %d more to get for your leveling route"):format(it.profession, it.need)
-            or it.profession .. ": needed for your leveling route")
+        r.who:SetText(it.who)
     end
     for i = #found + 1, #win.rows do win.rows[i]:Hide() end
-    win.child:SetHeight(math.max(top + #found * ROW, 10))
+    win.child:SetHeight(math.max(#found * ROW, 10))
     win.status:SetText(all > #found and ("%d items, first %d shown"):format(all, #found)
         or all == 1 and "1 item" or all .. " items")
     win.chars:SetText(ns.CharacterText())
@@ -233,13 +203,9 @@ SlashCmdList.IDIOTSTASH = function(msg)
     local name = msg:match("^forget%s+(.+)$")
     if name then return Forget(name) end
     if msg == "plan" then return ns.TogglePlan() end
+    if msg == "level" then return ns.ToggleGuide() end
     if not win then Build() end
-    ns.leveling = msg == "level"
-    if ns.leveling then
-        win:Show()
-        win.search:SetText("")
-        ns.RefreshWindow()
-    elseif msg ~= "" then
+    if msg ~= "" then
         win:Show()
         win.search:SetText(msg)
     else
