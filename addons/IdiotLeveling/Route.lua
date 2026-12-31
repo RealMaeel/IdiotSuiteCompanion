@@ -202,6 +202,62 @@ local function Spots(entity, ids, prefer)
     return out, inside and #out == 0
 end
 
+-- Where the work of a stop is spread over: circles { c, x, y, r, zone, area, mx, my } in yards. Work with one fixed place has none.
+local REACH, WIDE = 70, 140                                             -- the next one of the same patch, and how far a patch may go
+local function Patch(work, at)
+    local all, patch = {}, {}
+    for _, id in ipairs(work.src and work.src[2] or {}) do
+        for area, list in pairs(work.src[1].spawns(id) or {}) do
+            for _, p in ipairs(list) do
+                p = Place(area, p)
+                if p and Dist(p, at) <= WIDE then all[#all + 1] = p end
+            end
+        end
+    end
+    if #all < 2 then return nil end
+    table.sort(all, function(a, b) return Dist(a, at) < Dist(b, at) end)
+    patch[1] = table.remove(all, 1)
+    local i = 1
+    while patch[i] do                                                    -- whatever stands near one of the patch belongs to it
+        for k = #all, 1, -1 do
+            if Dist(patch[i], all[k]) <= REACH then patch[#patch + 1] = table.remove(all, k) end
+        end
+        i = i + 1
+    end
+    local x, y, far = 0, 0, {}
+    for _, p in ipairs(patch) do x, y = x + p.x / #patch, y + p.y / #patch end
+    local mid = { c = at.c, x = x, y = y }
+    for _, p in ipairs(patch) do far[#far + 1] = Dist(p, mid) end
+    table.sort(far)
+    mid.r = far[math.ceil(#far * 0.9)] + 15                              -- a straggler doesn't make it bigger
+    return #patch > 1 and mid.r >= 25 and mid or nil
+end
+
+function R.Areas(stop)
+    if stop.areas then return stop.areas end
+    local out = {}
+    for _, a in ipairs(stop.work) do
+        local new = Patch(a.q.work[a.i], a.at)
+        for _, old in ipairs(out) do                                     -- two quests in the same patch: one circle around both
+            local d = new and Dist(old, new) or 0
+            if new and d < math.max(old.r, new.r) then
+                local big, small = old.r >= new.r and old or new, old.r >= new.r and new or old
+                local r = math.max(big.r, (d + big.r + small.r) / 2)
+                local t = d > 0 and (r - big.r) / d or 0
+                old.x, old.y, old.r = big.x + (small.x - big.x) * t, big.y + (small.y - big.y) * t, r
+                new = nil
+            end
+        end
+        out[#out + 1] = new
+    end
+    for _, a in ipairs(out) do                                           -- and as a place on the map
+        local t = Transform(stop.area)
+        a.area, a.mx, a.my = stop.area, (a.y - t.y0) / t.dy * 100, (a.x - t.x0) / t.dx * 100
+    end
+    stop.areas = out
+    return out
+end
+
 ---------------------------------------------------------------------------------------------- mobs and the class
 
 -- What your own fights taught Mob Stats. Everything about its saved data is in this one function.
@@ -297,7 +353,7 @@ local function KillWork(lib, me, ids, count, prefer, perKill)
     local factor, why = R.MobFactor(me, first, name)
     local level = N.maxLevel(first) or 0
     return { kind = "kill", mob = first, name = name, kills = kills, count = count, level = level, factor = factor, why = why,
-             spots = spots, inside = inside, elite = elite }
+             spots = spots, inside = inside, elite = elite, src = { N, ids } }
 end
 
 -- The one or two of these you'll see the most of, by name: "Giant Grizzled Bear or Ferocious Grizzled Bear"
@@ -358,7 +414,7 @@ local function Read(lib, me, id)
     for _, e in ipairs(o[2] or {}) do
         local spots, inside = Spots(lib.Object, { e[1] }, home)
         local name = lib.Object.name(e[1]) or "?"
-        q.work[#q.work + 1] = { kind = "use", name = name, count = CountIn(text, name) or 1, spots = spots, inside = inside, each = 15 }
+        q.work[#q.work + 1] = { kind = "use", name = name, count = CountIn(text, name) or 1, spots = spots, inside = inside, each = 15, src = { lib.Object, { e[1] } } }
     end
     for _, e in ipairs(o[3] or {}) do
         local item, w = e[1], nil
@@ -367,7 +423,7 @@ local function Read(lib, me, id)
         local mobs, things = lib.Item.npcDrops(item), lib.Item.objectDrops(item)
         if things then
             local spots, inside = Spots(lib.Object, things, home)
-            if #spots > 0 or not mobs then w = { kind = "gather", spots = spots, inside = inside, each = 18, from = Usual(lib.Object, things, home) } end
+            if #spots > 0 or not mobs then w = { kind = "gather", spots = spots, inside = inside, each = 18, src = { lib.Object, things }, from = Usual(lib.Object, things, home) } end
         end
         if not w and mobs then
             -- the best of the mobs in the quest's own zone

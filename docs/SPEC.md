@@ -197,7 +197,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   `modules/guide.py`) until a model has done well on it: `modules/guide.py` gives it up to five zones that are
   all at least 70% as good as the best, with plain facts, and it answers with a zone and reasons from fixed lists. The addon checks the
   pick again, shows only reasons that are true, and never lets it move the player out of a zone they've started or override their own pick.
-  `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box.
+  `tests/try_guide_llm.py` scores a model on this. The arrow to the next stop (TomTom, else the map pin) is an option of its own, apart from the next-stop box. Work that is spread over a place (two or more
+  spawns near each other) is shaded as an area on the minimap (`R.Areas`, `G.Shade`), drawn by the addon because TomTom only knows points; its dot is hidden then. Single places keep TomTom's dot, a bit smaller.
 - **Order of the stops** (`Route.lua`: `Stay`, `BestStay`): each step weighs distance, how much is to do there and whether handing in now means
   coming back once more. The zone being quested in is gone through with several weightings (`R.WAYS`) and the best XP for the time wins. Zones are
   compared with the first weighting only. Replays of eight characters: 12% less walking, 4% less time than without it.

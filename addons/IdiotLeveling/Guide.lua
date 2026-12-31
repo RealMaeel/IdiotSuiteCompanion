@@ -198,7 +198,7 @@ function G.UpdateSoon()
     end)
 end
 
-local pin          -- the point the arrow is on: { key, tomtom = waypoint, own = true, lost = true }
+local pin          -- the point the arrow is on: { key, wide = radius of an area, tomtom = waypoint, own = true, lost = true }
 
 -- Keeps the route with you: worked out anew once you've gone some way, and in another zone also which zone comes next
 local MOVED = 100
@@ -493,27 +493,104 @@ function G.PointTo(stop)
     G.SetArrow(true)
 end
 
+-- The area to be in, on the minimap: mobs and things to pick up are all over a place, a dot would say "exactly here". Beyond the
+-- minimap's rim a small dot shows the way.
+local DISC, RIM, FILL = "Interface\\CharacterFrame\\TempPortraitAlphaMask", 0.35, 0.18
+local ZOOM = { [0] = 233, 200, 167, 133, 100, 67 }                       -- yards from the middle to the rim, for clients that don't say
+local shade
+local function Disc(alpha, sub)
+    local t = shade:CreateTexture(nil, "ARTWORK", nil, sub)
+    t:SetTexture(DISC)
+    t:SetVertexColor(0.25, 0.65, 1, alpha)
+    return t
+end
+
+local function Draw()
+    local here = ns.Route.Here()
+    local reach = C_Minimap and C_Minimap.GetViewRadius and C_Minimap.GetViewRadius() or ZOOM[Minimap:GetZoom()]
+    local turn = GetCVar and GetCVar("rotateMinimap") == "1" and ns.Read(GetPlayerFacing) or 0
+    local half = Minimap:GetWidth() / 2
+    local px, sin, cos = half / (reach or 233), math.sin(turn), math.cos(turn)
+    for i, d in ipairs(shade.discs) do
+        local a = shade.areas[i]
+        local on = a and here and here.c == a.c
+        d.rim:SetShown(on or false); d.fill:SetShown(on or false); d.dot:SetShown(false)
+        if on then
+            local east, north = (here.y - a.y) * px, (a.x - here.x) * px    -- the game's x goes north, its y goes west
+            local x, y = east * cos + north * sin, north * cos - east * sin
+            local far = math.sqrt(x * x + y * y)
+            if far - a.r * px > half * 0.92 then
+                d.rim:Hide(); d.fill:Hide()
+                if i == 1 then
+                    d.dot:Show()
+                    d.dot:SetPoint("CENTER", Minimap, "CENTER", x / far * half * 0.92, y / far * half * 0.92)
+                end
+            else
+                local size = math.max(a.r * px * 2, 10)
+                d.rim:SetSize(size, size); d.fill:SetSize(math.max(size - 5, 4), math.max(size - 5, 4))
+                d.rim:SetPoint("CENTER", Minimap, "CENTER", x, y); d.fill:SetPoint("CENTER", Minimap, "CENTER", x, y)
+            end
+        end
+    end
+end
+
+function G.Shade(areas)
+    if not Minimap or not (areas[1] or shade) then return end
+    if not shade then
+        shade = CreateFrame("Frame", nil, Minimap)
+        shade:SetAllPoints(Minimap)
+        shade:SetFrameLevel(Minimap:GetFrameLevel() + 1)
+        shade:SetClipsChildren(true)
+        shade.discs, shade.wait = {}, 0
+        shade.mask = shade:CreateMaskTexture()
+        shade.mask:SetTexture(DISC, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        shade.mask:SetAllPoints(Minimap)
+        shade:SetScript("OnUpdate", function(self, passed)
+            self.wait = self.wait - passed
+            if self.wait > 0 then return end
+            local ok = pcall(Draw)                                       -- the game may keep your position to itself for a while
+            self.wait = ok and 0.03 or 2
+            self:SetAlpha(ok and 1 or 0)
+        end)
+    end
+    shade.areas = areas
+    for i = #shade.discs + 1, #areas do
+        local d = { rim = Disc(RIM, 1), fill = Disc(FILL, 2), dot = Disc(1, 3) }
+        d.dot:SetSize(8, 8)
+        shade.discs[i] = d
+        if not GetMinimapShape or GetMinimapShape() == "ROUND" then d.rim:AddMaskTexture(shade.mask); d.fill:AddMaskTexture(shade.mask) end
+    end
+    shade:SetShown(areas[1] ~= nil)
+    shade.wait = 0
+    if areas[1] then pcall(Draw) end
+end
+
 function G.Point()
     local stop = G.On() and G.Mine().arrow and G.Target() or nil
     local key, master = G.PinKey(stop)
-    if pin and pin.key == key then
+    local areas = stop and not master and ns.Route.Areas(stop) or {}
+    G.Shade(areas)
+    -- people to talk to in the same stop keep their dot; what is spread out is an area, and the arrow says when you're in it
+    local area = stop and #stop.start + #stop.finish == 0 and areas[1] or nil
+    if pin and pin.key == key and pin.wide == (area and area.r) then
         -- TomTom takes a waypoint away on arrival: put it back once you've wandered off with work left there
         local gone = pin.tomtom and TomTom.IsValidWaypoint and not TomTom:IsValidWaypoint(pin.tomtom)
-        if gone and (G.Yards(stop) or 0) < 100 or not gone and not pin.lost then return end
+        if gone and (G.Yards(stop) or 0) < math.max(100, area and area.r or 0) or not gone and not pin.lost then return end
     end
     if pin then
         if pin.tomtom and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, pin.tomtom) end
         if pin.own and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
         pin = nil
     end
-    local to = master or stop
+    local to = master or area or stop
     local map = to and ns.Route.Transform(to.area).map
     if not map then return false end
-    pin = { key = key }
+    pin = { key = key, wide = area and area.r }
     if G.HasTomTom() then
         Watch()
         local ok, id = pcall(TomTom.AddWaypoint, TomTom, map, to.mx / 100, to.my / 100,
-            { title = master and select(2, G.Way(stop)) or G.StopTitle(stop), from = "Idiot Leveling", persistent = false, minimap = true, world = true, crazy = true })
+            { title = master and select(2, G.Way(stop)) or G.StopTitle(stop), from = "Idiot Leveling", persistent = false, minimap = not area, minimap_icon_size = 12, world = true, crazy = true,
+              cleardistance = area and 0 or nil, arrivaldistance = area and math.floor(area.r) or nil })
         pin.tomtom = ok and id or nil
     elseif C_Map.SetUserWaypoint and UiMapPoint then
         pin.own = pcall(function()

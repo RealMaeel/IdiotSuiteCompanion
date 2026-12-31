@@ -11,7 +11,7 @@ end
 local M = {}
 for m in ([[SetPoint ClearAllPoints SetAllPoints SetAlpha SetJustifyH SetWordWrap SetSpacing SetTexCoord SetDesaturated SetVertexColor
   SetColorTexture SetFrameStrata EnableMouse EnableMouseWheel SetFrameLevel SetClampedToScreen SetMovable RegisterForDrag StartMoving
-  StopMovingOrSizing SetHitRectInsets SetOrientation SetScrollChild SetVerticalScroll SetFontString SetToplevel SetResizable SetResizeBounds StartSizing]]):gmatch("%S+") do M[m] = function() end end
+  StopMovingOrSizing SetHitRectInsets SetOrientation SetScrollChild SetVerticalScroll SetFontString SetToplevel SetResizable SetResizeBounds StartSizing SetClipsChildren]]):gmatch("%S+") do M[m] = function() end end
 local function Obj() return setmetatable({ shown = true, scripts = {} }, { __index = M }) end
 function M.SetSize(s, w, h) s.w, s.h = w, h end
 function M.SetWidth(s, w) s.w = w end
@@ -39,6 +39,9 @@ function M.IsShown(s) return s.shown end
 function M.IsVisible(s) return s.shown end
 function M.SetParent(s, p) s.parent = p end
 function M.CreateTexture() return Obj() end
+function M.CreateMaskTexture() return Obj() end
+function M.AddMaskTexture(s, m) s.mask = m end
+function M.GetZoom() return 0 end
 function M.CreateFontString() return Obj() end
 function M.SetThumbTexture(s) s.thumb = Obj() end
 function M.GetThumbTexture(s) return s.thumb end
@@ -125,7 +128,7 @@ T.lib = {
   Quest = setmetatable({ GetAllIds = function() return Keys(T.quests) end }, { __index = function(_, k)
     return function(id) local q = T.quests[id]; if q[k] ~= nil and q[k] ~= false then return q[k] end; return not TABLES[k] and 0 or nil end end }),
   Npc = {
-    spawns = function(id) local n = T.npcs[id]; return { [n.zone] = { n.inside and { -1, -1 } or n.at } } end, name = function(id) return T.npcs[id].name end,
+    spawns = function(id) local n = T.npcs[id]; return { [n.zone] = n.all or { n.inside and { -1, -1 } or n.at } } end, name = function(id) return T.npcs[id].name end,
     friendlyToFaction = function(id) return T.npcs[id].friend end, zoneID = function(id) return T.npcs[id].zone end,
     rank = function(id) return T.npcs[id].rank or 0 end, maxLevel = function() return 14 end,
   },

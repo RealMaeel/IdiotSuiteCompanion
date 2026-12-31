@@ -327,6 +327,43 @@ for class, c in pairs(ns.CLASSES) do
   end
 end
 check("every class has something to cast and talents to take at every level", not thin, thin)
+-- kills are spread over a place: an area on the minimap, no dot; people keep a small dot
+do
+  local made, make, mm = {}, CreateFrame, CreateFrame("Frame")
+  local tt, add, target, here = TomTom, nil, G.Target, ns.Route.Here
+  T.npcs[1001].all = { { 40, 40 }, { 41, 40 }, { 40, 41 }, { 41, 42 }, { 90, 90 } }        -- the last one is far off
+  local a = ns.Route.Place(10, { 40, 40 })
+  local q = { id = 1, name = "Quest 1", work = { { kind = "kill", mob = 1001, name = "Beast 1", kills = 8, count = 8, factor = 1, spots = { a }, src = { T.lib.Npc, { 1001 } } } }, finish = {}, start = {} }
+  local function Stop(work) return { zone = 10, area = 10, mx = 40, my = 40, c = a.c, x = a.x, y = a.y, start = {}, work = work and { { kind = "work", q = q, i = 1, at = a } } or {}, finish = work and {} or { { kind = "finish", q = q, at = a } } } end
+  local stop, at = Stop(true), { c = a.c, x = a.x - 1000, y = a.y }
+  Minimap = mm; mm:SetSize(200, 200)
+  CreateFrame = function(k, n, p) local f = make(k, n); f.parent = p; f.CreateTexture = function() local t = make("Frame"); t.SetPoint = function(s, _, _, _, x, y) s.x, s.y = x, y end; made[#made + 1] = t; return t end; made.frame = f; return f end
+  TomTom = { AddWaypoint = function(_, map, x, y, o) add = o; add.x, add.y = x, y; return {} end, RemoveWaypoint = function() end }
+  G.Target = function() return stop end
+  ns.Route.Here = function() return at end
+  G.Point()
+  local area = ns.Route.Areas(stop)[1]
+  check("mobs all over a place are an area, without the straggler", area and area.r > 40 and area.r < 90 and math.abs(area.mx - 40.5) < 0.6, area and area.r)
+  check("no dot there, and the arrow says when you're in it", add.minimap == false and add.arrivaldistance == math.floor(area.r) and add.cleardistance == 0 and math.abs(add.x * 100 - area.mx) < 0.01)
+  local rim, fill, dot = made[1], made[2], made[3]
+  check("too far for the minimap: a small dot at the rim, north", dot.shown and not rim.shown and dot.y > 80 and math.abs(dot.x) < 10)
+  at = { c = area.c, x = area.x, y = area.y + 50 }                                -- west of it: the game's y grows to the west
+  made.frame.scripts.OnUpdate(made.frame, 1)
+  check("close by the area itself is there", rim.shown and fill.shown and not dot.shown and rim.mask and rim.x > 0 and math.abs(rim.y) < 0.01 and math.abs(rim.w - 2 * area.r * 100 / 233) < 0.1)
+  GetPlayerFacing = function() return math.pi / 2 end                    -- facing west, on a minimap that turns
+  local cvar, read = GetCVar, ns.Read
+  ns.Read = function(fn) return fn() end
+  GetCVar = function(k) return k == "rotateMinimap" and "1" or nil end
+  made.frame.scripts.OnUpdate(made.frame, 1)
+  check("on a turning minimap what lies east is behind you", math.abs(rim.x) < 0.01 and rim.y < 0, rim.y)
+  GetCVar, GetPlayerFacing, ns.Read = cvar, nil, read
+  stop = Stop(false)
+  G.Point()
+  check("a hand-in has a small dot and no area", add.minimap == true and add.minimap_icon_size == 12 and not made.frame.shown)
+  CreateFrame, TomTom, G.Target, ns.Route.Here, Minimap, T.npcs[1001].all = make, tt, target, here, nil, nil
+  G.Point()
+end
+
 T.me.level, T.me.class, T.me.id = 15, "ROGUE", 4
 local rogue = ns.CLASSES.ROGUE
 ns.CLASSES.ROGUE = nil

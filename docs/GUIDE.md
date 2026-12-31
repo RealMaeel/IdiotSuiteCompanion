@@ -130,7 +130,7 @@ The route starts from where you stand and follows you: quests you come past on t
 
 **Did it your own way?** The guide goes by your quest log. Finished quests you didn't hand in, quests you took early, group quests you finished with friends and old low-level quests are picked up from where they are. It says so when a quest failed and has to be taken again, and when your quest log is full, which quest to drop.
 
-**TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used. If the addon Questie Automatic Arrow is on, it keeps taking the arrow; the guide says so, and a click turns it off.
+**TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used. When there is something to kill, loot or pick up, the **area** to be in is shaded blue on your minimap instead of a dot, and the arrow says you've arrived anywhere inside it. People to talk to get a small dot. If the addon Questie Automatic Arrow is on, it keeps taking the arrow; the guide says so, and a click turns it off.
 
 Good to know: times are estimates. Quests for a group or a dungeon aren't part of the route, but the guide lists them with the others it left out. The route needs the QuestieDB addon.
 
