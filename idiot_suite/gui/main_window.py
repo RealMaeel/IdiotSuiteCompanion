@@ -12,6 +12,7 @@ from ..core import autostart, llm, migrate, paths, specs
 from ..core.settings import LLM_PART_NAMES, LLM_PARTS, LLM_WHEN
 from ..modules import sessions as S
 from ..modules.play import show_name
+from .model_list import ModelList
 from .common import STATE_WORDS, ago, open_path, state_icon
 
 
@@ -349,6 +350,9 @@ class SettingsTab(QWidget):
         self.advice_note = _wrap()
         self.advice_note.setVisible(False)
         v.addWidget(self.advice_note)
+        self.models = ModelList(lambda name: self.model.setCurrentText(name))
+        self.models.setVisible(False)
+        v.addWidget(self.models)
         f2 = QFormLayout()
         parts = QFormLayout()
         self.parts = {}
@@ -371,6 +375,7 @@ class SettingsTab(QWidget):
         self.model.setEditable(True)
         self.model.addItem(s.llm.get("model", "phi4-mini"))
         self.model.currentTextChanged.connect(lambda t: self._set_llm("model", t.strip()) if t.strip() else None)
+        self.model.currentTextChanged.connect(self.models.mark)
         chk = QPushButton("Check Ollama")
         chk.clicked.connect(self.check_llm)
         row.addWidget(self.model, 1)
@@ -641,6 +646,8 @@ class SettingsTab(QWidget):
         self.advice = specs.advice_for(self.eng.settings.wow_dir)
         self.advice_note.setText(specs.text(self.advice))
         self.advice_note.setVisible(True)
+        self.models.show_for(self.advice, str(self.model.currentText()))
+        self.models.setVisible(True)
         self.advice_btn.setVisible(not specs.in_use(self.eng.settings, self.advice))
 
     def use_advice(self):
@@ -651,6 +658,7 @@ class SettingsTab(QWidget):
         self.model.blockSignals(True)
         self.model.setCurrentText(self.eng.settings.llm["model"])
         self.model.blockSignals(False)
+        self.models.mark(self.eng.settings.llm["model"])
         self.llm_on.blockSignals(True)
         self.llm_on.setChecked(bool(self.eng.settings.llm["enabled"]))
         self.llm_on.blockSignals(False)
@@ -674,8 +682,7 @@ class SettingsTab(QWidget):
             self.model.blockSignals(True)
             self.model.clear()
             self.model.addItems(r["models"] or [cur])
-            match = [m for m in r["models"] if m.split(":")[0] == cur.split(":")[0]]
-            self.model.setCurrentText(match[0] if match else cur)
+            self.model.setCurrentText(llm.pick_installed(r["models"], cur))
             self.model.blockSignals(False)
             self._set_llm("model", self.model.currentText())
             msgs.append(f"Ollama is running. Installed models: {', '.join(r['models']) or 'none'}.")

@@ -4,6 +4,8 @@ import os
 import pytest
 
 from idiot_suite.core import specs as S
+from idiot_suite.core.llm import pick_installed
+from idiot_suite.core.settings import Settings
 
 CONFIG = ('SET graphicsQuality "7"\nSET RAIDgraphicsQuality "4"\nSET GxWindowedResolution "1920x1200"\nSET GxMaximize "1"\n'
           'SET RenderScale "1"\n')
@@ -50,12 +52,43 @@ def test_advice_per_pc(tmp_path):
 def test_best_model_that_fits_beside_the_game(tmp_path):
     w = wow(tmp_path)
     models = [{"name": "big", "gpu": 7, "ram": 32}, {"name": "mid", "gpu": 3.2, "ram": 16}, {"name": "small", "gpu": 1.2, "ram": 8}]
+    fits = lambda *a, **k: [m["fits"] for m in S.advise(pc(*a, **k), w, models)["models"]]
     pick = lambda *a, **k: (lambda r: (r["model"], r["playing"]))(S.advise(pc(*a, **k), w, models))
     assert pick(16) == ("big", True)
     assert pick(8) == ("mid", True)
     assert pick(6) == ("small", True)
     assert pick(4) == ("mid", False)
     assert pick(0.1, ram=8) == ("small", False)
+    assert fits(8) == ["logout", "play", "play"] and fits(4) == ["no", "logout", "logout"]
+    assert fits(0.1) == ["no", "slow", "slow"] and fits(8, ram=4) == ["no", "no", "no"]
+
+
+def test_every_model_says_who_makes_it():
+    for m in S.MODELS:
+        assert S.row_text(dict(m, fits="play"), True) == f"{m['name']}, by {m['maker']} ({m['download']:.1f} GB): can work while you play (recommended)"
+        assert "," in m["maker"]
+
+
+def test_another_size_is_another_model():
+    have = ["ministral-3:3b", "phi4-mini:latest"]
+    assert pick_installed(have, "ministral-3:8b") == "ministral-3:8b"
+    assert pick_installed(have, "phi4-mini") == pick_installed(have, "phi4-mini:latest") == "phi4-mini:latest"
+    assert pick_installed(have, "ministral-3") == "ministral-3:3b"
+
+
+def test_use_keeps_what_the_player_turned_off(tmp_path):
+    st = Settings(str(tmp_path))
+    fits, tight = {"model": "phi4-mini", "playing": True}, {"model": "phi4-mini", "playing": False}
+    assert not S.in_use(st, tight)                      # the guide works while playing unless told otherwise
+    S.use(st, tight)
+    assert st.llm["parts"] == {"chat": "logout", "guide": "logout"} and S.in_use(st, tight) and not S.in_use(st, fits)
+    assert st.llm["enabled"] is False                   # never turned on by itself
+    st.llm.update(enabled=True, model="phi4-mini:latest", parts={"guide": "off", "gear": "off"})
+    S.use(st, fits)
+    assert st.llm["parts"] == {"chat": "play", "guide": "off", "gear": "off"}
+    assert st.llm["model"] == "phi4-mini:latest" and st.llm["enabled"] is True
+    S.use(st, {"model": None, "playing": False})
+    assert st.llm["enabled"] is False and S.in_use(st, {"model": None, "playing": False})
 
 
 @pytest.mark.skipif(os.name != "nt", reason="asks Windows")

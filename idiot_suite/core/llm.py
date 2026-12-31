@@ -22,6 +22,15 @@ def list_models(url, timeout=5):
     return sorted(m.get("name", "") for m in data.get("models", []) if m.get("name"))
 
 
+def pick_installed(models, wanted):
+    """The installed model that is the wanted one; the wanted name itself if it isn't installed. A name without a size (phi4-mini)
+    takes any installed size, but ministral-3:8b never turns into ministral-3:3b."""
+    for m in models:
+        if m.removesuffix(":latest") == wanted.removesuffix(":latest"):
+            return m
+    return next((m for m in models if ":" not in wanted and m.split(":")[0] == wanted), wanted)
+
+
 def _is_loopback_host(host):
     host = (host or "").strip().strip("[]").lower()
     if host in ("", "localhost"):

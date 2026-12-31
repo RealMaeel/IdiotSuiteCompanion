@@ -6,11 +6,13 @@ Nothing is measured or sent anywhere. What WoW uses is an estimate, so the texts
 import os
 import re
 
+from .settings import LLM_PARTS
+
 GB = 1 << 30
-# Best first. Only models that did well in tests/try_*_llm.py belong here: the prompts are tuned for them.
-# gpu: graphics memory while working, in GB. ram: what the PC needs to run it without a graphics card.
+# Best first. Only models that did well in tests/try_*_llm.py belong here: the prompts are tuned for small models, and not every
+# one follows them. gpu: graphics memory while working, in GB. ram: what the PC needs to run it without a graphics card.
 MODELS = [
-    {"name": "phi4-mini", "gpu": 3.2, "ram": 16},
+    {"name": "phi4-mini", "maker": "Microsoft, USA", "download": 2.5, "gpu": 3.2, "ram": 16},
 ]
 SPARE = 0.5         # graphics memory left free on top, in GB
 MIN_RAM = 8
@@ -135,7 +137,8 @@ def game_needs(wow, screen=None):
 
 # -- the advice -----------------------------------------------------------
 def advise(pc, wow, models=None):
-    """{model: name or None, playing: may it work beside the game, facts: what was found, why: the reason}"""
+    """{model: name or None, playing: may it work beside the game, facts: what was found, why: the reason,
+    models: the tested ones, each with fits: "play", "logout" (on the graphics card, with WoW closed), "slow" (no card) or "no"}"""
     models = MODELS if models is None else models
     vram, ram = pc["vram"], pc["ram"]
     facts = []
@@ -148,27 +151,33 @@ def advise(pc, wow, models=None):
         q = wow["quality"]
         facts.append(f"WoW at {w}x{h}" + ("" if q is None else f", {'low' if q <= 3 else 'medium' if q <= 6 else 'high'} graphics"))
 
-    def say(model, playing, why):
-        return {"model": model, "playing": playing, "facts": ", ".join(facts), "why": why}
+    known = vram is not None and ram is not None
+    left = vram - game_needs(wow, pc["screen"]) if known else 0
 
-    if vram is None or ram is None:
-        return say(models[0]["name"], False, "Windows didn't say enough about this PC, so this is the careful choice.")
-    if ram < MIN_RAM:
-        return say(None, False, "This PC has little memory for an AI model. Everything else works without one.")
-    left = vram - game_needs(wow, pc["screen"])
-    for m in models:
-        if m["gpu"] + SPARE <= left:
-            return say(m["name"], True, f"WoW leaves about {left:.0f} GB of graphics memory free, and {m['name']} needs about "
-                                        f"{m['gpu']:.0f} GB, so it can work while you play.")
-    for m in models:
-        if m["gpu"] + SPARE <= vram:
-            return say(m["name"], False, f"{m['name']} fits on your graphics card, but not beside WoW: it needs about {m['gpu']:.0f} GB "
-                                         f"and WoW leaves about {max(0, left):.0f}. So it works after you log out.")
-    for m in models:
-        if ram >= m["ram"]:
-            return say(m["name"], False, f"Your graphics card is too small for {m['name']}, so the processor runs it: slowly, and only "
-                                         "after you log out.")
-    return say(None, False, "This PC is too small for an AI model that works well here. Everything else works without one.")
+    def fits(m):
+        if not known:
+            return "logout"
+        if ram < MIN_RAM:
+            return "no"
+        need = m["gpu"] + SPARE
+        return "play" if need <= left else "logout" if need <= vram else "slow" if ram >= m["ram"] else "no"
+
+    rows = [dict(m, fits=fits(m)) for m in models]
+    best = next((m for how in ("play", "logout", "slow") for m in rows if m["fits"] == how), None)
+    if not known:
+        why = "Windows didn't say enough about this PC, so this is the careful choice."
+    elif not best:
+        why = "This PC is too small for the models that work well here. Everything else works without one."
+    elif best["fits"] == "play":
+        why = (f"WoW leaves about {left:.0f} GB of graphics memory free, and {best['name']} needs about {best['gpu']:.0f} GB, so it can "
+               "work while you play.")
+    elif best["fits"] == "logout":
+        why = (f"{best['name']} fits on your graphics card, but not beside WoW: it needs about {best['gpu']:.0f} GB and WoW leaves about "
+               f"{max(0, left):.0f}. So it works after you log out.")
+    else:
+        why = f"Your graphics card is too small for {best['name']}, so the processor runs it: slowly, and only after you log out."
+    return {"model": best and best["name"], "playing": bool(best) and best["fits"] == "play", "facts": ", ".join(facts), "why": why,
+            "models": rows}
 
 
 def advice_for(wow_dir):
@@ -181,19 +190,36 @@ def text(advice):
     return (f"This PC: {advice['facts']}.\n" if advice["facts"] else "") + f"{head} {advice['why']}"
 
 
-def _same(a, b):
+FITS = {"play": "can work while you play", "logout": "only after you log out", "slow": "slow on this PC", "no": "too big for this PC"}
+
+
+def row_text(m, recommended=False):
+    """One model of the list, with who makes it, so the player can choose."""
+    return (f"{m['name']}, by {m['maker']} ({m['download']:.1f} GB): {FITS[m['fits']]}" + (" (recommended)" if recommended else ""))
+
+
+def same(a, b):
     return a.removesuffix(":latest") == b.removesuffix(":latest")
+
+
+def _parts(settings, advice):
+    """{part: "play" or "logout"} as recommended. A part the player turned off stays off."""
+    when = "play" if advice["playing"] else "logout"
+    return {p: when for p, allowed in LLM_PARTS.items() if when in allowed and settings.llm_when(p) != "off"}
 
 
 def in_use(settings, advice):
     if not advice["model"]:
         return not settings.llm["enabled"]
-    return _same(settings.llm["model"], advice["model"])
+    return same(settings.llm["model"], advice["model"]) and all(
+        settings.llm_when(p) == when for p, when in _parts(settings, advice).items())
 
 
 def use(settings, advice):
     """Put the recommendation into the settings (the caller saves). Only ever turns the LLM off, never on."""
     if not advice["model"]:
         settings.llm["enabled"] = False
-    elif not _same(settings.llm["model"], advice["model"]):
+        return
+    if not same(settings.llm["model"], advice["model"]):
         settings.llm["model"] = advice["model"]
+    settings.llm["parts"] = {**(settings.llm.get("parts") or {}), **_parts(settings, advice)}

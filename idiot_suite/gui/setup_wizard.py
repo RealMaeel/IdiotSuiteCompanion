@@ -4,6 +4,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
                                QPushButton, QVBoxLayout, QWizard, QWizardPage)
 
 from ..core import llm, migrate, paths, specs
+from ..core.settings import LLM_PARTS, LLM_WHEN
+from .model_list import ModelList
 
 
 class WowPage(QWizardPage):
@@ -206,6 +208,14 @@ class LlmPage(QWizardPage):
         row.addWidget(self.model, 1)
         row.addWidget(test)
         lay.addLayout(row)
+        self.models = ModelList(self._pick)
+        lay.addWidget(self.models)
+        self.model.currentTextChanged.connect(self.models.mark)
+        row = QHBoxLayout()
+        self.when = QComboBox()
+        row.addWidget(QLabel("It works:"))
+        row.addWidget(self.when, 1)
+        lay.addLayout(row)
         self.install = QCheckBox("If Ollama or the model is missing, download and install them for me")
         self.install.setChecked(bool(eng.settings.llm.get("allow_install")))
         self.install.setToolTip("Ollama (about 1 GB) comes from its official release on GitHub and must be signed by "
@@ -221,8 +231,19 @@ class LlmPage(QWizardPage):
         """Look at this PC. The first setup starts from what suits it; a later one keeps the player's own choices."""
         self.advice = a = specs.advice_for(self.wow_page.wow_dir())
         self.pc_note.setText(specs.text(a))
-        if a["model"] and not self.eng.settings.get("first_run_done"):
+        first = not self.eng.settings.get("first_run_done")
+        if a["model"] and first:
             self.model.setCurrentText(a["model"])
+        self.models.show_for(a, str(self.model.currentText()))
+        self.when.clear()
+        for text, value in ([] if first else [("As set in Settings", "")]) + [(LLM_WHEN[w], w) for w in ("logout", "play")]:
+            self.when.addItem(text, value)
+        self.when.setCurrentIndex(max(0, self.when.findData(("play" if a["playing"] else "logout") if first else "")))
+
+    def _pick(self, name):
+        self.model.setCurrentText(name)
+        how = next(m["fits"] for m in self.advice["models"] if m["name"] == name)
+        self.when.setCurrentIndex(max(0, self.when.findData("play" if how == "play" else "logout")))
 
     def _check(self):
         self.note.setText("Checking...")
@@ -233,8 +254,7 @@ class LlmPage(QWizardPage):
             cur = self.model.currentText()
             self.model.clear()
             self.model.addItems(r["models"] or [cur])
-            match = [m for m in r["models"] if m.split(":")[0] == cur.split(":")[0]]
-            self.model.setCurrentText(match[0] if match else cur)
+            self.model.setCurrentText(llm.pick_installed(r["models"], cur))
             msgs.append(f"Ollama is running with {len(r['models'])} model(s).")
         else:
             msgs.append(r["error"] + " Install Ollama from ollama.com, then run: ollama pull phi4-mini")
@@ -255,7 +275,7 @@ class SetupWizard(QWizard):
         self.p_llm = LlmPage(eng, self.p_wow)
         for p in (self.p_wow, self.p_acct, self.p_addons, self.p_import, self.p_llm):
             self.addPage(p)
-        self.resize(620, 460)
+        self.resize(640, 520)
 
     def accept(self):
         s = self.eng.settings
@@ -271,6 +291,10 @@ class SetupWizard(QWizard):
         s.llm["enabled"] = bool(self.p_llm.cb.isChecked())
         s.llm["allow_install"] = bool(self.p_llm.install.isChecked())
         s.llm["model"] = str(self.p_llm.model.currentText()).strip() or "phi4-mini"
+        when = str(self.p_llm.when.currentData() or "")
+        if when:    # one choice for every part; Settings has them one by one
+            s.llm["parts"] = {**(s.llm.get("parts") or {}),
+                              **{p: when for p, allowed in LLM_PARTS.items() if when in allowed and s.llm_when(p) != "off"}}
         s.data["first_run_done"] = True
         s.save()
         self.eng.activity.add("Setup finished.", "app")
