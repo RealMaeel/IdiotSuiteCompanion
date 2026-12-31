@@ -471,3 +471,106 @@ def test_gear_list_updates_and_keeps_selection(qt, data_dir, fake_wow):
     tab.refresh()
     assert tab.chars.count() == 3
     assert tab.chars.currentItem().text().startswith("Cid:")
+
+
+def test_all_addons(qt, data_dir, fake_wow, tmp_path, monkeypatch):
+    if qt != "real":
+        pytest.skip("stand-in widgets don't hold table rows")
+    from test_library import PC, Hub, addon, make_zip, toc
+    from idiot_suite.engine import Engine
+    from idiot_suite.gui import common, library_view, main_window
+    from idiot_suite.gui.library_view import QInputDialog
+
+    hub = Hub(monkeypatch)
+    hub.release("Questie/Questie", "v2.0", {"Q.zip": make_zip({"Questie/Questie.toc": toc("2.0")})})
+    hub.release("some/New", "v1", {"N.zip": make_zip({"New/New.toc": toc("1.0")})})
+    addon(fake_wow, "Questie", "1.0")
+    addon(fake_wow, "QuestieArrow", "3.0", "Questie")
+    addon(fake_wow, "Bags", "1.0")
+    drive = tmp_path / "Drive"
+    drive.mkdir()
+    other = PC(tmp_path, "laptop", drive)
+    addon(other.wow, "Bags", "1.1")
+    addon(other.wow, "Maps", "5")
+    other.save("Bags.lua", "BagsDB = 2\n")
+
+    eng = Engine(str(data_dir))
+    eng.settings.data.update(wow_dir=str(fake_wow), account="TESTACCT")
+    win = main_window.MainWindow(eng, common.Bridge(), Ctl())
+    tab = win.addons_tab
+    tab.show_view("all")
+    tab.refresh(force=True)
+    view = tab.library
+    asked = []
+    view._ask = lambda title, text: asked.append(text) or True
+
+    def finish():
+        import time
+        for _ in range(200):
+            if view._job["done"]:
+                break
+            time.sleep(0.02)
+        view._tick()
+
+    def pick(aid):
+        view.table.selectRow([r["id"] for r in view.rows].index(aid))
+        assert view.selected == aid
+
+    def row(aid):
+        return next(r["cells"] for r in view.rows if r["id"] == aid)
+
+    assert [r["name"] for r in view.rows] == ["Bags", "Questie", "QuestieArrow"] and "3 addons" in view.info.text()
+    assert row("Questie") == ["Questie", "1.0", "GitHub", "-"] and row("Bags")[2] == library_view.ELSEWHERE
+    pick("Bags")
+    assert not view.get_btn.isEnabled() and view.remove_btn.isEnabled() and view.same_btn.isHidden()
+    # updates
+    view.check()
+    finish()
+    assert row("Questie")[2] == "v2.0 is out" and view.rows[0]["id"] == "Questie" and view.all_btn.text() == "Update all (1)"
+    view.update_all()
+    finish()
+    assert row("Questie")[1:] == ["2.0", "Up to date", "-"]
+    # a pasted link: shown first, then installed
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("https://github.com/some/New", True))
+    view.add()
+    finish()
+    assert "from github.com/some/New" in asked[-1] and row("New")[1] == "1.0"
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("https://www.curseforge.com/wow/addons/x", True))
+    assert view.add() is False and "GitHub project" in view.msg.text()
+    # removing says who needs it; both ways back work
+    pick("Questie")
+    assert view.remove() and "QuestieArrow" in asked[-1] and "Questie" not in view.lib
+    monkeypatch.setattr(QInputDialog, "getItem", lambda self, t, l, names, *a: (names[0], True))
+    assert view.put_back() and view.lib["Questie"]["version"] == "2.0"
+    # another computer
+    assert view.compare() is False and "shared folder" in view.msg.text()
+    eng.settings.data["sharing"] = {"folder": str(drive)}
+    assert view.compare() and view.comparing()
+    mine = lambda: (eng.ctx.sharing.pull(), eng.module("othercomputers").run(eng.ctx))
+    mine()
+    other.look()
+    mine()
+    view.refresh(force=True)
+    assert row("Bags")[1:3] == ["1.0", "Newer: 1.1"] and row("Maps")[1:3] == ["Not on this PC", "Has 5"]
+    assert "laptop: 3 missing there, 1 missing here, 1 older here." in view.info.text()
+    # the same settings, changed on both
+    sv = fake_wow / "WTF" / "Account" / "TESTACCT" / "SavedVariables" / "Bags.lua"
+    sv.write_text("BagsDB = 1\n")
+    pick("Bags")
+    assert view.toggle_same()
+    mine()
+    other.look()
+    mine()
+    view.refresh(force=True)
+    assert len(view.clash_cards) == 1 and row("Bags")[-1] == "Pick which to keep"
+    assert view.settle("Bags", next(iter(eng.module("othercomputers").state(eng.ctx).get("clashes")["Bags"]["with"])))
+    assert sv.read_text() == "BagsDB = 2\n" and view.clash_cards == [] and row("Bags")[-1] == "Same on all PCs"
+    # updating by itself needs a yes
+    view._ask = lambda title, text: False
+    view.auto.setChecked(True)
+    assert not eng.settings.data["addons"]["github_auto"] and not view.auto.isChecked()
+    view._ask = lambda title, text: True
+    view.auto.setChecked(True)
+    assert eng.settings.data["addons"]["github_auto"]
+    tab.show_view("checkup")
+    assert tab.pages["all"].isHidden()

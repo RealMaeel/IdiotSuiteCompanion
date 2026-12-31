@@ -182,6 +182,24 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   setting (or default) means an addon does it, read from the addons' own code. Checked per character. Unreadable or
   unclear settings leave an addon out, and addons not on the list aren't judged. Doubled HP numbers aren't on it because
   Mob Stats already hides the others. "I want both" hides an overlap until another addon joins in. No LLM.
+- **The player's other addons**, on the Addons tab under All addons (`core/library.py`, `gui/library_view.py`), so one app can look
+  after most addons. It lists them with their versions; folders that belong together count as one. **Remove** moves an addon to the
+  companion's backup folder and says which others need it; its settings stay, and **Put back** undoes it. One backup is kept per addon.
+  Folders only change while WoW is closed, all of an addon's folders or none, and links to other folders are left alone.
+- **Addons from GitHub** (`core/github_addons.py`): installs and updates addons whose authors publish them as GitHub releases. A short
+  list of known projects is built in, each checked to build its releases there; others can be added by pasting the address, and the app
+  shows name, author and version before installing. Asks GitHub only on a press of a button, or once a day if the player turns that on (off by
+  default). The release file for Forever is chosen from the `release.json` most build tools add, else by its name; size and checksum
+  must match what GitHub lists, the addon must say it supports Forever, and a zip with programs, links or other addons' folders is
+  refused. Going back to the earlier version also stops that release from being offered again. Not used: CurseForge, because its API terms
+  rule out competing addon managers and sharing the key; Wago, because it needs a key per player; WoWInterface, because no terms
+  for other addon managers were found.
+- **Comparing computers** (`modules/othercomputers.py`): on top of sharing, and off until turned on for each PC. Each PC shows its addon
+  names and versions to the others, and the list says what's missing, older or newer where. Per addon, **Same settings on all PCs** also
+  shares its saved settings. Each file carries the versions it came from, so a PC only takes a file made from the one it has.
+  If two PCs changed it, nothing is overwritten and the player picks one. Written only while WoW is closed, with a backup (5
+  per addon). Settings that hold chat lines are never shared, whichever addon saved them. The Idiot Suite's own addons keep their own,
+  finer sharing. Addon files themselves aren't copied between PCs.
 - **"What next" card**, at the top of the Home tab, so the player doesn't have to read every tip. It covers
   the last play session (`modules/sessions.py`, counted by Play Tips; an hour without a fight ends one) of the character
   played last: deaths, the best fight, and the one thing to work on. That is the spell or potion that looked ready in most

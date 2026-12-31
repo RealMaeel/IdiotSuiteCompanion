@@ -1,10 +1,12 @@
 """Addons tab: the Idiot Suite addons that come with the companion, what you have, and installing or updating them.
-Below that, the checkup: which of all your addons do the same job, and which to turn off."""
+Next to that, all the player's addons (library_view.py), and the checkup: which of them do the same job, and which to
+turn off."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QScrollArea,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..core import addons, checkup, wowproc
+from .library_view import LibraryView
 
 ACTION_WORDS = {"install": "Not installed", "update": "Update available", "up to date": "Up to date",
                 "newer installed": "Yours is newer", "not bundled": "Not included"}
@@ -33,7 +35,19 @@ class AddonsTab(QWidget):
         super().__init__()
         self.win, self.eng = win, win.eng
         self.found, self._seen, self.show_kept = None, None, False  # the overlaps, and what they were worked out from
-        lay = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        row = QHBoxLayout()
+        self.tabs, self.pages, self.view = {}, {}, "suite"
+        for view, text in (("suite", "Idiot Suite"), ("all", "All addons"), ("checkup", "Checkup")):
+            b = QPushButton(text)
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, v=view: self.show_view(v))
+            self.tabs[view], self.pages[view] = b, QWidget()
+            row.addWidget(b)
+        row.addStretch(1)
+        outer.addLayout(row)
+        self.library = LibraryView(self)
+        lay = QVBoxLayout(self.pages["suite"])
         note = QLabel("The Idiot Suite addons come with the companion. Updating keeps what the companion has learned "
                       "(Chat Filter model, Mob Stats data, gear weights) and your settings. If WoW is open while you "
                       "install, close it and start it again.")
@@ -60,7 +74,10 @@ class AddonsTab(QWidget):
         self.msg = QLabel("")
         self.msg.setWordWrap(True)
         lay.addWidget(self.msg)
-        lay.addWidget(QLabel("<b>Addon checkup</b>"))
+        lay.addStretch(1)
+        lay = QVBoxLayout(self.pages["all"])
+        lay.addWidget(self.library)
+        lay = QVBoxLayout(self.pages["checkup"])
         lay.addWidget(_wrap(CHECKUP))
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -70,6 +87,17 @@ class AddonsTab(QWidget):
         self.kept_btn.setFlat(True)
         self.kept_btn.clicked.connect(self._toggle_kept)
         lay.addWidget(self.kept_btn, 0, Qt.AlignLeft)
+        for page in self.pages.values():
+            page.layout().setContentsMargins(0, 0, 0, 0)
+            outer.addWidget(page, 1)
+        self.show_view("suite")
+
+    def show_view(self, view):
+        self.view = view
+        for v, page in self.pages.items():
+            page.setVisible(v == view)
+            self.tabs[v].setChecked(v == view)
+        self.refresh()
 
     def _auto(self, on):
         self.eng.settings.data.setdefault("addons", {})["auto_update"] = bool(on)
@@ -160,6 +188,10 @@ class AddonsTab(QWidget):
         if not force and not self.isVisible():
             return
         self._check()
+        open_ = len([f for f in self.found or [] if f["id"] not in self._kept()])
+        self.tabs["checkup"].setText(f"Checkup ({open_})" if open_ else "Checkup")
+        if self.view == "all" or force:
+            self.library.refresh(force)
         sts = addons.status(self.eng.settings.wow_dir)
         self.table.setRowCount(len(sts))
         for i, st in enumerate(sts):

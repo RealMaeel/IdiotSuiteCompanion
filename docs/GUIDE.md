@@ -193,12 +193,22 @@ Closing the window keeps it running in the tray. To quit, right-click the tray i
 | **Mob Stats** | What it has learned about mobs |
 | **Gear** | Your characters, their stat weights and what to get next, with a box to ask about an item, a dungeon or a slot |
 | **Play** | Tips, death recaps and the danger list |
-| **Addons** | Install or update the addons, and see which of your addons do the same job |
+| **Addons** | The Idiot Suite addons, all your other addons, and a checkup that finds addons doing the same job |
 | **Settings** | WoW folder, when to run, the AI model, sharing between computers |
 | **Activity** | A log of what the app did |
 | **About** | Your version, and **Check for updates** |
 
 On the **Play** tab, **Comment** tells the app why you do something on purpose, so it stops counting it. **Dismiss** hides a tip. The combat log doesn't show key presses or why a cast was stopped, so read the tips as hints.
+
+## Your other addons
+
+On the **Addons** tab, **All addons** lists every addon you have. Pick one in the list to work with it.
+
+- **Remove** takes an addon out and keeps a copy. **Put back** brings it back, or returns to the version you had before an update. Its settings stay either way.
+- **Check for updates** and **Update** work for addons whose authors publish them on GitHub; those say *GitHub* in the list. Tick the box at the bottom to have this done once a day. For another addon on GitHub, press **Add from GitHub** and paste its address. Only add addons from authors you trust.
+- The rest say *Update elsewhere*: they update where you got them. The companion can't download from CurseForge, because its rules don't allow other addon managers, so keep its app for those.
+
+Close WoW before you remove or update an addon.
 
 ## The optional AI model
 
@@ -218,6 +228,8 @@ The model runs on your PC through [Ollama](https://ollama.com), and your chat ne
 In Settings, under **Share between your computers**, pick a folder that Google Drive, OneDrive or similar syncs. Pick the same folder on each computer. Start with the one whose filter you like best.
 
 Shared: your filter's rules, topics, settings and what it learned, the text of messages you confirmed or rescued, player notes with names, mob data, and play tip counts with your comments. Not shared: the chat log, who said something, your WoW folder and account, and gear simulations.
+
+**Your other addons:** on the Addons tab, under **All addons**, press **Compare my computers** on each PC. The list then shows what's missing, older or newer on the others. With **Same settings on all PCs** you pick the addons whose settings should match. Close WoW on one computer and let your sync app finish before you play on the other. If the settings changed on both, the companion asks which to keep. Addons that save your chat, like Prat, are left out.
 
 Everyone who can open that folder can read this, so use a private one. Keep the companion on the same version on all your computers.
 

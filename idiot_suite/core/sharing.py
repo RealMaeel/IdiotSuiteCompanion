@@ -12,6 +12,8 @@ There is one file per computer and part:
   chat      word counts learned from chat labels, and settled messages (no chat log, no senders)
   mobs      this computer's own Mob Stats counts
   play      this computer's own Play Tips counts
+  addons    names and versions of the addons here, only if the player compares computers (modules/othercomputers.py)
+  settings  the saved settings of the addons the player picked for that (same place)
 Counts are added up by whoever reads them, so each computer only ever writes what it counted itself.
 """
 import functools
@@ -31,7 +33,7 @@ from . import atomic
 
 FOLDER = "Idiot Suite Sharing"
 FORMAT = 1
-PARTS = ("choices", "flags", "chat", "mobs", "play")
+PARTS = ("choices", "flags", "chat", "mobs", "play", "addons", "settings")
 MAX_BYTES = 200 * 1024 * 1024   # unpacked; anything bigger isn't ours
 
 
@@ -226,9 +228,13 @@ class Sharing:
         """Changes whenever another computer's data for this part does ('' while there is none)."""
         return ",".join(f"{c[:8]}:{p[part]['written']}" for c, p in sorted(self.index().items()) if part in p)
 
-    @locked
     def others(self, part):
         """[data] of the other computers for this part. Treat as read-only."""
+        return [d["data"] for d in self.docs(part)]
+
+    @locked
+    def docs(self, part):
+        """The same with who wrote it: [{"computer", "name", "written", "data"}]."""
         v = self.version(part)
         if self._cache.get(part, ("", None))[0] != v:
             docs = []
@@ -236,7 +242,7 @@ class Sharing:
                 path = self._path("others", f"{c}-{part}.gz")
                 if part in p and os.path.isfile(path):
                     docs.append(unpack(path))
-            self._cache[part] = (v, [d["data"] for d in docs if d])
+            self._cache[part] = (v, [d for d in docs if d])
         return self._cache[part][1] if v else []
 
     # -- for the modules: run once more when others sent something, or sharing was just turned on
