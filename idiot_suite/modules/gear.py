@@ -218,7 +218,7 @@ def final_scale(result, survival):
     merged = dict(result["scale"])
     merged.update(survival)
     return merged
-METHOD = "6"  # bump when the stats measured change, so every character is simmed again
+METHOD = "7"  # bump when the stats measured change, so every character is simmed again
 
 
 def race_enum(token):
@@ -344,12 +344,17 @@ def with_bonus(request, stat):
     return req, divisor
 
 
+def unit(raw):
+    """The DPS that counts as 1.00 on the scale: one point of the best main stat (or of the best stat at all)."""
+    return max((raw.get(k, 0) for k in ("Strength", "Agility", "Intellect")), default=0) or max(raw.values(), default=0)
+
+
 def normalize(raw):
     """Scale so the best main stat (or the best stat at all) is 1.00; drop zero and negative weights."""
     pos = {k: v for k, v in raw.items() if v > 0}
     if not pos:
         return {}
-    ref = max((pos.get(k, 0) for k in ("Strength", "Agility", "Intellect")), default=0) or max(pos.values())
+    ref = unit(pos)
     return {k: round(v / ref, 2) for k, v in pos.items() if round(v / ref, 2) > 0}
 
 
@@ -388,7 +393,8 @@ def lua_weights(results):
                      f"generated = {lua_str(r['generated'])}, level = {int(r['level'])}, "
                      f"class = {lua_str(r.get('class', ''))}, tree = {int(r.get('tree') or 0)}, "
                      f"note = {lua_str(r.get('note', ''))}, scale = {{ {vals} }}, "
-                     f"raw = {lua_table(measured(r))}, survival = {lua_table(r.get('survival_out') or {})} }},")
+                     f"raw = {lua_table(measured(r))}, survival = {lua_table(r.get('survival_out') or {})}"
+                     + (f", hands = {lua_table(r['hands'])}" if r.get("hands") else "") + " },")
     lines += ["} }", ""]
     return "\n".join(lines)
 
@@ -557,6 +563,9 @@ class Gear(Module):
                                  "generated": time.strftime("%Y-%m-%d %H:%M"), "base_dps": round(base, 1),
                                  "raw": raw, "scale": scale, "note": note,
                                  "seconds": round(time.time() - t0, 1)}
+                hands = self._hands(ctx, name, snap, cli, tag, request, raw, workdir)
+                if hands and unit(raw) > 0:
+                    results[name]["hands"] = {k: round(v / unit(raw), 2) for k, v in hands.items()}
                 simmed += 1
                 say(f"{name}: done in {time.time() - t0:.0f} s, {base:.1f} DPS as geared. "
                     f"Top stats: {', '.join(k for k, _ in sorted(scale.items(), key=lambda kv: -kv[1])[:3])}.")
@@ -591,6 +600,17 @@ class Gear(Module):
         if problems:
             return RunResult(False, "; ".join(problems)[:300])
         return RunResult(True, f"Simmed {simmed} character(s)." if simmed else "Weights file updated.")
+
+    def _hands(self, ctx, name, snap, cli, tag, request, raw, workdir):
+        """One hand or two: how far the weights are off between them. Never raises: the weights stand without it."""
+        if snap.get("class") not in P.HANDS_FOR:
+            return {}
+        try:
+            db = P.load_db(ctx.data_dir, tag, bool(self.cfg(ctx).get("downloads_ok")), ctx.say(self.id))
+            return P.hand_gap(cli, request, snap, raw, db, workdir)
+        except Exception as ex:
+            ctx.say(self.id)(f"{name}: couldn't compare one-handed and two-handed weapons: {ex}", "error")
+            return {}
 
     # -- upgrades --------------------------------------------------------
     def _advise(self, ctx, name, snap, cli, tag, setup, request, base, raw, workdir):

@@ -12,7 +12,7 @@
 --
 -- IdiotCheckGearDB.bagAdvice = { on, limit = copper, full = true, marks = { [itemID] = "keep" / "sell" },
 --   chars = { [GUID] = { name, realm, faction, class, level, worn = { [slot] = link },
---                        scales = { { name, values = { [Pawn stat] = worth }, no1h, no2h } } } } }
+--                        scales = { { name, values = { [Pawn stat] = worth }, no1h, no2h, hands = see Hands.lua } } } } }
 local ADDON, ns = ...
 local B = {}
 ns.Bags = B
@@ -96,16 +96,7 @@ local SLOTS = {
     INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 }, INVTYPE_WEAPONOFFHAND = { 17 },
     INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
 }
-local ONE_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true,
-                   INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
-local function Equip(link) return link and select(4, C_Item.GetItemInfoInstant(link)) end
-
--- A one-hander says nothing to someone who fights with a two-hander, and the other way round
-local function OtherHands(equip, main)
-    if not main then return false end
-    local two = Equip(main) == "INVTYPE_2HWEAPON"
-    return two and ONE_HAND[equip] or not two and equip == "INVTYPE_2HWEAPON" or false
-end
+local ONE_HAND = ns.Hands.ONE_HAND
 
 ---------------------------------------------------------------------------------------------- your characters
 
@@ -134,7 +125,8 @@ function B.Record()
             -- the set bonus score counts what you wear now, so it means nothing for the others
             for stat, v in pairs(s.Values) do if type(v) == "number" and v ~= 0 and stat ~= ns.SET_STAT then values[stat] = v end end
             scales[#scales + 1] = { name = s.LocalizedName or name, values = values,
-                                    no1h = s.DoNotShow1HUpgrades or nil, no2h = s.DoNotShow2HUpgrades or nil }
+                                    no1h = s.DoNotShow1HUpgrades or nil, no2h = s.DoNotShow2HUpgrades or nil,
+                                    hands = ns.Hands.ForScale(name, c.class) }
         end
     end
     table.sort(scales, function(a, b) return a.name < b.name end)
@@ -157,10 +149,18 @@ local function Worth(link, values)
     return sum
 end
 
+B.Worth = Worth
+
 -- How much better this is than what the character wears: 0.12 is 12%, 1 for an empty slot; and for which scale
 local function Better(c, it)
     local slots = SLOTS[it.equip]
-    if not slots or not c.scales or OtherHands(it.equip, c.worn[16]) then return nil end
+    if not slots or not c.scales then return nil end
+    if ns.Hands.Other(it.equip, c.worn[16], c.worn[17]) then   -- both hands together, before and after
+        local list, wait = ns.Hands.Compare(c, it.link, it.equip, c == me and ns.Hands.Partners() or nil)
+        local r = list and list[1]
+        if not r or r.shield or r.more <= BETTER - 1 then return nil, nil, wait end
+        return math.min(r.more, 1), r.scale, nil, r
+    end
     local best, scale
     for _, s in ipairs(c.scales) do
         if not (s.no1h and ONE_HAND[it.equip]) and not (s.no2h and it.equip == "INVTYPE_2HWEAPON") then
@@ -185,11 +185,14 @@ local function Better(c, it)
     return best, scale
 end
 
+function B.Me() return me end
+
 -- Your gear and Pawn's scales have been read
 function B.Ready() return me ~= nil and me.scales ~= nil and #me.scales > 0 end
 
 -- An item you don't have (by its number), against what you wear now, up to this level. nil: Pawn or the game isn't ready
--- yet. false: no upgrade, or nobody can tell. Else { need = level, more = as in Better, scale, score, slot, equip, empty }
+-- yet. false: no upgrade, or nobody can tell. Else { need = level, more = as in Better, scale, score, slot, equip, empty,
+-- both = what it was compared with in words, if it is for one hand and you hold a two-hander or the other way round }
 function B.Versus(id, most)
     if not (me and me.scales and PawnGetItemData) then return nil end
     local _, _, _, equip, _, class, sub = C_Item.GetItemInfoInstant(id)
@@ -202,10 +205,14 @@ function B.Versus(id, most)
     end
     need = need or 0
     if need > most or not B.CanUse(me.class, math.max(me.level, need), class, sub) then return false end
-    local more, scale, wait = Better(me, { link = link, equip = equip })
+    local more, scale, wait, both = Better(me, { link = link, equip = equip })
     if wait then return nil end
     if not more then return false end
     local out = { need = need, more = more, scale = scale, slot = slots[1], equip = equip, empty = true }
+    if both then
+        out.both, out.empty = ns.Hands.Say(both, me, equip), false
+        return out                                        -- no score: it would stand for one hand only
+    end
     for _, slot in ipairs(slots) do if me.worn[slot] then out.empty = false end end
     for _, s in ipairs(me.scales) do if s.name == scale then out.score = Worth(link, s.values) end end
     return out
@@ -233,14 +240,22 @@ local function Wanted(it)
 end
 
 -- Is it worth wearing for you? "wear" (and how much better, for what), "keep" (already one of your best), "no",
--- "unknown", or nil while Pawn or the game isn't ready.
+-- "unknown" (third return: why, in words), or nil while Pawn or the game isn't ready. Fourth: the same for "wear".
 local function ForMe(it)
     local _, class = UnitClass("player")
     local level = UnitLevel("player")
     if not B.CanUse(class, math.max(level, it.need), it.class, it.sub) then return "no" end
     if not PawnIsItemAnUpgrade then return "unknown" end
     if not PawnIsReady() then waiting = true; return nil end
-    if not SLOTS[it.equip] or OtherHands(it.equip, GetInventoryItemLink("player", 16)) then return "unknown" end
+    if not SLOTS[it.equip] then return "unknown" end
+    if me and me.scales and ns.Hands.Other(it.equip, me.worn[16], me.worn[17]) then
+        local list, wait = ns.Hands.Compare(me, it.link, it.equip, ns.Hands.Partners())
+        if wait then return nil end
+        if not list[1] then return "unknown", nil, nil, "Nothing in your bags to hold with it, so it can't replace your two-hander." end
+        local text, kind = ns.Hands.Say(list[1], me, it.equip)
+        text = list[1].scale .. (kind == "shield" and " " or ": ") .. text
+        return kind == "better" and "wear" or "unknown", nil, nil, text
+    end
     local scored = false
     for name, s in pairs(PawnCommon.Scales) do
         if PawnIsScaleVisible(name) and not (s.DoNotShow1HUpgrades and ONE_HAND[it.equip])
@@ -514,8 +529,14 @@ local function Decide(it)
     local why = Needed(it)
     if why then return Say("keep", why) end
     if gear then
-        local use, more, scale = ForMe(it)
+        local use, more, scale, hands = ForMe(it)
         if use == nil then return nil end
+        -- hands: the tooltip says it already, unless that is turned off
+        if use == "wear" and hands then
+            local v = Say("wear", hands, it.need > UnitLevel("player") and ("From level %d."):format(it.need) or nil)
+            v.hands = true
+            return v
+        end
         if use == "wear" then
             return Say("wear", ("%s: %s%s"):format(scale or "Pawn", more and more < 1 and ("%.0f%% better than what you wear."):format(more * 100)
                 or "much better than what you wear.", it.need > UnitLevel("player") and (" From level %d."):format(it.need) or ""))
@@ -539,7 +560,12 @@ local function Decide(it)
         if use == "unknown" and not junk then
             local v = not it.bound and Trade(it)
             if v and v.what == "auction" then
-                v.more = "Pawn can't compare it with what you wear, so look first."
+                v.more = hands or "Pawn can't compare it with what you wear, so look first."
+                return v
+            end
+            if hands then
+                v = Say(nil, hands)
+                v.hands = true
                 return v
             end
             return Say(nil, "Pawn can't compare it with what you wear: decide yourself.")
@@ -754,12 +780,13 @@ function B.AddLines(tooltip, bag, slot)
     local v = B.Judge(bag, slot)
     if not v then return end
     local look = v.what and ICONS[v.what]
+    local said = v.hands and ns.Hands.On()                -- Hands.lua has just put it in the tooltip
     if v.title then
         tooltip:AddDoubleLine("Idiot Gear", v.title, 0.2, 0.8, 0.6, look and look[2] or 0.35, look and look[3] or 0.95, look and look[4] or 0.5)
-    elseif v.why then
+    elseif v.why and not said then
         tooltip:AddLine("Idiot Gear", 0.2, 0.8, 0.6)
     end
-    if v.why then tooltip:AddLine(v.why, 0.8, 0.8, 0.8, true) end
+    if v.why and not said then tooltip:AddLine(v.why, 0.8, 0.8, 0.8, true) end
     if v.more then tooltip:AddLine(v.more, 0.8, 0.8, 0.8, true) end
     local mark = db.marks[v.id]
     if v.title or v.why or IsAltKeyDown() then
@@ -960,6 +987,7 @@ f:SetScript("OnEvent", function(self, event, a)
     elseif event == "ITEM_DATA_LOAD_RESULT" then
         if asked[a] then asked[a] = "answered"; Soon() end   -- only the ones asked for here
     elseif event == "BAG_UPDATE_DELAYED" then
+        if ns.Hands.BagsChanged() then B.Reset() end
         B.MaterialsChanged()
     elseif event == "MERCHANT_CLOSED" or event == "PLAYER_REGEN_ENABLED" then
         Soon()

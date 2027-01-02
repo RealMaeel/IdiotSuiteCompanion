@@ -394,3 +394,39 @@ def test_unknown_suffix_keeps_the_item(monkeypatch):
     monkeypatch.setattr(wowsims, "run_sim", sim)
     assert G.sim_known_items("cli", req, ".") == (100.0, [])
     assert req["raid"]["parties"][0]["players"][0]["equipment"]["items"][0] == {"id": 25}
+
+
+def weapon(i, hand, dps, speed_type=4, **more):
+    w = item(i, f"Weapon {i}", 13, weaponType=speed_type, handType=hand, armorType=0, req=18, **more)
+    w["scalingOptions"]["0"]["unroundedDps"] = dps
+    return w
+
+
+def test_one_hand_or_two_is_simmed(monkeypatch):
+    """A two-hander's talents and seals aren't in the weights: the difference is measured with plain weapons."""
+    twos = [weapon(100 + n, 4, 20 + n) for n in range(3)]
+    ones = [weapon(200 + n, 2, 14 + n) for n in range(4)]
+    odd = [weapon(99, 2, 50, 2), weapon(98, 4, 50, itemEffects=[{"x": 1}])]  # a dagger, and one with a proc
+    db = P.ItemDb({"items": twos + ones + odd})
+    raw, asked = {"MainHandDps": 3.0, "Strength": 0.5}, []
+
+    def sim(cli, req, workdir, name):
+        g = req["raid"]["parties"][0]["players"][0]["equipment"]["items"]
+        asked.append((g[14]["id"], g[15].get("id")))
+        main, off = db.items[g[14]["id"]], db.items.get(g[15].get("id"))
+        dps = lambda i: i["scalingOptions"]["0"]["unroundedDps"]
+        return 100 + 3 * dps(main) + (1.5 * dps(off) + 4 if off else 0) + (30 if main["handType"] == 4 else 0)
+
+    monkeypatch.setattr(wowsims, "run_sim", sim)
+    req = {"raid": {"parties": [{"players": [{"equipment": {"items": [{"id": 1}] * 17}}]}]}}
+    me = snap(**{"class": "WARRIOR"})
+    assert P.hand_gap("", req, me, raw, db, "") == {"one": -30, "dual": -26}
+    assert not {98, 99} & {i for pair in asked for i in pair}
+    assert req["raid"]["parties"][0]["players"][0]["equipment"]["items"][14] == {"id": 1}   # the request is untouched
+    assert P.hand_gap("", req, dict(me, **{"class": "PALADIN"}), raw, db, "") == {"one": -30}
+    assert P.hand_gap("", req, dict(me, level=19), raw, db, "") == {"one": -30}             # two weapons: from 20
+    assert P.hand_gap("", req, dict(me, **{"class": "MAGE"}), raw, db, "") == {}
+    assert P.hand_gap("", req, me, raw, P.ItemDb({"items": ones}), "") == {}
+    r = {"spec_name": "x", "generated": "x", "level": 21, "scale": {"Strength": 1}, "raw": raw}
+    assert "hands = { dual = -52, one = -60 } }," in G.lua_weights({"A": dict(r, hands={"one": -60, "dual": -52})})
+    assert "hands" not in G.lua_weights({"A": r})

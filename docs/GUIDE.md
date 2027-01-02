@@ -158,7 +158,7 @@ A small icon in the corner of an item says what to do with it, and the item's to
 | Letter | An upgrade for another of your characters on this realm, or a material they need for a profession: mail it to them |
 | Key | Keep it: you need it to level a profession or for a shopping plan, a quest still needs it, it's part of a set, it has a "Use:" effect, or a known Forever secret needs it |
 
-No icon means it can't tell, so decide yourself. That goes for trinkets, for one-handers while you use a two-hander (and the other way round), and for food and potions. Don't agree? Hold **Alt and right-click** the item: once to always keep it, twice to always sell it, three times to let the addon decide again.
+No icon means it can't tell, so decide yourself. That goes for trinkets, food and potions. Don't agree? Hold **Alt and right-click** the item: once to always keep it, twice to always sell it, three times to let the addon decide again.
 
 **Profession materials.** With Idiot Professions installed, the tips also know what your professions need: the leveling route of every character, and your shopping plans. The tooltip says what for, such as *Needed for leveling Blacksmithing (40, from skill 75)*. Your own needs come first, then your other characters'. It counts what you have in bags and bank. Materials for recipes further on are kept as well, all of them, even if you haven't learned those recipes or the route doesn't use them; the tooltip names one. Only when every recipe that takes them is gray for your characters do they get a coin or **AH**. The auction limit goes by everything you have left over. Things a vendor sells are never sent. Ore counts when one of your characters can smelt it into bars somebody needs. Each character has to log in once before the others know its professions, and until all of them have, materials get no coin or **AH**.
 
@@ -167,6 +167,17 @@ When your bags are full, a window offers to delete the least valuable thing that
 The auction limit (10 silver at first) and that window are in Options > AddOns > Idiot Gear. Log in once with each character so the others know what it wears. The tips use Pawn for upgrades, Auctionator for prices (scan the auction house now and then) and QuestieDB for quests. New secrets are found all the time, so a missing key icon is no promise that nothing needs an item.
 
 More detail is in the [addon's own page](../addons/IdiotGear/README.md).
+
+### One hand or two?
+
+Pawn only compares a weapon with the kind you hold, so with a two-hander on it says nothing about one-handers, shields and off-hands. Idiot Gear adds lines to the tooltip that compare everything you'd hold, before and after:
+
+- *With Round Shield from your bags: no upgrade, your Great Axe is 29% better.*
+- *31% better than your Sharp Axe + Round Shield.*
+
+For a one-hander or off-hand it picks the best thing in your bags to go with it. Closer than 3% counts as about the same. Damage specs that hit harder with a two-hander (retribution paladins and warriors) get that counted in: the companion sims it for your character. Without the companion it is a rough estimate. Protection is always told to stay with a one-hander and a shield.
+
+The same comparison is used for the bag tips, for gear you can craft and for quest rewards in the leveling guide. Your other characters are compared with what they wear, as their bags can't be seen. A weapon of the other kind is never marked to sell, in case you want it for tanking. The switch is **Upgrades in Item Tooltips** in Options > AddOns > Idiot Suite.
 
 ## Idiot Leveling
 
@@ -298,7 +309,7 @@ Everything you and your other characters already have counts as free, so the rou
 
 Recipes that make something better than what you wear are marked in the game's own recipe list: green with how much better it is (*+12%*) if you can craft and wear it now, orange if you first need a level, more skill or the recipe. **Gear upgrades** on the profession window lists the best ones for each slot, with what is missing. Press **-** and **+** there to look 0 to 20 levels ahead (5 to start with). Click one to show its recipe. `/iprof upgrades` lists all your professions together. **Plan** beside an upgrade puts it on your shopping plan, and **Plan all for now** adds everything you can craft and wear today. It needs Idiot Gear and the Pawn addon, and goes by the scales you have turned on in Pawn.
 
-Recipes you don't know count if a trainer or vendor has them, one of your characters does, or Auctionator has seen them, and if you can have the skill in that time, at five points a level. One-handed weapons aren't compared with a two-hander you wear, or the other way round.
+Recipes you don't know count if a trainer or vendor has them, one of your characters does, or Auctionator has seen them, and if you can have the skill in that time, at five points a level. A one-hander is compared with a two-hander you wear (and the other way round) as described under [One hand or two?](#one-hand-or-two)
 
 ### Where the data comes from
 

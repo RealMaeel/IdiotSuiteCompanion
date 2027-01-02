@@ -53,7 +53,7 @@ local function Find(pause)
                 if can and u == nil then late = true end
                 if u then
                     local e = { id = r.id, item = r.item, line = p.line, prof = p.name, recipe = r, need = u.need, learn = learn,
-                                more = u.more, scale = u.scale, score = u.score, slot = u.slot, equip = u.equip, empty = u.empty,
+                                more = u.more, scale = u.scale, score = u.score, slot = u.slot, equip = u.equip, empty = u.empty, both = u.both,
                                 wait = math.max(u.need - level, 0), short = math.max(r.skill - rank, 0) }
                     e.kind = (e.wait > 0 or e.short > 0) and SOON or learn and LEARN or NOW
                     out[r.id] = e
@@ -110,6 +110,7 @@ end
 function ns.UpgradeLines(e)
     local where = _G[e.equip] or ""
     local lines = { (where ~= "" and where .. ", " or "") .. Say("good", Better(e)) }
+    if e.both then lines[2] = e.both end                  -- one hand against two: what with, and against what
     local wait = {}
     if e.wait > 0 then wait[1] = "level " .. e.need end
     if e.short > 0 then wait[#wait + 1] = ("%s %d (you have %d)"):format(e.prof, e.recipe.skill, e.recipe.skill - e.short) end

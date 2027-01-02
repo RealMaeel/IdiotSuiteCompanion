@@ -126,6 +126,7 @@ load("Pawn.lua")
 check(pawn.providers.IdiotSuite ~= nil, "registers Pawn provider at load")
 load("SetBonus.lua")
 load("Picks.lua")
+load("Hands.lua")
 load("Bags.lua")
 load("Options.lua")
 check(settingsRegistered and settingsRegistered.GetID() == "Idiot Gear", "options panel registered")
@@ -215,6 +216,9 @@ C_Traits = savedTraits
 -- options panel
 panel.scripts.OnShow()
 check(true, "options panel refreshes without errors")
+-- the sims' number for one hand against two is in the companion's scale: Pawn's may be another size
+check(math.abs(ns.ScaleFactor({ scale = { Strength = 1, MainHandDps = 6 } }) - 1) < 0.001, "without a starter scale both are the same size")
+
 -- weapon checkboxes: uncheck 2H -> Pawn told to hide 2H upgrades for our scale
 local boxes = {}
 for _, f in ipairs(frames) do if f.scripts.OnClick and f ~= ns.Bags.catcher then boxes[#boxes + 1] = f end end

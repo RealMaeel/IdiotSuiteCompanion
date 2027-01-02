@@ -10,6 +10,8 @@ Stat weights simmed on **your own** gear and talents, shown in Pawn.
 
 5. In your bags, small icons say what to sell, auction, keep or send to another character. See the [guide](../../docs/GUIDE.md#idiot-gear).
 
+In tooltips it also compares one-handed weapons, shields and off-hands with a two-hander, both hands together, which Pawn doesn't do.
+
 Needs **Pawn** for the weights in tooltips. Without Pawn, the companion's Gear tab still shows the weights and a Pawn scale tag you can import later.
 
 Options > AddOns > **Idiot Gear** shows what's saved and the loaded weights, with a Save button, a Show-in-Pawn checkbox, and checkboxes for showing one-handed and two-handed weapon upgrades (Pawn's own setting for this scale). `/igear` prints the same in chat, `/igear save` saves right away, and `/igear options` opens the panel.

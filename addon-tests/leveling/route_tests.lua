@@ -313,4 +313,19 @@ local def = ns.Talents.Find("PALADIN", 3, "Benediction")[1]
 local other = ns.Talents.Find("PALADIN", 1, "Divine Strength")[1]
 local after = ns.Talents.Next("PALADIN", order, { [def] = 5, [other] = 2 }, 1)[1]
 check("points spent elsewhere count", after.name == "Conviction" and after.level == 17, after.name .. after.level)
+
+-- one hand against two: a shield is no upgrade for someone with a two-hander
+do
+  local W = ns.Rewards
+  local function Gain(slots, value, worn) return (W.Gain({ slots = slots, value = value }, worn, 100, 20, false)) end
+  local function Two(one) return { [16] = 50, [17] = 0, two = true, one = one } end
+  check("no hand free for a shield", Gain({ 17 }, 30, Two(0)) == 0)
+  check("a one-hander counts for less than its score", Gain({ 16 }, 60, Two(-15)) == 0 and Gain({ 16 }, 70, Two(-15)) > 0)
+  check("without sims a fighter keeps the two-hander", Gain({ 16 }, 900, Two(-math.huge)) == 0)
+  check("a two-hander counts for more", Gain({ 16, two = true }, 45, { [16] = 50, [17] = 0, one = -15 }) > 0)
+  check("another two-hander is compared as always", Gain({ 16, two = true }, 55, Two(-15)) > 0 and Gain({ 16, two = true }, 45, Two(-15)) == 0)
+  local worn = Two(0)
+  W.Gain({ slots = { 16 }, value = 70 }, worn, 100, 20, true)
+  check("then there is a hand free", not worn.two and Gain({ 17 }, 30, worn) > 0)
+end
 T.End()

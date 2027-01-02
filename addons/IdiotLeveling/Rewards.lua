@@ -61,7 +61,7 @@ function W.CanUse(class, level, itemClass, sub)
     return itemClass == 2 and WEAPONS[class] ~= nil and WEAPONS[class][sub] == true
 end
 
--- { stat = worth }, and whether it comes from this character's sims
+-- { stat = worth }, whether it comes from this character's sims, and what those say about one hand against two
 function W.Worth(style)
     local all = type(IdiotCheckGear_Weights) == "table" and IdiotCheckGear_Weights.chars
     local mine = type(all) == "table" and all[UnitName("player") or ""]
@@ -71,7 +71,8 @@ function W.Worth(style)
         for name, v in pairs(mine.scale) do
             if FROM_SIM[name] and type(v) == "number" then out[FROM_SIM[name]] = v end
         end
-        return out, true
+        -- points to add for a one-hander next to a two-hander, from the sims: see IdiotGear/Hands.lua
+        return out, true, type(mine.hands) == "table" and tonumber(mine.hands.one) or nil
     end
     return WORTH[style] or WORTH.melee, false
 end
@@ -93,9 +94,13 @@ function W.Value(link, worth)
     return sum
 end
 
--- what is worn now: { [slot] = value }, and the total
-function W.Worn(worth)
+-- what is worn now: { [slot] = value, two = a two-hander, one = points to add for a one-hander instead }, and the total
+function W.Worn(worth, style, one)
     local out, total = {}, 0
+    local main = GetInventoryItemLink("player", 16)
+    out.two = main and select(4, C_Item.GetItemInfoInstant(main)) == "INVTYPE_2HWEAPON" or nil
+    -- for fighters without sims nobody can tell, and their two-hander is usually better
+    out.one = one or style == "melee" and -math.huge or 0
     for slot = 1, 18 do
         local link = slot ~= 4 and GetInventoryItemLink("player", slot)
         out[slot] = link and W.Value(link, worth) or 0
@@ -150,13 +155,19 @@ end
 -- How much better it makes the character: 0.03 is 3 percent. worn is changed when take is set.
 function W.Gain(reward, worn, total, level, take)
     local slots, low = reward.slots, nil
+    if worn.two and slots[1] == 17 then return 0, 17 end                  -- no hand free for it
     for _, s in ipairs(slots) do if not low or worn[s] < worn[low] then low = s end end
     local old = worn[low] + (slots.two and worn[17] or 0)
     local more = reward.value - old
+    if slots[1] == 16 then
+        if worn.two and not slots.two then more = more + worn.one
+        elseif slots.two and not worn.two and worn[16] > 0 and worn.one > -math.huge then more = more - worn.one end
+    end
     if more <= 0 then return 0, low end
     if take then
         worn[low] = reward.value
         if slots.two then worn[17] = 0 end
+        if low == 16 then worn.two = slots.two end
     end
     return math.min(more / (total + 4 * level + 20), 0.15), low
 end

@@ -129,7 +129,7 @@ PawnIsScaleVisible = function(n) return PawnCommon.Scales[n].class == WHO.class 
 PawnResetTooltips = function() end
 PawnGetItemData = function(l)
     local it = I[ID(l)]
-    return { Link = l, id = ID(l), UnenchantedStats = { Int = it.int, Str = it.str, IsMail = it[7] == 3 and 1 or nil, bonus = 50 } }
+    return { Link = l, id = ID(l), UnenchantedStats = { Int = it.int, Str = it.str, MeleeDps = it.dps, IsMail = it[7] == 3 and 1 or nil, bonus = 50 } }
 end
 PawnIsItemAnUpgrade = function(item)
     local it = I[item.id]
@@ -166,6 +166,7 @@ function ContainerFrameCombinedBags:EnumerateValidItems() return ipairs(buttons)
 ---------------------------------------------------------------------------------------------- go
 dofile("addon-shared/IdiotSuiteStyle.lua")
 local ns = { SET_STAT = "bonus", Print = function(t) said[#said + 1] = t end }
+assert(loadfile("addons/IdiotGear/Hands.lua"))("IdiotGear", ns)
 assert(loadfile("addons/IdiotGear/Bags.lua"))("IdiotGear", ns)
 local B = ns.Bags
 local ev
@@ -230,12 +231,80 @@ check(What(24) ~= "send", "not if they're 20 levels short")
 check(What(14) ~= "send", "not if it's no better")
 saved.chars["P-2"].realm = "Elsewhere"; check(What(13) ~= "send", "not to another realm"); saved.chars["P-2"].realm = "Testrealm"
 
--- other hands: a two-hander for someone with a one-hander can't be compared
-WORN = { [1] = 10, [16] = 21 }
-check(What(30, true) == nil, "a staff while fighting with one hand: says nothing")
-WORN = { [1] = 10, [16] = 30 }
-check(What(31, true) == nil, "an off-hand while fighting with a staff: says nothing")
-WORN = { [1] = 10 }
+-- one hand or two: both hands together, before and after (Hands.lua)
+do
+    I[50] = { "Plain Sword", 2, 20, "INVTYPE_WEAPON", 200, 2, 7, int = 4 }
+    I[51] = { "Big Orb", 2, 20, "INVTYPE_HOLDABLE", 200, 4, 0, int = 6 }
+    I[52] = { "Late Orb", 2, 40, "INVTYPE_HOLDABLE", 200, 4, 0, int = 90 }
+    local H = ns.Hands
+    local function Wear(t) WORN = t; Fire("PLAYER_EQUIPMENT_CHANGED") end
+    local function Tip(id, ...)
+        BAG = { { id, true } }
+        for _, other in ipairs({ ... }) do BAG[#BAG + 1] = { other, true } end
+        Fire("BAG_UPDATE_DELAYED")
+        local lines = {}
+        H.AddLines({ GetItem = function() return I[id][1], Link(id) end, AddLine = function(_, t) lines[#lines + 1] = t end })
+        return table.concat(lines, "\n"), B.Judge(0, 1)
+    end
+    Wear({ [1] = 10, [16] = 50 })
+    local t, v = Tip(30)
+    has(t, "over 100% better than your Plain Sword.", "hands: a staff against a one-hander"); check(v.what == "wear", "hands: and the bag says upgrade")
+    Wear({ [1] = 10, [16] = 50, [17] = 51 })
+    t, v = Tip(30)
+    has(t, "no upgrade, your Plain Sword + Big Orb is 11% better.", "hands: the off-hand counts too")
+    check(v.what == nil and v.why:find("11%% better"), "hands: no upgrade, but never marked to sell", v.why)
+    Wear({ [1] = 10, [16] = 30 })
+    t = Tip(50); has(t, "With nothing in the other hand: no upgrade, your Great Staff is over 100% better.", "hands: a one-hander alone")
+    t, v = Tip(50, 51, 31, 52)
+    has(t, "With Big Orb from your bags: 11% better than your Great Staff.", "hands: with the best thing in your bags to go with it")
+    check(v.what == "wear", "hands: then it is an upgrade")
+    check(not t:find("Late Orb"), "hands: not with what you can't wear yet")
+    Tip(50); check(B.Judge(0, 1).what == nil, "hands: the orb is gone, so is the tip")
+    t = Tip(31); has(t, "Nothing in your bags to hold with it", "hands: an off-hand alone can't replace a staff")
+    t = Tip(51, 50); has(t, "With Plain Sword from your bags: 11% better", "hands: or from the off-hand's side")
+    check(Tip(11) == "", "hands: nothing about a hood")
+    IdiotCheckGearDB.upgrades = false; check(Tip(50) == "", "hands: can be turned off"); IdiotCheckGearDB.upgrades = nil
+
+    -- fighters: a one-hander's damage isn't worth as much, as the sims say
+    I[60] = { "Great Axe", 2, 20, "INVTYPE_2HWEAPON", 900, 2, 1, dps = 20 }
+    I[61] = { "Sharp Axe", 2, 20, "INVTYPE_WEAPON", 900, 2, 0, dps = 18, str = 5 }
+    I[62] = { "Round Shield", 2, 20, "INVTYPE_SHIELD", 900, 4, 6, str = 10 }
+    I[63] = { "Second Axe", 2, 20, "INVTYPE_WEAPON", 900, 2, 0, dps = 18 }
+    local mage, scale = WHO, { LocalizedName = "Paladin: Retribution", Values = { Str = 1, MeleeDps = 6, IsOffHand = -1000000 }, class = "PALADIN" }
+    PawnCommon.Scales.ret = scale
+    PawnGetProviderScaleName = function(a, b) return a .. "/" .. b end
+    ns.PawnScaleName = function() return "ret" end
+    WHO = { guid = "P-9", first = "Tamsin", last = "Vale", class = "PALADIN", id = 2, level = 21 }
+    Wear({ [16] = 60 })
+    t = Tip(61, 62); has(t, "With Round Shield from your bags: no upgrade, your Great Axe is over 100% better", "hands: without sims, a rough share") 
+    ns.MyWeights = function() return { hands = { one = -15 } } end
+    ns.ScaleFactor = function() return 2 end
+    Wear({ [16] = 60 }); t = Tip(61, 62)
+    has(t, "With Round Shield from your bags: no upgrade, your Great Axe is 29% better.", "hands: with the sims' number (108 + 15 - 30 against 120)")
+    check(saved.chars["P-9"].scales[1].hands.one == -30, "hands: saved for the other characters")
+    t = Tip(63, 61); check(not t:find("With Sharp Axe"), "hands: a paladin never gets two weapons")
+    Wear({ [16] = 61, [17] = 62 }); t = Tip(60); has(t, "29% better than your Sharp Axe + Round Shield.", "hands: and the other way round")
+    PawnCommon.Scales["Classic/PALADIN2"] = { LocalizedName = "Paladin: Protection", Values = { Str = 1, MeleeDps = 2 }, class = "PALADIN" }
+    Wear({ [16] = 61, [17] = 62 }); t = Tip(60)
+    has(t, "Paladin: Protection needs a one-hander and a shield.", "hands: a tank keeps the shield"); has(t, "Paladin: Retribution: 29%", "hands: each scale its line")
+    PawnCommon.Scales["Classic/PALADIN2"] = nil
+    saved.chars["P-9"] = nil
+
+    -- a warrior with two weapons
+    PawnCommon.Scales.ret = nil
+    PawnCommon.Scales.warrior.Values.MeleeDps = 6
+    ns.PawnScaleName = function() return "warrior" end
+    ns.MyWeights = function() return { hands = { one = -20, dual = 5 } } end
+    WHO = { guid = "P-8", first = "Tamsin", last = "Vale", class = "WARRIOR", id = 1, level = 21 }
+    Wear({ [16] = 60 }); t = Tip(61, 63)
+    has(t, "With Second Axe from your bags: 48% better than your Great Axe.", "hands: two weapons, the second for half")
+    WHO.level = 19; Wear({ [16] = 60 }); I[61][3], I[63][3] = 1, 1; t = Tip(61, 63)
+    check(not t:find("Second Axe"), "hands: not before level 20", t)
+    PawnCommon.Scales.warrior.Values.MeleeDps, saved.chars["P-8"] = nil, nil
+    ns.MyWeights, ns.PawnScaleName, ns.ScaleFactor, PawnGetProviderScaleName = nil, nil, nil, nil
+    WHO = mage
+    Wear({ [1] = 10 })
+end
 
 -- what is worn isn't loaded yet: not "no upgrade"
 missing[10] = true
@@ -422,7 +491,10 @@ do
     check(U.For(40, 35) == nil and requested[#requested] == 40, "crafted: asks the game for an item it doesn't know")
     missing[40] = nil; Fire("ITEM_DATA_LOAD_RESULT", 40)
     check(U.For(40, 35) and U.For(40, 35).score == 20, "crafted: and then compares it")
+    WORN = { [16] = 50 }; Fire("PLAYER_EQUIPMENT_CHANGED")
+    u = U.For(30, 30); check(u and u.both:find("better than your Plain Sword") and not u.score, "crafted: a staff against a one-hander, in words", u and u.both)
     WORN = { [16] = 30 }; Fire("PLAYER_EQUIPMENT_CHANGED")
+    check(U.For(50, 30) == false, "crafted: a one-hander that is worse than your staff")
     check(U.For(12, 30).empty, "crafted: an empty slot")
     IdiotCheckGearDB.crafted = false
     check(U.State() == "off", "crafted: can be turned off")
@@ -434,6 +506,7 @@ end
 GetLibQuestieDB = nil
 local function Fresh()
     local n2 = { SET_STAT = "bonus", Print = ns.Print }
+    assert(loadfile("addons/IdiotGear/Hands.lua"))("IdiotGear", n2)
     assert(loadfile("addons/IdiotGear/Bags.lua"))("IdiotGear", n2)
     local e2 = frames[#frames]
     for _, f in ipairs(frames) do if f._OnEvent then e2 = f end end

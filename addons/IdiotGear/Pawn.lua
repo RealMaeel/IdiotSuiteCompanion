@@ -16,6 +16,10 @@ local function ScaleInternalName()
     return "simmed-" .. (ns.CharKey() or "player")
 end
 
+function ns.PawnScaleName()
+    return PawnGetProviderScaleName and PawnGetProviderScaleName(PROVIDER, ScaleInternalName())
+end
+
 function ns.MyWeights()
     local w = IdiotCheckGear_Weights and IdiotCheckGear_Weights.chars
     return w and w[ns.CharKey()]
@@ -88,6 +92,16 @@ function ns.BuildValues(w)
         if type(v) == "number" and v > 0 then values[stat] = v end
     end
     return values, false
+end
+
+-- How many of Pawn's points one point of the companion's own scale is
+function ns.ScaleFactor(w)
+    local values = ns.BuildValues(w)
+    for _, k in ipairs(ANCHORS) do
+        local mine, pawns = w.scale and w.scale[k], values[k]
+        if type(mine) == "number" and mine > 0 and type(pawns) == "number" and pawns > 0 then return pawns / mine end
+    end
+    return 1
 end
 
 function ns.AddPawnScale()

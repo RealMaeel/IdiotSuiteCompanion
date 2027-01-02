@@ -57,6 +57,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   in Pawn. All classes' damage specs sim: specs without a `defaults.siml` are assembled from WoWSims' rotation
   files and builds; Retribution uses its APL. Items the sim doesn't know are left out. Tank and healer specs keep
   Pawn's scales. No built-in default weight table: without the companion, Pawn's own scales apply.
+- **One hand or two** (`IdiotGear/Hands.lua`): Pawn skips weapons of the other kind than the one held, so Idiot Gear compares both hands
+  together, before and after, with the best partner from the bags. Plain sums overrate one-handers for retribution paladins (about 6% at
+  level 21, 12 to 19% at 60) and warriors, so the companion sims three plain two-handers and three one-handers (and pairs, for warriors)
+  on the character and writes the gap as `hands` in `GearWeights.lua`. That brought other one-handers within about 1% for the paladin
+  at 21 and about 5% for warriors. Without sims a fixed share stands in. Protection always keeps the shield. Closer than 3% is "about as good".
+  Used in tooltips, bag tips, mail to other characters, craftable upgrades and quest rewards. Weapons of the other kind are never marked to sell.
 - **Crowd control bars** (`Range/Control.lua`): a clickable bar per crowd control spell the player knows. The client ignores
   clicks aimed at nameplates, so a bar aims at the focus: the first click makes the target the focus, later ones stay on it.
   A bar must never hit another mob than the one it names, so when it can't be sure it does nothing and says so. Addons can't

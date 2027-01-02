@@ -2,7 +2,7 @@
 local _, ns = ...
 
 IdiotSuiteButton.AddPart({ addon = "IdiotGear", key = "upgrades", name = "Upgrades in Item Tooltips",
-    tip = "Says when an item is an upgrade the companion found for you. /igear next still lists them all.",
+    tip = "Says when an item is an upgrade the companion found for you. /igear next still lists them all. Also compares one-handed weapons with a two-hander, which Pawn doesn't.",
     get = function() return IdiotCheckGearDB.upgrades ~= false end,
     set = function(on) IdiotCheckGearDB.upgrades = on end })
 IdiotSuiteButton.AddPart({ addon = "IdiotGear", key = "sets", name = "Set Bonuses in Item Tooltips",

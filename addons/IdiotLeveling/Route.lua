@@ -1251,8 +1251,9 @@ function R.Me(lib)
     me.school = me.style == "caster" and SCHOOL[class] and SCHOOL[class][me.tree] or "physical"
     if me.style == "caster" and me.school == "physical" then me.school = SCHOOL[class] and SCHOOL[class][1] or "arcane" end
     me.pace, me.above = (CLASS[class] or { 1, 3 })[1], (CLASS[class] or { 1, 3 })[2]
-    me.worth, me.simmed = ns.Rewards.Worth(me.style)
-    me.worn, me.total = ns.Rewards.Worn(me.worth)
+    local one
+    me.worth, me.simmed, one = ns.Rewards.Worth(me.style)
+    me.worn, me.total = ns.Rewards.Worn(me.worth, me.style, one)
     return me
 end
 

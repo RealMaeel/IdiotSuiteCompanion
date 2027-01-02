@@ -10,6 +10,7 @@ Nothing here needs the LLM, and every gain shown is a sim of this character with
 import json
 import os
 import re
+import statistics
 
 from ..core import wowsims
 
@@ -334,6 +335,51 @@ def score(item, raw, db, off_hand=False):
         weight = "RangedDps" if item.get("type") == 14 else "OffHandDps" if off_hand else "MainHandDps"
         total += p["unroundedDps"] * float(raw.get(weight) or 0)
     return total
+
+
+HANDS_FOR = ("PALADIN", "SHAMAN", "WARRIOR")   # classes that can fight with one hand or two, and get weapon DPS weights
+OFF_HAND_DPS = 0.5     # an off-hand weapon hits for half; Idiot Gear's Hands.lua counts it the same way
+REFERENCES = 3         # weapons of each kind simmed
+
+
+def reference_weapons(snap, db, hands):
+    """Plain weapons about this level (no procs, no daggers or fist weapons, as those are far too fast to stand for the
+    rest), the nearest first."""
+    def fits(i):
+        return (i.get("type") == 13 and i.get("handType") in hands and i.get("weaponType") not in (2, 3, SHIELD, HELD)
+                and i.get("weaponType") in WEAPONS.get(snap.get("class"), ()) and not i.get("itemEffects")
+                and 2 <= (i.get("quality") or 0) <= 4 and db.stats(i).get("unroundedDps") and i.get("reqLvl")
+                and i["reqLvl"] <= snap["level"])
+    return sorted(filter(fits, db.items.values()), key=lambda i: (snap["level"] - i["reqLvl"], i["id"]))
+
+
+def hand_gap(cli, request, snap, raw, db, workdir):
+    """What the weights can't see about fighting with one hand or two. Talents, seals and instant attacks make more of a
+    big two-hander, so adding up the scores of both hands overrates one-handers. Measured by simming a few plain
+    weapons of each kind in place of the worn ones: {"one": DPS to add to the score of a one-hander with a shield or
+    nothing, "dual": the same for two weapons}, next to a two-hander. {} if it can't be told."""
+    weight = raw.get("MainHandDps") or 0
+    if snap.get("class") not in HANDS_FOR or weight <= 0:
+        return {}
+    twos = reference_weapons(snap, db, {TWOHAND})[:REFERENCES]
+    ones = reference_weapons(snap, db, {ONEHAND})[:REFERENCES + 1]
+    if not twos or not ones:
+        return {}
+
+    def gap(main, off=None):
+        req = json.loads(json.dumps(request))
+        worn = req["raid"]["parties"][0]["players"][0]["equipment"]["items"]
+        worn[MAIN], worn[OFF] = {"id": main["id"]}, {"id": off["id"]} if off else {}
+        guess = score(main, raw, db)
+        if off:
+            guess += score(off, dict(raw, OffHandDps=weight * OFF_HAND_DPS), db, True)
+        return wowsims.run_sim(cli, req, workdir, "hands") - guess
+
+    base = statistics.median(gap(w) for w in twos)
+    out = {"one": statistics.median(gap(w) for w in ones[:REFERENCES]) - base}
+    if snap["class"] == "WARRIOR" and snap["level"] >= 20 and len(ones) > 1:
+        out["dual"] = statistics.median(gap(a, b) for a, b in zip(ones, ones[1:])) - base
+    return {k: round(v, 2) for k, v in out.items()}
 
 
 def slots_for(item, worn, db):
