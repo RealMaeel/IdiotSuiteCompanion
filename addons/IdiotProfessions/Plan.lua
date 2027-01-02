@@ -205,7 +205,7 @@ function ns.ShareOut()
                 local it = e.items[i]
                 local m = it.depth == depth - 1 and it.get > 0 and chosen[it.id] and chosen[it.id].pick
                 if m and m.r and not (it.above and it.above[it.id]) then
-                    it.make, it.get, it.maker = it.get, 0, m.guid
+                    it.make, it.get, it.maker, it.recipe = it.get, 0, m.guid, m.r
                     local above = { [it.id] = true }
                     for id in pairs(it.above or {}) do above[id] = true end
                     for k, x in ipairs(m.r.mats) do
@@ -258,7 +258,7 @@ function ns.ToMake(shares)
                 local key = it.id .. ":" .. it.owner
                 local t = by[key]
                 if not t then
-                    t = { id = it.id, name = it.name, n = 0, whose = it.owner ~= me and Name(it.owner) or nil, mats = {}, ready = true, depth = 0 }
+                    t = { id = it.id, r = it.recipe, guid = me, name = it.name, n = 0, whose = it.owner ~= me and Name(it.owner) or nil, mats = {}, ready = true, depth = 0 }
                     by[key], out[#out + 1] = t, t
                 end
                 t.n, t.depth = t.n + it.make, math.max(t.depth, it.depth)
@@ -329,7 +329,7 @@ local function Fetch(s)
     return #out > 0 and (" %s(%s)|r"):format(AMBER, table.concat(out, ", ")) or ""
 end
 
--- The rows of the plan window: { { text, plan = for the End button, choice = to click }, ... }
+-- The rows of the plan window: { { text, plan = for the End button, choice = to click, to = who makes it (ns.GoTo), what }, ... }
 function ns.PlanRows()
     local shares, choices = ns.ShareOut()
     local me, out = UnitGUID("player"), {}
@@ -351,17 +351,18 @@ function ns.PlanRows()
     end
     local make = ns.ToMake(shares)
     if #make > 0 then
-        local lines = { GOLD .. "You make|r" }
-        for _, t in ipairs(make) do
-            lines[#lines + 1] = ("%d  %s%s  %s"):format(t.n, t.name, t.whose and " for " .. t.whose or "",
+        for i, t in ipairs(make) do
+            local lines = i == 1 and { GOLD .. "You make|r" } or {}
+            lines[#lines + 1] = ("%d  %s%s\n    %s"):format(t.n, t.name, t.whose and " for " .. t.whose or "",
                 t.ready and GREEN .. "ready to make|r" or AMBER .. "not everything here yet|r")
             lines[#lines + 1] = ("    %sfrom %s|r"):format(GRAY, List(t.mats))
+            Add(table.concat(lines, "\n"))
+            out[#out].to, out[#out].what = t, t.name
         end
-        Add(table.concat(lines, "\n"))
     end
     for i, c in ipairs(choices) do
         out[#out + 1] = { text = ("%s%s%d  %s"):format(i == 1 and GOLD .. "Buy it or make it|r\n" or "", ("    "):rep(c.depth), c.n, ns.ItemName(c.id)),
-                          choice = c }
+                          choice = c, to = ns.MakerOf(c), what = ns.ItemName(c.id) }
     end
     local buy = ns.ToBuy(shares)
     if #buy > 0 then
@@ -400,6 +401,7 @@ function ns.PlanRows()
             end
         end
         Add(table.concat(lines, "\n"), e.plan)
+        out[#out].to, out[#out].what = { guid = e.plan.guid, name = e.char.name or "?", r = { id = e.plan.recipe } }, e.plan.name
     end
     if #shares == 0 then
         Add("No plan yet. Open a profession, pick a recipe, set how many you want and press Start plan. Or press Plan at a gear upgrade.")
@@ -445,7 +447,7 @@ local function Row(i)
     local r = win.rows[i]
     if not r then
         local S = IdiotSuiteStyle
-        r = S.Row(CreateFrame("Frame", nil, win.child))
+        r = S.Row(CreateFrame("Button", nil, win.child))
         S.Line(r, "BOTTOM")
         r.text = S.Text(r)
         r.text:SetPoint("TOPLEFT", PAD, -10)
@@ -455,6 +457,16 @@ local function Row(i)
         r.done:SetScript("OnClick", function() ns.EndPlan(r.plan) end)
         S.Tip(r.done, "End this plan", "Only the plan goes away. Mail you already sent stays sent.")
         r.options = ns.OptionList(r)
+        -- a click goes to the recipe, or says who makes it
+        r.go = S.Text(r, "small", S.color.accent)
+        r.go:SetText("Show recipe")
+        r.go:Hide()
+        r:SetScript("OnClick", function(self) ns.GoTo(self.to, self.what) end)
+        r:SetScript("OnEnter", function(self)
+            self:Hover(self.to ~= nil)
+            self.go:SetShown(ns.IsMine(self.to))
+        end)
+        r:SetScript("OnLeave", function(self) self:Hover(false); self.go:Hide() end)
         win.rows[i] = r
     end
     r:Show()
@@ -522,7 +534,9 @@ function ns.RefreshPlan()
     local rows, y, wide = ns.PlanRows(), 0, IdiotSuiteStyle.Wide(win.scroll, WIDE)
     for i, d in ipairs(rows) do
         local r = Row(i)
-        r.plan = d.plan
+        r.plan, r.to, r.what = d.plan, d.to, d.what
+        r.go:ClearAllPoints()
+        r.go:SetPoint("TOPRIGHT", -8, d.plan and -32 or -10)   -- below the End button
         r.text:SetText(d.text)
         r.text:SetWidth(wide - 2 * PAD - (d.plan and 58 or 0))     -- room for the End button
         r.done:SetShown(d.plan ~= nil)

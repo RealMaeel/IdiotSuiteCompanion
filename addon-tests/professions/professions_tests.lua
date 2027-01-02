@@ -933,6 +933,9 @@ do
   C_TradeSkillUI.OpenRecipe = function(id) opened = id end
   ns.upgradesPanel.rows[2]:_OnClick()
   check("upgrades: a click shows the recipe", opened == 902, opened)
+  ns.upgradesPanel.rows[2]:_OnEnter()
+  check("upgrades: and says so", ns.upgradesPanel.rows[2].go:IsShown() and ns.upgradesPanel.rows[2].go:GetText() == "Show recipe"
+    and ns.upgradesPanel.rows[4].go:GetText() == "Where to learn", ns.upgradesPanel.rows[4].go:GetText())
   form:Init({ recipeID = 100, learned = true })
   check("upgrades: and the list stays", ns.upgradesPanel:IsShown() and not ns.panel:IsShown())
   for _ = 1, 3 do ns.upgradesPanel.less:_OnClick() end
@@ -1315,7 +1318,26 @@ do
   o[1]:_OnClick()
   Has("make: one click buys it instead", "100  Bronze Bar  3g 0s 0c")
   check("make: kept", db.makeOrBuy[BRONZE] == "buy" and not PlanText():find("Ore", 1, true), PlanText())
+  -- a click on what is made: who makes it, or the recipe if it's you
+  local shown, was = nil, C_TradeSkillUI.OpenRecipe
+  C_TradeSkillUI.OpenRecipe = function(id) shown = id end
+  local function Click(text)
+    said, shown = {}, nil
+    for _, r in ipairs(ns.planWin.rows) do
+      if r:IsShown() and Plain(r.text:GetText()):find(text, 1, true) then r:_OnEnter(); r:_OnClick(); return r.go:IsShown() end
+    end
+  end
+  check("make: a click says who makes it", Click("100  Bronze Bar") == false and not shown
+    and said[1] == "Idiot Professions: Pim Vale makes Bronze Bar. Log in to that character for the recipe.", said[1])
+  check("make: a click on your own plan shows its recipe", Click("1 x Bronze Statue") and shown == 300, shown)
+  check("make: nothing to open for what is bought", Click("Still to buy") == false and not shown and #said == 0)
   Options()[2]:_OnClick()
+  Login(Bank, { [0] = {} }); ns.RefreshPlan()
+  check("make: on the miner it's the smelting recipe", Click("50  Copper Bar") and shown == 2657, shown)
+  check("make: also for what it makes", Click("You make") and (shown == 2657 or shown == 3304), shown)
+  check("make: and who crafts the plan", not Click("1 x Bronze Statue") and said[1]:find("Mira Vale makes Bronze Statue", 1, true) ~= nil, said[1])
+  Login(Mira, { [0] = {} }); ns.RefreshPlan()
+  C_TradeSkillUI.OpenRecipe = was
   check("make: another click, and it's the cheapest again", db.makeOrBuy[BRONZE] == nil and PlanText():find("50  Copper Ore", 1, true) ~= nil)
 
   -- Mira buys the ore, Pim is asked to smelt it once it's there
@@ -1375,6 +1397,9 @@ do
   for _, row in ipairs(ns.guide.rows) do
     if row:IsShown() and row.entry.kind == "choice" and row.entry.item == BRONZE then row.options.lines[1]:_OnClick() break end
   end
+  said = {}
+  for _, row in ipairs(ns.guide.rows) do if row:IsShown() and row.entry.kind == "choice" then row:_OnClick() break end end
+  check("make: a click on the item says who makes it there too", said[1] and said[1]:find("Pim Vale makes Bronze Bar", 1, true) ~= nil, said[1])
   check("make: a click changes the guide's list", db.makeOrBuy[BRONZE] == "buy" and List():find("100 Bronze Bar: Auction house", 1, true) ~= nil, List())
   shirt.mats, db.makeOrBuy = mats, nil
   ns.guide:Hide()

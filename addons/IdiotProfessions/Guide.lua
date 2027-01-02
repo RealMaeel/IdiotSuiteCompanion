@@ -295,13 +295,13 @@ local function ShopEntries(g, whole)
     if #made.choices > 0 then
         Head("Buy it or make it", "Click what you want. Left alone, the cheapest.")
         for _, c in ipairs(made.choices) do
-            out[#out + 1] = { kind = "choice", item = c.id, name = c.n .. " " .. ns.ItemName(c.id), choice = c, range = "" }
+            out[#out + 1] = { kind = "choice", item = c.id, name = c.n .. " " .. ns.ItemName(c.id), choice = c, range = "", to = ns.MakerOf(c) }
         end
         if #made.steps > 0 then
             Head("Your characters make", "In this order.")
             for _, m in ipairs(made.steps) do
                 local who, what = ns.MakeText(m)
-                out[#out + 1] = { kind = "make", item = m.id, name = m.n .. " " .. ns.ItemName(m.id), range = who .. " " .. what }
+                out[#out + 1] = { kind = "make", item = m.id, name = m.n .. " " .. ns.ItemName(m.id), range = who .. " " .. what, to = m }
             end
         end
         if #rows > 0 then Head("Buy", "For all of it.") end
@@ -363,7 +363,7 @@ local function Row(win, i)
     r.options = ns.OptionList(r)
     r:SetScript("OnClick", function(self)
         local e = self.entry
-        if e.kind ~= "step" then return end
+        if e.kind ~= "step" then return ns.GoTo(e.to, e.to and ns.ItemName(e.item)) end
         -- a recipe you know: to that recipe, and the step opens. Clicked again, or one to learn: opens or closes the step
         local there = ns.recipe == e.step.id and ProfessionsFrame and ProfessionsFrame:IsVisible()
         if not e.step.learn and not there and ns.ShowRecipe(e.step.id) then open[e.key] = true else open[e.key] = not self.isOpen end
@@ -373,7 +373,7 @@ local function Row(win, i)
     r.go:SetPoint("TOPRIGHT", -8, -25)
     function r:Over(on)
         local step = self.entry.kind == "step"
-        self:Hover(on and step)
+        self:Hover(on and (step or self.entry.to ~= nil))
         self.go:SetShown(step and (on or self.entry.first) or false)
     end
     r:SetScript("OnEnter", function(self) self:Over(true) end)
@@ -386,7 +386,8 @@ local function Row(win, i)
         self:Over(true)
         Beside(win, self)
         if e.item then GameTooltip:SetItemByID(e.item) else GameTooltip:SetSpellByID(e.step.id) end
-        if e.kind == "step" then GameTooltip:AddLine(e.step.learn and "Click for where to learn it" or "Click to show this recipe", 0.6, 0.6, 0.6) end
+        if e.kind == "step" then GameTooltip:AddLine(e.step.learn and "Click for where to learn it" or "Click to show this recipe", 0.6, 0.6, 0.6)
+        elseif e.to then GameTooltip:AddLine(ns.IsMine(e.to) and "Click to show this recipe" or e.to.name .. " makes it", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
     end)
     r.icon:SetScript("OnLeave", function() r:Over(false); GameTooltip:Hide() end)
@@ -405,7 +406,7 @@ local function DrawRow(r, e, i, full)
     if icon then r:Look(i, e.first) else r:LookGroup() end
     r.icon:SetShown(icon)
     r.mark:SetShown(step)
-    r.cost:SetText(e.cost or "")
+    r.cost:SetText(e.cost or ns.IsMine(e.to) and Say("accent", "Show recipe") or "")
     r.name:ClearAllPoints()
     r.name:SetPoint("TOPLEFT", left, -8)
     r.name:SetPoint("TOPRIGHT", r.cost, "TOPLEFT", -6, 0)

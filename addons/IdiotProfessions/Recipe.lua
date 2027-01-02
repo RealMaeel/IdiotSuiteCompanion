@@ -70,6 +70,7 @@ function ns.SourceLines(m)
         local c = ns.MakeOrBuy(ns.MakeContext(world.Left, UnitGUID("player")), m.id, short)
         local best, buy = c.options[2], c.options[1].cost
         if best then
+            m.to = ns.MakerOf(c)
             lines[#lines + 1] = ("%s%s %d:|r %s%s"):format(TEAL, best.guid == UnitGUID("player") and "You can make" or best.name .. " can make",
                 short, best.cost and "about " .. ns.Money(best.cost) or "no price seen yet", buy and (", to buy %s"):format(ns.Money(buy)) or "")
         end
@@ -98,6 +99,9 @@ local function Row(i)
             ns.listingVendors = #list > 1                 -- the list below says it already
             if self.item.id then
                 GameTooltip:SetItemByID(self.item.id)
+                if self.item.to then
+                    GameTooltip:AddLine(ns.IsMine(self.item.to) and "Click to show its recipe" or self.item.to.name .. " can make it", 0.6, 0.6, 0.6)
+                end
             elseif #list > 1 then
                 GameTooltip:AddLine("Where to learn it")
             else
@@ -115,6 +119,7 @@ local function Row(i)
             GameTooltip:Show()
         end)
         r:SetScript("OnLeave", function(self) self:Hover(false); GameTooltip:Hide() end)
+        r:SetScript("OnMouseUp", function(self) ns.GoTo(self.item.to, self.item.name) end)
         panel.rows[i] = r
     end
     r:Show()

@@ -201,6 +201,9 @@ local function Row(win, i)
     r.name:SetWordWrap(false)
     r.detail = S.Text(r)
     r.detail:SetSpacing(3)
+    r.go = S.Text(r, "small", S.color.accent)
+    r.go:SetPoint("TOPRIGHT", -8, -28)
+    r.go:Hide()
     r.plan = S.Button(r, "Plan", 62, 18)
     r.plan:SetPoint("TOPRIGHT", -8, -6)
     r.plan:SetScript("OnClick", function()
@@ -213,19 +216,19 @@ local function Row(win, i)
             or "Adds what this takes to your shopping plan: what to buy and for how much, and what your other characters send."
     end)
     r:SetScript("OnClick", function(self)
-        if not self.entry or InCombatLockdown() then return end
-        C_TradeSkillUI.OpenRecipe(self.entry.id)
+        if self.entry then ns.ShowRecipe(self.entry.id) end
     end)
     r:SetScript("OnEnter", function(self)
         if not self.entry then return end
         self:Hover(true)
+        self.go:SetShown(true)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(self.entry.item)
         GameTooltip:AddLine("Compared with: " .. (self.entry.scale or "Pawn"), 0.6, 0.6, 0.6)
-        GameTooltip:AddLine("Click to show the recipe", 0.6, 0.6, 0.6)
+        GameTooltip:AddLine(self.entry.learn and "Click for where to learn it" or "Click to show this recipe", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
-    r:SetScript("OnLeave", function(self) self:Hover(false); GameTooltip:Hide() end)
+    r:SetScript("OnLeave", function(self) self:Hover(false); self.go:Hide(); GameTooltip:Hide() end)
     win.rows[i] = r
     return r
 end
@@ -245,6 +248,7 @@ local function DrawRow(r, e, i, full)
     end
     r.name:SetPoint("TOPRIGHT", plan and -76 or -8, -8)
     r.name:SetText(e.id and ns.ItemName(e.item) or e.head)
+    r.go:SetText(e.id and (e.learn and "Where to learn" or "Show recipe") or "")
     r.detail:ClearAllPoints()
     r.detail:SetPoint("TOPLEFT", left, -25)
     r.detail:SetWidth(full - left - 8)

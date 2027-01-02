@@ -204,7 +204,7 @@ function ns.MakeList(wants, left)
             end
             local m = c and depth < DEEP and not (path[id] and path[id][id]) and not c.pick.buy and c.pick
             if m then
-                local s = steps[id] or { id = id, n = 0, guid = m.guid, name = m.name, by = {}, mats = {} }
+                local s = steps[id] or { id = id, n = 0, guid = m.guid, name = m.name, r = m.r, by = {}, mats = {} }
                 steps[id] = s
                 s.n, s.depth = s.n + n, depth
                 for _, x in ipairs(m.r.mats) do
@@ -248,6 +248,22 @@ function ns.MakeText(m)
     local mats = {}
     for _, x in ipairs(m.mats) do mats[x.id] = x.n end
     return m.guid == UnitGUID("player") and "You make" or m.name .. " makes", "from " .. (Names(mats) or "?")
+end
+
+-- Who makes the item of a choice, { guid, name, r }: the one in use, else you, else the first who can; nil if nobody
+function ns.MakerOf(c)
+    if c.pick.r then return c.pick end
+    for _, o in ipairs(c.options) do if o.guid == UnitGUID("player") then return o end end
+    return c.options[2]
+end
+
+function ns.IsMine(to) return to ~= nil and to.guid == UnitGUID("player") end
+
+-- A click on something that is made: to the recipe, or who makes it if that's another character
+function ns.GoTo(to, item)
+    if not to then return end
+    if ns.IsMine(to) then return ns.ShowRecipe(to.r.id) end
+    ns.Print(("%s makes %s. Log in to that character for the recipe."):format(to.name, item))
 end
 
 -- "Dorn makes it", and what that takes: "Buy 25 Copper Ore. You have 10 Tin Ore."
@@ -308,7 +324,7 @@ function ns.OptionList(parent)
             o.item, b.option = c.id, o
             local name, more = ns.WayText(o)
             b.name:SetText((o == c.pick and S.text.white or S.text.dim) .. name .. "|r")
-            b.cost:SetText(o.cost and ns.Money(o.cost) or S.text.dim .. "no price|r")
+            b.cost:SetText(o.cost == 0 and S.text.good .. "free|r" or o.cost and ns.Money(o.cost) or S.text.dim .. "no price|r")
             b.more:SetWidth(wide - 24)
             b.more:SetText(more or "")
             b.more:SetShown(more ~= nil)

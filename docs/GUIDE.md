@@ -295,6 +295,8 @@ The cheapest way is filled in, and buying wins if making saves less than 5%. Cli
 
 Open each profession window, Smelting included, once on every character: that's how the addon learns what they can make. Until then it only knows their skill. It then shows them as an option that isn't sure and doesn't pick them by itself. Things with a cooldown of days, such as transmutes, are never suggested.
 
+Click an item you make, in the plan, the lists or the gear upgrades, to open its recipe. If another character makes it, a chat line says who.
+
 ### Leveling a profession
 
 A line on the profession window always says what to craft next, how many, and what is missing. Click it to show that recipe, ready to craft. **Leveling guide** beside it opens the whole route (`/iprof level` does too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step to go to its recipe, in the profession window; that opens if it was closed. The step opens too, with the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. Point at a recipe's icon for its tooltip. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
