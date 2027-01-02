@@ -36,6 +36,7 @@ class Runner:
         self.sync_next = False
         self.when_closed = None  # something to do once, as soon as WoW is closed, in every run mode
         self.fixes = None        # carries out the addon fixes that wait for WoW to close, if there are any
+        self.always = None       # a small job done at every check, whether WoW runs or not
         self.closed_lock = threading.Lock()
         self.state = IDLE
         self.thread = None
@@ -111,6 +112,8 @@ class Runner:
             if self.when_closed and not self.wow_running():
                 todo, self.when_closed = self.when_closed, None
                 todo()
+            if self.always:
+                self.always()
             if self.fixes:
                 self.fixes()
 
@@ -181,7 +184,8 @@ class Runner:
                 self.check_closed()
             except Exception as ex:
                 self.ctx.activity.add(f"Scheduler error: {ex}", "app", "error")
-            self.stop_event.wait(max(2, int(self.ctx.settings.get("poll_seconds", 10))))
+            # something waits for WoW to close: look often, so that it's done before WoW is started again
+            self.stop_event.wait(2 if self.when_closed else max(2, int(self.ctx.settings.get("poll_seconds", 10))))
 
     def _loop(self):
         while not self.stop_event.is_set():

@@ -12,7 +12,7 @@ from collections import Counter
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from ..core import addons, atomic, paths
+from ..core import addons, atomic, paths, wowproc
 from ..core.choices import lua
 
 OUT = "GuideTalents.lua"
@@ -280,8 +280,12 @@ def sync(settings):
         return "Set your WoW folder on the Settings tab first."
     path = os.path.join(paths.addon_dir(settings.wow_dir, "IdiotLeveling"), OUT)
     with addons.LOCK:
-        if not os.path.isfile(path):     # the game only reads files it knew when it started
-            return "Install or update Idiot Leveling on the Addons tab first."
+        if not os.path.isfile(path):     # an Idiot Leveling from before it could read them
+            if not os.path.isdir(os.path.dirname(path)):
+                return "Saved, but the game can't use it yet: install Idiot Leveling on the Addons tab."
+            return ("Saved, but the game doesn't use it yet: Idiot Leveling needs its update first. " +
+                    ("Close WoW completely (logging out isn't enough) and wait until the Activity tab says it's updated, then start WoW again."
+                     if wowproc.forever_running(settings.wow_dir) else "Update it on the Addons tab."))
         text = orders_lua(saved(settings))
         with open(path, encoding="utf-8", errors="replace") as f:
             if f.read() == text:

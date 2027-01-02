@@ -285,6 +285,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   (or picks a saved copy), which fills in the order if the page's talent calculator spells it, or clicks, pastes or types the order; only the order and link are kept; it replaces the built-in one for that class and spec, and the game names the site and link. The companion never fetches the page:
   guide sites turn programs away, and that isn't worked around. Orders live in this PC's settings and the generated `GuideTalents.lua`, aren't
   shared, and never come with the app. The addon ignores one that doesn't fit its talent trees.
+  The tab says so while the installed Idiot Leveling is too old to read one; the order goes in right after the update. While an addon update
+  waits for WoW to close, the companion looks every 2 seconds. The talent window names the guide's site next to the next talent.
 - **Selling tips in the bags** (`IdiotGear/Bags.lua`): an icon per item for sell, auction, send to another character or keep, with the
   reason in the tooltip. Fixed rules decide in the game, so tips follow each looted item at once; no AI, because every answer can be looked
   up. Pawn scores the item for this character and, with the scales and gear saved at each character's last login, for the others on the

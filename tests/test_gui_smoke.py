@@ -702,6 +702,12 @@ def test_leveling_tab(qt, data_dir, fake_wow):
     assert tab.text.toPlainText() == ""
     tab.spec.setCurrentIndex(0)
     assert tab.text.toPlainText() and tab.msg.text().startswith("In use")
+    (folder / "GuideTalents.lua").unlink()           # an older addon: said, not "In use"
+    tab.refresh()
+    assert tab.msg.text().startswith("Saved, but the game doesn't use it yet")
+    (folder / "GuideTalents.lua").write_text("")
+    tab.refresh()
+    assert tab.msg.text().startswith("In use") and "Benediction" in (folder / "GuideTalents.lua").read_text()
     from PySide6.QtCore import QMimeData
     from test_guide_talents import page
     copied = QMimeData()

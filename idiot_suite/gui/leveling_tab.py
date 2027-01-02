@@ -35,6 +35,7 @@ class LevelingTab(QWidget):
         super().__init__()
         self.win, self.eng = win, win.eng
         self.steps, self.key, self.told = [], "", ""
+        self.stuck = ""  # why the game can't use the saved orders yet
         lay = QVBoxLayout(self)
         lay.addWidget(_wrap(INTRO))
         row = QHBoxLayout()
@@ -172,7 +173,7 @@ class LevelingTab(QWidget):
         if not say and typed and not T.link(typed):
             say = "That link isn't a web address."
         elif not say and own and not self._changed():
-            say = "In use. The game shows this order."
+            say = self.stuck or "In use. The game shows this order after a login or /reload."
         self.msg.setText(say)
 
     def _open(self):
@@ -224,10 +225,15 @@ class LevelingTab(QWidget):
             orders[self.key] = own
         self.eng.settings.data["guide_talents_last"] = self.key
         self.eng.settings.save()
+        return self._sync()
+
+    def _sync(self):
         try:
-            return T.sync(self.eng.settings)
+            done = T.sync(self.eng.settings)
         except OSError as ex:
-            return f"Saved, but it couldn't be written into the addon yet ({ex})."
+            done = f"Saved, but it couldn't be written into the addon yet ({ex})."
+        self.stuck = "" if done in ("written", "same") else done
+        return done
 
     def _use(self):
         if not self.steps:
@@ -246,8 +252,10 @@ class LevelingTab(QWidget):
         self._buttons()
 
     def refresh(self):
-        """Puts the orders back if the addon was installed again. What's being typed stays."""
-        try:
-            T.sync(self.eng.settings)
-        except OSError:
-            pass     # tried again at the next refresh
+        """Whether the game can use the saved orders by now. What's being typed stays."""
+        was = self.stuck
+        if T.saved(self.eng.settings):
+            self._sync()
+        if self.stuck != was:
+            self.told = ""
+        self._buttons()

@@ -7,6 +7,7 @@ from .core.runner import Runner
 from .core.settings import Settings
 from .core.sharing import Sharing
 from .core.state import ModuleState
+from .modules import guide_talents
 from .modules.registry import all_modules
 
 
@@ -21,7 +22,16 @@ class Engine:
         self.runner = Runner(self.ctx, self.modules, on_state=on_state)
         self.fixes = Fixes(self.data_dir)
         self.runner.fixes = self.run_fixes
+        self.runner.always = self.put_talents
         self.say = lambda text: None    # the app shows it as a tray message
+
+    def put_talents(self):
+        """The talent orders the player took from a guide: into the addon as soon as it can read them, such as after its update."""
+        try:
+            if guide_talents.saved(self.settings) and guide_talents.sync(self.settings) == "written":
+                self.activity.add("Your talent order is in Idiot Leveling. If WoW is open, type /reload to use it.", "guide")
+        except OSError as ex:
+            self.activity.add(f"Couldn't write your talent order into Idiot Leveling yet: {ex}", "guide", "debug")
 
     def run_fixes(self):
         """Carry out the addon checkup's fixes the player agreed to, once WoW is closed."""

@@ -202,7 +202,8 @@ function T.Mark()
     local free = T.Free(config, tree)
     local full = free == 0 and UnitLevel("player") >= ns.Route.MAX       -- no more points to come
     free = free or 0
-    local list = T.Next(class, (T.Order(class, key)), ranks, math.max(free, 1))
+    local wanted, from = T.Order(class, key)
+    local list = T.Next(class, wanted, ranks, math.max(free, 1))
     local b = Bar(f)
     b.class, b.key, b.save = c, key, save
     b.pick:SetText("Guide: " .. c[key].name)
@@ -225,6 +226,7 @@ function T.Mark()
     end
     for i, e in ipairs(order) do say[i] = e.name .. (e.points > 1 and " x" .. e.points or "") end
     b.text:SetText(free > 0 and "Take now: " .. table.concat(say, ", ") or ("Next, at level %d: %s"):format(list[1].level, list[1].name))
+    if from then b.text:SetText(b.text:GetText() .. "  " .. IdiotSuiteStyle.text.dim .. "(" .. from.title .. ")|r") end
     local n = 0
     for button in f:EnumerateAllTalentButtons() do
         local e = byNode[button:GetNodeID()]

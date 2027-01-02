@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from idiot_suite.core import addons
+from idiot_suite.core import addons, wowproc
 from idiot_suite.modules import guide_talents as T
 from test_engine import make_engine
 
@@ -105,6 +105,11 @@ def test_the_addon_gets_it_and_an_empty_file_after(eng, fake_wow):
     orders["PALADIN/retribution"] = {"url": "https://guide.test/x", "text": "", "talents": [[3, "Benediction", 5]]}
     orders["PALADIN/holy"] = {"url": "", "text": "", "talents": [[3, "Benediction", 6]]}      # can't be: left out
     assert "Addons tab" in T.sync(eng.settings) and not out.exists()                         # an addon without the file
+    wowproc.set_override(lambda d: True)
+    assert "Close WoW completely" in T.sync(eng.settings)
+    wowproc.set_override(None)
+    eng.put_talents()
+    assert not out.exists()
     out.write_text(T.EMPTY)
     assert T.sync(eng.settings) == "written" and T.sync(eng.settings) == "same"
     assert "holy" not in out.read_text()
@@ -115,6 +120,22 @@ def test_the_addon_gets_it_and_an_empty_file_after(eng, fake_wow):
             ["1", "guide.test", "https://guide.test/x", "3", "Benediction", "5\n"]
     orders.clear()
     assert T.sync(eng.settings) == "written" and out.read_text() == T.EMPTY
+
+
+def test_an_order_goes_in_right_after_the_update(eng, fake_wow):
+    """Saved while WoW was open with an older Idiot Leveling: the update brings the file, the same check fills it."""
+    folder = fake_wow / "Interface" / "AddOns" / "IdiotLeveling"
+    (folder / "IdiotLeveling.toc").write_text("## Version: 2.5.1\n")
+    T.saved(eng.settings)["PALADIN/holy"] = {"url": "", "text": "", "talents": [[3, "Benediction", 2]]}
+    running = {"v": True}
+    wowproc.set_override(lambda d: running["v"])
+    eng.runner.when_closed = lambda: addons.install_all(eng.settings.wow_dir, only_installed=True, data_dir=eng.data_dir)
+    eng.runner.check_closed()
+    assert not (folder / T.OUT).exists()
+    running["v"] = False
+    eng.runner.check_closed()
+    assert "Benediction" in (folder / T.OUT).read_text()
+    assert any("talent order is in" in e.get("text", "") for e in eng.activity.recent(5))
 
 
 def test_updates_keep_it_and_the_shipped_one_is_empty():
