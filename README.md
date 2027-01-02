@@ -73,6 +73,14 @@ The companion looks for a new version each time it starts. Press **Update now** 
 - [Developer guide](docs/DEVELOPING.md): run it from source, test, build and release
 - [Spec](docs/SPEC.md): where the suite is going, and how each part works and why
 
+## License
+
+Idiot Suite is open source under the [MIT License](LICENSE). You can use, change and share the code, also in your own projects, as long as you keep the copyright notice and the license text with it.
+
+If you use it in an app, an addon or on a website, please also credit **RealMaeel** where people can see it, with a link to [this project](https://github.com/RealMaeel/IdiotSuiteCompanion). That's a request, not a condition of the license.
+
+Parts taken from other projects stay under their own MIT licenses: [WoWSims Forever](addons/IdiotLeveling/LICENSE-WoWSims.txt) (also for the spell and item data in the companion), [WowSimsExporter](addons/IdiotGear/LICENSE-WowSimsExporter.txt), [What's Training?](addons/IdiotProfessions/LICENSE-WhatsTraining.txt) and [LibProfessionDB](addons/IdiotProfessions/LICENSE-LibProfessionDB.txt). Keep their notices too if you reuse those parts.
+
 ## Credits
 
 Gear simulations by [WoWSims Forever](https://github.com/wowsims/forever) (MIT). Talent trees and level 60 builds in Idiot Leveling are WoWSims Forever's too. Talent export code from [WowSimsExporter](https://github.com/wowsims/exporter) (MIT). Recipe and skill tier needs in Idiot Professions from What's Training? by Sveng (MIT), recipe materials and skill colors from LibProfessionDB by Pimptasty (MIT). The optional AI model runs through [Ollama](https://ollama.com). The app is built with Qt for Python (PySide6, LGPL).
