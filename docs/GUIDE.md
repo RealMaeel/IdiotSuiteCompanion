@@ -287,6 +287,14 @@ To fill it, log in to each character once and open its bank once. After that it 
 
 **Don't know the recipe yet?** Pick it and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
+### Buy it or make it
+
+When a shopping list needs something one of your characters can make, it shows both ways with their cost: buy it, or have that character make it. Say you need 100 Bronze Bar: a miner can smelt them, and the list then asks for the copper and tin ore instead. It works for every profession and goes all the way down. What you already have counts as free.
+
+The cheapest way is filled in, and buying wins if making saves less than 5%. Click another to change it. Your choice is remembered and counts on the shopping plan, for gear upgrades and in the leveling guide. The plan then tells each character what to send, and what to make for whom.
+
+Open each profession window, Smelting included, once on every character: that's how the addon learns what they can make. Until then it only knows their skill. It then shows them as an option that isn't sure and doesn't pick them by itself. Things with a cooldown of days, such as transmutes, are never suggested.
+
 ### Leveling a profession
 
 A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. Point at a recipe's icon for its tooltip. When it's time for the next skill tier, a box at the top says what it needs and where to get it.

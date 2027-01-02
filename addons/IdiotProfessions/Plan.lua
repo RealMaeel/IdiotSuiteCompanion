@@ -2,8 +2,7 @@
 -- is needed once, so each character is told exactly what to send and nothing is asked for twice.
 --
 -- IdiotStashDB.plans = { { guid = who crafts, recipe, name, want, made, mats = { { id, need = for one } },
---   learn = the item that teaches it, while it still has to be learned,
---   parts = { [itemID] = { makes, mats } }: materials the crafter can make (bolts from cloth) }, ... }
+--   learn = the item that teaches it, while it still has to be learned }, ... }
 -- IdiotStashDB.chars[GUID].own = { [itemID] = count }: what a crafter has of the plan's materials, soulbound included
 local _, ns = ...
 
@@ -24,35 +23,6 @@ function ns.PlanLeft(p) return math.max(p.want - p.made, 0) end
 
 -- How many of this material the plan still takes in all; the item that teaches the recipe only once
 function ns.PlanNeed(p, m) return m.need * (m.once and math.min(ns.PlanLeft(p), 1) or ns.PlanLeft(p)) end
-
--- Which of these materials this character can make itself, and what those take, a few steps deep
-local makers = {}
-local function PartsOf(mats)
-    local world, out, any = ns.NewWorld(), {}, false
-    local function Add(list, depth)
-        for _, m in ipairs(list) do
-            for _, p in ipairs(out[m.id] and {} or ns.MyProfessions()) do
-                if not makers[p.line] then
-                    local by = {}
-                    for _, r in ipairs(ns.RecipesOf(p.line)) do
-                        if r.item then by[r.item] = by[r.item] or {}; table.insert(by[r.item], r) end
-                    end
-                    makers[p.line] = by
-                end
-                for _, r in ipairs(makers[p.line][m.id] or {}) do
-                    if not out[m.id] and world.Known(r.id) and not world.Waits(r.id) then
-                        local part = { makes = r.makes, mats = {} }
-                        for i, x in ipairs(r.mats) do part.mats[i] = { id = x.id, need = x.need } end
-                        out[m.id], any = part, true
-                        if depth < 3 then Add(part.mats, depth + 1) end
-                    end
-                end
-            end
-        end
-    end
-    Add(mats, 1)
-    return any and out or nil
-end
 
 -- Plans `times` more of a recipe on this character; an existing plan for it is changed.
 -- learn: the item that teaches it, if that has to be bought first
@@ -93,10 +63,13 @@ function ns.RecordOwn()
     local me = IdiotStashDB.chars[guid]
     if not me then return end
     local own
-    local function Count(mats)
+    local function Count(mats, depth)                     -- and what they can be made from
         for _, m in ipairs(mats) do
-            local bags, bank = ns.Mine(m.id)
-            own[m.id] = bags + bank
+            if not own[m.id] then
+                local bags, bank = ns.Mine(m.id)
+                own[m.id] = bags + bank
+                if depth < 5 and not m.once then for _, r in ipairs(ns.RecipesFor(m.id)) do Count(r.mats, depth + 1) end end
+            end
         end
     end
     for _, p in ipairs(IdiotStashDB.plans) do
@@ -106,9 +79,8 @@ function ns.RecordOwn()
                 p.learn = nil                             -- learned: the recipe isn't needed any more
                 for i = #p.mats, 1, -1 do if p.mats[i].once then table.remove(p.mats, i) end end
             end
-            p.parts = PartsOf(p.mats)
-            Count(p.mats)
-            for _, part in pairs(p.parts or {}) do Count(part.mats) end
+            p.parts = nil                                 -- saved here before 2.8.0
+            Count(p.mats, 0)
         end
     end
     me.own = own
@@ -131,8 +103,9 @@ local function Take(pool, n, self)
 end
 
 -- Every plan you can do something for here, with who gives what:
--- { { plan, char, left, items = { { id, name, need, own, mail, from = { { guid, name, n, bags, bank, mail } }, get, make, depth } } } }
--- get: to be bought. make: to be made by the crafter from the items that follow, which have a depth of 1 or more.
+-- { { plan, char, left, items = { { id, name, need, owner, own, mail, from = { { guid, name, n, bags, bank, mail } }, get, make, maker, depth } } } }
+-- owner: the GUID of who needs it. get: to be bought. make: to be made by maker (a GUID) from the items that follow, which
+-- are one deeper. Second, what there is to choose between buying and making (Make.lua), in that order.
 function ns.ShareOut()
     local realm, faction = GetRealmName(), (UnitFactionGroup("player"))
     local pools, out = {}, {}
@@ -152,9 +125,9 @@ function ns.ShareOut()
         end
         return pools[key]
     end
-    local function Item(e, id, need, depth)
-        local got = Take(Pool(e.plan.guid, id), need, true)
-        return { id = id, name = ns.ItemName(id), need = need, own = got.n - got.mail, mail = got.mail, from = {},
+    local function Item(owner, id, need, depth)
+        local got = Take(Pool(owner, id), need, true)
+        return { id = id, name = ns.ItemName(id), need = need, owner = owner, own = got.n - got.mail, mail = got.mail, from = {},
                  get = need - got.n, make = 0, depth = depth }
     end
     -- first everyone keeps what they need themselves, so two crafters don't mail the same thing back and forth
@@ -163,7 +136,8 @@ function ns.ShareOut()
         if c and c.realm == realm and c.faction == faction then
             local e = { plan = plan, char = c, left = ns.PlanLeft(plan), items = {} }
             for _, m in ipairs(plan.mats) do
-                e.items[#e.items + 1] = Item(e, m.id, ns.PlanNeed(plan, m), 0)
+                e.items[#e.items + 1] = Item(plan.guid, m.id, ns.PlanNeed(plan, m), 0)
+                e.items[#e.items].once = m.once
             end
             out[#out + 1] = e
         end
@@ -172,7 +146,7 @@ function ns.ShareOut()
         for _, it in ipairs(e.items) do
             local givers = {}
             for guid, c in pairs(it.depth == depth and it.get > 0 and IdiotStashDB.chars or {}) do
-                if guid ~= e.plan.guid and c.realm == realm and c.faction == faction then
+                if guid ~= it.owner and c.realm == realm and c.faction == faction then
                     local p = Pool(guid, it.id)
                     local n = p.bags + p.bank + p.mail
                     if n > 0 then givers[#givers + 1] = { guid = guid, name = c.name or "?", pool = p, total = n } end
@@ -193,48 +167,61 @@ function ns.ShareOut()
         end
     end
     for _, e in ipairs(out) do Ask(e, 0) end
-    -- then what nobody has is made, if the crafter can and that is cheaper than buying it
-    local function Cost(plan, id, n, depth)               -- nil: no telling
+    -- then what nobody has is made or bought, as chosen, down to the ore
+    local ctx = ns.MakeContext(function(id)
+        local n = 0
         for guid, c in pairs(IdiotStashDB.chars) do
             if c.realm == realm and c.faction == faction then
                 local p = Pool(guid, id)
-                n = n - p.bags - p.bank - p.mail - (guid == plan.guid and p.bound or 0)
+                n = n + p.bags + p.bank + p.mail
             end
         end
-        if n <= 0 then return 0 end
-        local price, part, make = ns.Price(id), depth < 3 and plan.parts and plan.parts[id], nil
-        if part then
-            make = 0
-            for _, m in ipairs(part.mats) do
-                local cost = Cost(plan, m.id, m.need * math.ceil(n / part.makes), depth + 1)
-                make = make and cost and make + cost
+        return n
+    end, out[1] and out[1].plan.guid)
+    local choices, chosen = {}, {}
+    for depth = 1, 5 do
+        local short, order = {}, {}
+        for _, e in ipairs(out) do
+            for _, it in ipairs(e.items) do
+                if it.depth == depth - 1 and it.get > 0 and not it.once then
+                    if not short[it.id] then order[#order + 1] = it.id end
+                    short[it.id] = (short[it.id] or 0) + it.get
+                end
             end
         end
-        local buy = price and price * n
-        return buy and make and math.min(buy, make) or buy or make
-    end
-    for depth = 1, 3 do
+        for _, id in ipairs(order) do                     -- once for all plans, so they don't go different ways
+            local c, was = ns.MakeOrBuy(ctx, id, short[id] + (chosen[id] and chosen[id].n or 0)), chosen[id]
+            for _, o in ipairs(was and c.options or {}) do
+                if o.buy == was.pick.buy and o.guid == was.pick.guid then c.pick = o end
+            end
+            if was then for k, v in pairs(c) do was[k] = v end
+            else
+                chosen[id], c.depth = c, depth - 1
+                if #c.options > 1 then choices[#choices + 1] = c end
+            end
+        end
         for _, e in ipairs(out) do
             for i = #e.items, 1, -1 do
                 local it = e.items[i]
-                local part = it.depth == depth - 1 and it.get > 0 and e.plan.parts and e.plan.parts[it.id]
-                if part then
-                    local crafts, price, make = math.ceil(it.get / part.makes), ns.Price(it.id), 0
-                    for _, m in ipairs(part.mats) do
-                        local cost = Cost(e.plan, m.id, m.need * crafts, depth)
-                        make = make and cost and make + cost
-                    end
-                    if not price or make and make <= price * it.get then
-                        it.make, it.get = it.get, 0
-                        for k, m in ipairs(part.mats) do table.insert(e.items, i + k, Item(e, m.id, m.need * crafts, depth)) end
+                local m = it.depth == depth - 1 and it.get > 0 and chosen[it.id] and chosen[it.id].pick
+                if m and m.r and not (it.above and it.above[it.id]) then
+                    it.make, it.get, it.maker = it.get, 0, m.guid
+                    local above = { [it.id] = true }
+                    for id in pairs(it.above or {}) do above[id] = true end
+                    for k, x in ipairs(m.r.mats) do
+                        local part = Item(m.guid, x.id, x.need * math.ceil(it.make / m.r.makes), depth)
+                        part.above = above
+                        table.insert(e.items, i + k, part)
                     end
                 end
             end
         end
         for _, e in ipairs(out) do Ask(e, depth) end
     end
-    return out
+    return out, choices
 end
+
+local function Name(guid) return IdiotStashDB.chars[guid] and IdiotStashDB.chars[guid].name or "?" end
 
 -- What the character you're on has to send: { { guid, name, items = { { id, name, n, bags, bank, mail } } }, ... }
 function ns.ToSend(shares)
@@ -243,10 +230,10 @@ function ns.ToSend(shares)
         for _, it in ipairs(e.items) do
             for _, g in ipairs(it.from) do
                 if g.guid == me then
-                    local to = by[e.plan.guid]
+                    local to = by[it.owner]
                     if not to then
-                        to = { guid = e.plan.guid, name = e.char.name or "?", items = {}, byItem = {} }
-                        by[e.plan.guid], out[#out + 1] = to, to
+                        to = { guid = it.owner, name = Name(it.owner), items = {}, byItem = {} }
+                        by[it.owner], out[#out + 1] = to, to
                     end
                     local s = to.byItem[it.id]
                     if not s then
@@ -261,13 +248,51 @@ function ns.ToSend(shares)
     return out
 end
 
--- What is left to buy for the plans of the character you're on: { { id, name, n, price = for all, vendor = text }, ... },
+-- What the character you're on has to make for plans, the first thing first: { { id, name, n, whose = name or nil if it's for
+-- your own plan, mats = { { name, n } }, ready }, ... }
+function ns.ToMake(shares)
+    local me, out, by = UnitGUID("player"), {}, {}
+    for _, e in ipairs(shares or ns.ShareOut()) do
+        for i, it in ipairs(e.items) do
+            if it.make > 0 and it.maker == me then
+                local key = it.id .. ":" .. it.owner
+                local t = by[key]
+                if not t then
+                    t = { id = it.id, name = it.name, n = 0, whose = it.owner ~= me and Name(it.owner) or nil, mats = {}, ready = true, depth = 0 }
+                    by[key], out[#out + 1] = t, t
+                end
+                t.n, t.depth = t.n + it.make, math.max(t.depth, it.depth)
+                for k = i + 1, #e.items do
+                    local x = e.items[k]
+                    if x.depth <= it.depth then break end
+                    if x.depth == it.depth + 1 then
+                        t.ready = t.ready and x.own >= x.need
+                        local m = t.mats[x.id]
+                        if not m then
+                            m = { name = x.name, n = 0 }
+                            t.mats[x.id], t.mats[#t.mats + 1] = m, m
+                        end
+                        m.n = m.n + x.need
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.depth ~= b.depth then return a.depth > b.depth end
+        if a.name ~= b.name then return a.name < b.name end
+        return (a.whose or "") < (b.whose or "")
+    end)
+    return out
+end
+
+-- What is left to buy for the plans of the character you're on, and for what it makes for others: { { id, name, n, price = for all, vendor = text }, ... },
 -- what the auction house is needed for first
 function ns.ToBuy(shares)
-    local out, by = {}, {}
+    local me, out, by = UnitGUID("player"), {}, {}
     for _, e in ipairs(shares or ns.ShareOut()) do
-        for _, it in ipairs(e.plan.guid == UnitGUID("player") and e.items or {}) do
-            if it.get > 0 then
+        for _, it in ipairs(e.items) do
+            if it.get > 0 and (e.plan.guid == me or it.owner == me) then
                 local b = by[it.id]
                 if not b then
                     b = { id = it.id, name = it.name, n = 0, vendor = ns.VendorText(ns.Sellers(it.id)) }
@@ -304,9 +329,10 @@ local function Fetch(s)
     return #out > 0 and (" %s(%s)|r"):format(AMBER, table.concat(out, ", ")) or ""
 end
 
--- The rows of the plan window: { { text, plan = for the End button, gap }, ... }
+-- The rows of the plan window: { { text, plan = for the End button, choice = to click }, ... }
 function ns.PlanRows()
-    local shares, me, out = ns.ShareOut(), UnitGUID("player"), {}
+    local shares, choices = ns.ShareOut()
+    local me, out = UnitGUID("player"), {}
     local function Add(text, plan) out[#out + 1] = { text = text, plan = plan } end
     local writing = ns.mailOpen and SendMailFrame and SendMailFrame:IsShown()
     local attached = writing and ns.Attached() or {}
@@ -322,6 +348,20 @@ function ns.PlanRows()
             lines[#lines + 1] = line
         end
         Add(table.concat(lines, "\n"))
+    end
+    local make = ns.ToMake(shares)
+    if #make > 0 then
+        local lines = { GOLD .. "You make|r" }
+        for _, t in ipairs(make) do
+            lines[#lines + 1] = ("%d  %s%s  %s"):format(t.n, t.name, t.whose and " for " .. t.whose or "",
+                t.ready and GREEN .. "ready to make|r" or AMBER .. "not everything here yet|r")
+            lines[#lines + 1] = ("    %sfrom %s|r"):format(GRAY, List(t.mats))
+        end
+        Add(table.concat(lines, "\n"))
+    end
+    for i, c in ipairs(choices) do
+        out[#out + 1] = { text = ("%s%s%d  %s"):format(i == 1 and GOLD .. "Buy it or make it|r\n" or "", ("    "):rep(c.depth), c.n, ns.ItemName(c.id)),
+                          choice = c }
     end
     local buy = ns.ToBuy(shares)
     if #buy > 0 then
@@ -340,21 +380,23 @@ function ns.PlanRows()
         local lines = { ("%s%d x %s|r"):format(GOLD, e.plan.want, e.plan.name),
             ("%s%s, %d made|r"):format(GRAY, mine and "You craft it" or who .. " crafts it", e.plan.made) }
         for _, it in ipairs(e.items) do
-            local there = it.own + it.mail
+            local there, under = it.own + it.mail, ("    "):rep(it.depth + 1)
             lines[#lines + 1] = ("    "):rep(it.depth) .. ("%s  %s%d / %d|r"):format(it.name, there >= it.need and GREEN or AMBER, there, it.need)
             if it.mail > 0 then
-                lines[#lines + 1] = ("    %s%d of them in %s mailbox|r"):format(TEAL, it.mail, mine and "your" or "their")
+                lines[#lines + 1] = under .. ("%s%d of them in %s mailbox|r"):format(TEAL, it.mail,
+                    it.owner == me and "your" or it.depth > 0 and Name(it.owner) .. "'s" or "their")
             end
             for _, g in ipairs(it.from) do
-                lines[#lines + 1] = ("    %s%s|r"):format(TEAL, g.guid == me and "You send " .. g.n
+                lines[#lines + 1] = under .. ("%s%s|r"):format(TEAL, g.guid == me and "You send " .. g.n
                     or ("%s sends %d (%s)"):format(g.name, g.n, ns.Split(g)))
             end
             if it.make > 0 then
-                lines[#lines + 1] = ("    %sMake %d, from:|r"):format(TEAL, it.make)
+                lines[#lines + 1] = under .. ("%s%s %d, from:|r"):format(TEAL,
+                    it.maker == e.plan.guid and "Make" or it.maker == me and "You make" or Name(it.maker) .. " makes", it.make)
             end
             if it.get > 0 then
                 local vendor = ns.VendorText(ns.Sellers(it.id))
-                lines[#lines + 1] = ("    %sStill to get: %d|r%s"):format(AMBER, it.get, vendor and ". Vendor: " .. vendor or "")
+                lines[#lines + 1] = under .. ("%sStill to get: %d|r%s"):format(AMBER, it.get, vendor and ". Vendor: " .. vendor or "")
             end
         end
         Add(table.concat(lines, "\n"), e.plan)
@@ -380,15 +422,17 @@ function ns.Reminder()
     for _, to in ipairs(ns.ToSend(shares)) do
         out[#out + 1] = ("send %s to %s"):format(List(to.items), to.name)
     end
+    for _, t in ipairs(ns.ToMake(shares)) do
+        if t.whose and t.ready then out[#out + 1] = ("you can make %d %s for %s"):format(t.n, t.name, t.whose) end
+    end
     for _, e in ipairs(shares) do
-        if e.plan.guid == me then
-            local short, mail = false, 0
-            for _, it in ipairs(e.items) do
-                short, mail = short or it.own + it.mail + it.make < it.need, mail + it.mail
-            end
-            if mail > 0 then out[#out + 1] = ("materials for %s are in your mailbox"):format(e.plan.name) end
-            if not short then out[#out + 1] = ("you have everything for %d x %s"):format(e.left, e.plan.name) end
+        local short, mail = false, 0
+        for _, it in ipairs(e.items) do
+            short = short or it.own + it.mail + (it.maker == me and it.make or 0) < it.need
+            if it.owner == me then mail = mail + it.mail end
         end
+        if mail > 0 then out[#out + 1] = ("materials for %s are in your mailbox"):format(e.plan.name) end
+        if e.plan.guid == me and not short then out[#out + 1] = ("you have everything for %d x %s"):format(e.left, e.plan.name) end
     end
     return #out > 0 and "shopping plan: " .. table.concat(out, "; ") .. ". Details: /iprof plan" or nil
 end
@@ -410,6 +454,7 @@ local function Row(i)
         r.done:SetPoint("TOPRIGHT", -8, -8)
         r.done:SetScript("OnClick", function() ns.EndPlan(r.plan) end)
         S.Tip(r.done, "End this plan", "Only the plan goes away. Mail you already sent stays sent.")
+        r.options = ns.OptionList(r)
         win.rows[i] = r
     end
     r:Show()
@@ -486,6 +531,8 @@ function ns.RefreshPlan()
         r:SetPoint("RIGHT")
         r:Look(i)
         local h = r.text:GetStringHeight() + 20
+        local x = PAD + (d.choice and d.choice.depth or 0) * 12
+        h = h + r.options:Set(d.choice, x, h - 6, wide - x - PAD)
         r:SetHeight(h)
         y = y + h
     end
@@ -521,9 +568,7 @@ function ns.MailOpened()
     if IdiotStashDB.shopPlan == false then return end
     local wanted = #ns.ToSend() > 0
     for _, e in ipairs(ns.ShareOut()) do
-        if e.plan.guid == UnitGUID("player") then
-            for _, it in ipairs(e.items) do wanted = wanted or it.mail > 0 end
-        end
+        for _, it in ipairs(e.items) do wanted = wanted or it.owner == UnitGUID("player") and it.mail > 0 end
     end
     if wanted and not (win and win:IsShown()) then
         ns.TogglePlan(true)

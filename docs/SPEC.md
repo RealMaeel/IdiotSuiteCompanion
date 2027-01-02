@@ -345,6 +345,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Each can go on the shopping plan with one click, with the recipe item itself if that has to be bought or mailed. The plan adds up what is left to buy, with
   prices, and can hand it to Auctionator as a list. A material nobody has is made instead of bought if the crafter knows how and it is cheaper, up to three steps deep.
   All of it is in game: nothing needs a switch to the companion.
+- **Buy it or make it** (`Make.lua`, one answer for every list in Idiot Professions): for a material nobody has, `ns.MakeOrBuy` lists buying it and each character
+  on this realm and faction who can make it, with the cost down to the raw materials, five steps deep; what characters own is free. Who can make what comes from
+  `chars[GUID].known`; without it, skill alone makes a character an unsure option that is never the default. Recipes with a cooldown of days are left out. Default: the
+  cheapest, and making has to cost at most 95% of buying. A click is kept in `IdiotStashDB.makeOrBuy[itemID]` (`"buy"` or a GUID) for all lists. The plan gives each step an
+  owner, so ore is sent to the smelter and bars to the crafter; the guide runs its steps and list through `ns.MakeList`. The route itself (`Route.lua`) still compares
+  recipes by bought materials, so its choice of recipes does not change with other characters' professions.
 - **Addon checkup**, on the Addons tab (`core/checkup.py`): which of all the player's addons do the
   same job at once, which to keep, and where to turn the others off. Names aren't enough: for
   example, EnhanceQoL can do most of these jobs but may have them off. So a fixed list says, per job, which saved

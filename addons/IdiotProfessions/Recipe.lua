@@ -62,6 +62,18 @@ function ns.SourceLines(m)
         lines[1] = GRAY .. (ns.Library() and "Not on your other characters, and no vendor known.|r"
             or "Not on your other characters.|r")
     end
+    -- who can make what nobody has, next to what buying it costs
+    local short = m.missing and m.id and m.missing - m.bank - m.mail or 0
+    for _, c in ipairs(m.others) do short = short - c.total end
+    if short > 0 and ns.RecipesFor(m.id)[1] then
+        local world = ns.NewWorld()
+        local c = ns.MakeOrBuy(ns.MakeContext(world.Left, UnitGUID("player")), m.id, short)
+        local best, buy = c.options[2], c.options[1].cost
+        if best then
+            lines[#lines + 1] = ("%s%s %d:|r %s%s"):format(TEAL, best.guid == UnitGUID("player") and "You can make" or best.name .. " can make",
+                short, best.cost and "about " .. ns.Money(best.cost) or "no price seen yet", buy and (", to buy %s"):format(ns.Money(buy)) or "")
+        end
+    end
     return lines
 end
 

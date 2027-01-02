@@ -170,7 +170,7 @@ SPELLS = {}
 
 local ns = {}
 time, GetTime = time or os.time, GetTime or os.clock
-for _, file in ipairs({ "IdiotSuiteStyle", "IdiotSuiteSynced", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Plan", "Guide", "Upgrades", "Strip",
+for _, file in ipairs({ "IdiotSuiteStyle", "IdiotSuiteSynced", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Make", "Plan", "Guide", "Upgrades", "Strip",
                         "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
 end
@@ -1194,6 +1194,178 @@ check("a forgotten character's plans go too", #IdiotStashDB.plans == 0)
 check("forget a character", IdiotStashDB.chars["P-2"] == nil and #ns.Others(1) == 1)
 SlashCmdList.IDIOTSTASH("forget Mira Vale")
 check("never the one you're on", IdiotStashDB.chars["P-1"] ~= nil)
+
+-- buy it, or have one of your characters make it (Make.lua), with the real smelting recipes
+do
+  local function Plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  NAMES[2841], NAMES[2840], NAMES[3576], NAMES[2770], NAMES[2771] = "Bronze Bar", "Copper Bar", "Tin Bar", "Copper Ore", "Tin Ore"
+  local BRONZE, CUBAR, TINBAR, CUORE, TINORE = 2841, 2840, 3576, 2770, 2771
+  local db = IdiotStashDB
+  db.plans, db.makeOrBuy, db.guide, db.shopPlan, db.chars = {}, nil, nil, nil, {}
+  InCombatLockdown = function() return false end
+  LEARNED, cooling = {}, nil
+  AH, VENDOR = { [BRONZE] = 300, [CUBAR] = 120, [TINBAR] = 150, [CUORE] = 50, [TINORE] = 60 }, {}
+  SKILLS = {}
+  Login(Bank, { [0] = {} })
+  Login(Tess, { [0] = {} })
+  Login(Mira, { [0] = {} })
+  local pim, tess = db.chars["P-2"], db.chars["P-5"]
+  pim.leveling = { [186] = { name = "Mining", rank = 100, needs = {} } }
+  local none = function() return 0 end
+  local function Ask(item, n, left) return ns.MakeOrBuy(ns.MakeContext(left or none, "P-1"), item, n) end
+  local function Cost(list) local sum = 0; for id, n in pairs(list.buy) do sum = sum + AH[id] * n end; return sum end
+
+  local c = Ask(BRONZE, 100)
+  check("make: a miner whose window wasn't opened is offered, not taken", #c.options == 2 and c.options[2].name == "Pim Vale" and not c.options[2].sure and c.pick.buy)
+  pim.leveling[186].rank = 60
+  check("make: not below the skill it takes", #Ask(BRONZE, 100).options == 1)
+  check("make: copper comes with mining", #Ask(CUBAR, 1).options == 2 and Ask(CUBAR, 1).pick.name == "Pim Vale")
+  pim.leveling[186].rank = 100
+  pim.known = { [186] = { [2657] = true, [2659] = true, [3304] = true } }
+  c = Ask(BRONZE, 100)
+  check("make: 100 bronze bars from ore beat buying them", c.pick.name == "Pim Vale" and c.pick.cost == 5500 and c.pick.crafts == 50 and c.options[1].cost == 30000, c.pick.cost)
+  c.pick.item = BRONZE
+  local a, b = ns.WayText(c.pick)
+  check("make: says who, and what to buy", a == "Pim Vale makes it" and b == "Buy 50 Copper Ore, 50 Tin Ore.", b)
+  a, b = ns.WayText(Ask(BRONZE, 100, function(id) return id == CUBAR and 20 or 0 end).pick)
+  check("make: what you have isn't bought", b == "Buy 30 Copper Ore, 50 Tin Ore. You have 20 Copper Bar.", b)
+  AH[CUORE] = 130
+  check("make: bars when ore is dearer", select(2, ns.WayText(Ask(BRONZE, 100).pick)) == "Buy 50 Copper Bar, 50 Tin Ore.")
+  AH[CUORE] = nil
+  check("make: without a price for ore, bars", select(2, ns.WayText(Ask(BRONZE, 100).pick)) == "Buy 50 Copper Bar, 50 Tin Ore.")
+  AH[CUORE] = 50
+  AH[BRONZE] = 57
+  check("make: not for next to nothing", Ask(BRONZE, 100).pick.buy)
+  AH[BRONZE] = 300
+  pim.faction = "Horde"
+  check("make: not by the other faction", #Ask(BRONZE, 100).options == 1)
+  pim.faction = "Alliance"
+  pim.leveling = {}
+  check("make: not by who gave mining up", #Ask(BRONZE, 100).options == 1)
+  pim.leveling = { [186] = { name = "Mining", rank = 100, needs = {} } }
+  tess.leveling, tess.known = pim.leveling, pim.known
+  check("make: every character who can is listed", #Ask(BRONZE, 100).options == 3)
+  db.makeOrBuy = { [BRONZE] = "P-5" }
+  check("make: the one you chose", Ask(BRONZE, 100).pick.name == "Tess Vale")
+  tess.leveling, tess.known = nil, nil
+  check("make: until they can't", Ask(BRONZE, 100).pick.name == "Pim Vale")
+  db.makeOrBuy = nil
+
+  -- the whole list
+  local l = ns.MakeList({ { id = BRONZE, n = 100 }, { id = CUBAR, n = 10 } }, function(id) return id == TINBAR and 5 or 0 end)
+  check("make: a list down to the ore", l.buy[CUORE] == 60 and l.buy[TINORE] == 45 and not l.buy[BRONZE] and not l.buy[CUBAR], l.buy[CUORE])
+  check("make: one choice for an item needed twice", #l.choices == 3 and l.steps[1].n + l.steps[2].n == 105 and l.steps[3].id == BRONZE, #l.choices)
+  check("make: what it saves", l.saved == 30000 + 1200 - (2500 + 45 * 60) - 500, l.saved)
+  check("make: a step in words", select(2, ns.MakeText(l.steps[3])) == "from 50 Copper Bar, 50 Tin Bar", select(2, ns.MakeText(l.steps[3])))
+
+  -- in the shopping plan
+  RECIPES[300] = { reagentSlotSchematics = { Slot(BRONZE, 100) } }
+  ns.StartPlan(300, 1, "Bronze Statue"); Settle()
+  ns.TogglePlan(true); ns.RefreshPlan()
+  Has("make: the plan buys ore", "50  Copper Ore")
+  Has("make: and says who smelts it", "Bronze Bar  0 / 100\n    Pim Vale makes 100, from:\n    Copper Bar  0 / 50\n        Pim Vale makes 50, from:\n        Copper Ore  0 / 50")
+  Has("make: with a choice for each", "Buy it or make it\n100  Bronze Bar")
+  local function Options()
+    local t = {}
+    for _, r in ipairs(ns.planWin.rows) do
+      if r:IsShown() then for _, o in ipairs(r.options.lines) do if o:IsShown() then t[#t + 1] = o end end end
+    end
+    return t
+  end
+  local o = Options()
+  check("make: side by side with the cost", Plain(o[1].name:GetText()) == "Buy it" and o[1].cost:GetText() == "3g 0s 0c" and not o[1].dot:IsShown()
+    and Plain(o[2].name:GetText()) == "Pim Vale makes it" and o[2].cost:GetText() == "0g 55s 0c" and o[2].dot:IsShown(), o[1].cost:GetText() .. " " .. o[2].cost:GetText())
+  o[1]:_OnClick()
+  Has("make: one click buys it instead", "100  Bronze Bar  3g 0s 0c")
+  check("make: kept", db.makeOrBuy[BRONZE] == "buy" and not PlanText():find("Ore", 1, true), PlanText())
+  Options()[2]:_OnClick()
+  check("make: another click, and it's the cheapest again", db.makeOrBuy[BRONZE] == nil and PlanText():find("50  Copper Ore", 1, true) ~= nil)
+
+  -- Mira buys the ore, Pim is asked to smelt it once it's there
+  Login(Mira, { [0] = { { CUORE, 50 }, { TINORE, 50 } } })
+  local to = ns.ToSend()
+  check("make: ore goes to the miner", #to == 1 and to[1].name == "Pim Vale" and #to[1].items == 2 and #ns.ToBuy() == 0)
+  Login(Mira, { [0] = {} })
+  Login(Bank, { [0] = {} })
+  check("make: the miner hears nothing before it's there", ns.Reminder() == nil, ns.Reminder())
+  check("make: but sees what is to be bought for it", #ns.ToBuy() == 2)
+  Login(Bank, { [0] = { { CUORE, 50 }, { TINORE, 50 } } })
+  local r = ns.Reminder() or ""
+  check("make: smelt the parts", r:find("you can make 50 Copper Bar, 50 Tin Bar", 1, true) == nil and #ns.ToMake() == 3 and ns.ToMake()[1].ready and not ns.ToMake()[3].ready, r)
+  Login(Bank, { [0] = { { CUBAR, 50 }, { TINBAR, 50 } } })
+  r = ns.Reminder() or ""
+  check("make: then the bars for Mira", r:find("you can make 100 Bronze Bar for Mira Vale", 1, true) ~= nil, r)
+  Login(Bank, { [0] = { { BRONZE, 100 } } })
+  to = ns.ToSend()
+  check("make: and send them", #to == 1 and to[1].name == "Mira Vale" and to[1].items[1].n == 100 and #ns.ToMake() == 0)
+  Login(Bank, { [0] = {} })
+  Login(Mira, { [0] = {} })
+  db.plans = {}
+
+  -- in the recipe panel and the profession guide
+  form:Init({ recipeID = 300, name = "Bronze Statue" }); Settle()
+  check("make: the recipe panel says who can make it", PanelText():find("Pim Vale can make 100: about 0g 55s 0c, to buy 3g 0s 0c", 1, true) ~= nil, PanelText())
+  LEARNED = { [902] = true }
+  SKILLS = { [999] = { name = "Weaving", rank = 290, maxRank = 300 } }
+  local shirt
+  for _, x in ipairs(ns.RecipesOf(999)) do if x.id == 902 then shirt = x end end
+  local mats = shirt.mats
+  shirt.mats, AH[1] = { { id = BRONZE, need = 10 } }, 100000
+  ns.NotifySoon(); Settle()
+  local g = ns.Guide(999)
+  local e = g.entries[1]
+  local details = Plain(table.concat(e.details, "\n"))
+  check("make: the guide's step says it too", details:find("Get: 50 Copper Ore, 50 Tin Ore", 1, true) and details:find("Pim Vale makes: 100 Bronze Bar, from 50 Copper Bar, 50 Tin Bar", 1, true) ~= nil, details)
+  check("make: and costs that much less", g.summary:find("55s", 1, true) ~= nil, g.summary)
+  ns.guide = ns.guide or nil
+  if not (ns.guide and ns.guide:IsShown()) then ns.ToggleGuide() end
+  ns.guide.chosen = 999
+  ns.guide.view = "list"
+  ns.RefreshGuide()
+  local function List()
+    local t = {}
+    for _, row in ipairs(ns.guide.rows) do
+      if row:IsShown() then
+        t[#t + 1] = Plain(row.name:GetText() .. ": " .. row.range:GetText())
+        for _, x in ipairs(row.options.lines) do if x:IsShown() then t[#t + 1] = (x.dot:IsShown() and "(x) " or "( ) ") .. Plain(x.name:GetText()) end end
+      end
+    end
+    return table.concat(t, "\n")
+  end
+  local text = List()
+  check("make: the guide's list, choices first", text:find("100 Bronze Bar: \n( ) Buy it\n(x) Pim Vale makes it\n", 1, true) ~= nil, text)
+  check("make: then who makes what, then what to buy", text:find("100 Bronze Bar: Pim Vale makes from 50 Copper Bar, 50 Tin Bar\nBuy: For all of it.\n50 Copper Ore: Auction house", 1, true) ~= nil, text)
+  for _, row in ipairs(ns.guide.rows) do
+    if row:IsShown() and row.entry.kind == "choice" and row.entry.item == BRONZE then row.options.lines[1]:_OnClick() break end
+  end
+  check("make: a click changes the guide's list", db.makeOrBuy[BRONZE] == "buy" and List():find("100 Bronze Bar: Auction house", 1, true) ~= nil, List())
+  shirt.mats, db.makeOrBuy = mats, nil
+  ns.guide:Hide()
+
+  -- every recipe there is, known by someone, with made-up prices: it ends, and the cheapest is never dearer than buying
+  local known, items, seed = {}, {}, 7
+  for line, list in pairs(ns.SkillData) do
+    known[line] = {}
+    for id, t in pairs(list) do
+      known[line][id] = true
+      for x in t:gmatch("(%d+):") do items[tonumber(x)] = true end
+      items[tonumber(t:match("^%d+"))] = true
+    end
+  end
+  items[0] = nil
+  for id in pairs(items) do seed = (seed * 1103 + id) % 99991; AH[id] = seed % 5000 + 10 end
+  pim.leveling, pim.known = nil, known
+  local wrong, made, clock = nil, 0, os.clock()
+  for id in pairs(items) do
+    local x = Ask(id, 7)
+    if not x.pick.buy then made = made + 1 end
+    if x.pick.cost > x.options[1].cost then wrong = id end
+    local list = ns.MakeList({ { id = id, n = 7 } }, none)
+    if Cost(list) > x.options[1].cost + 0.5 then wrong = id end
+  end
+  check("make: every material in every profession", not wrong and made > 50, (wrong or "") .. " " .. made .. " made, " .. math.floor((os.clock() - clock) * 1000) .. " ms")
+  AH = {}
+end
 
 -- who needs a material (Needs.lua), for the icons in the bags
 do

@@ -55,15 +55,39 @@ end
 ns.LearnText = LearnText
 
 -- "~": part of it is a guess, as the auction house or vendor price isn't known yet
-local function CostText(s)
-    if s.cost < 1 then return Say("good", "free") end
-    return s.guess > 0 and Say("dim", "~" .. Money(s.cost)) or Say("white", Money(s.cost))
+local function CostText(s, saved)
+    local cost = s.cost - saved
+    if cost < 1 then return Say("good", "free") end
+    return s.guess > 0 and Say("dim", "~" .. Money(cost)) or Say("white", Money(cost))
 end
 
-local function StepEntry(s, first)
+-- What your characters still have beside what the route and the shopping plans use: a function, as Make.lua wants it
+local function Spare(steps)
+    local taken, world = {}, ns.NewWorld()
+    local function Take(list) for item, n in pairs(list) do taken[item] = (taken[item] or 0) + n end end
+    for _, s in ipairs(steps) do
+        if s.id then
+            Take(s.own)
+            for _, items in pairs(s.mail) do Take(items) end
+        end
+    end
+    for _, p in ipairs(IdiotStashDB.plans or {}) do
+        for _, m in ipairs(p.mats) do Take({ [m.id] = ns.PlanNeed(p, m) }) end
+    end
+    return function(item) return world.Left(item) - (taken[item] or 0) end, Take
+end
+
+local function Wants(buy)
+    local out = {}
+    for item, n in pairs(buy) do out[#out + 1] = { id = item, n = math.ceil(n - 0.001) } end
+    return out
+end
+
+-- made: what the step buys after what your characters make for it (Make.lua)
+local function StepEntry(s, first, made)
     local r = s.recipe
     local e = { kind = "step", key = s.id .. ":" .. s.from, step = s, first = first, name = ns.RecipeName(s.id), item = r.item,
-                cost = CostText(s), color = ns.SkillColor(r, s.from), crafts = math.ceil(s.crafts - 0.001), details = {} }
+                cost = CostText(s, made.saved), buy = made.buy, made = made.steps, color = ns.SkillColor(r, s.from), crafts = math.ceil(s.crafts - 0.001), details = {} }
     e.range = ("%d to %d, about %d %s"):format(s.from, s.to, e.crafts, e.crafts == 1 and "craft" or "crafts")
     local function Line(color, label, text) e.details[#e.details + 1] = Say(color, label .. ":") .. " " .. Say("white", text) end
     if s.learn then Line("need", "Learn first", LearnText(s)) end
@@ -81,7 +105,11 @@ local function StepEntry(s, first)
     table.sort(names)
     for _, name in ipairs(names) do Line("accent", "Mail from " .. name, Items(s.mail[name])) end
     if next(s.own) then Line("good", "You have", Items(s.own)) end
-    if next(s.buy) then Line("need", "Get", Items(s.buy)) end
+    if next(e.buy) then Line("need", "Get", Items(e.buy)) end
+    for _, m in ipairs(e.made) do
+        local who, what = ns.MakeText(m)
+        Line("accent", who, ("%d %s, %s"):format(m.n, ns.ItemName(m.id), what))
+    end
     if next(s.make) then Line("dim", "Make", Items(s.make)) end
     if s.back >= 1 then Line("good", "A vendor pays", "about " .. Money(s.back) .. " for what you made") end
     if ns.KnowsTimes(ns.RecipeFacts(s.id)) then Line("dim", "Crafting time", "about " .. Time(s.secs)) end
@@ -123,10 +151,13 @@ function ns.Guide(line)
         g.summary, g.working = "Comparing every recipe you can get...", true
         return g
     end
-    local first = true
+    local first, saved, left, Take = true, 0, Spare(steps)
     for _, s in ipairs(steps) do
         if s.id then
-            g.entries[#g.entries + 1] = StepEntry(s, first)
+            local made = ns.MakeList(Wants(s.buy), left)
+            Take(made.used)
+            saved = saved + made.saved
+            g.entries[#g.entries + 1] = StepEntry(s, first, made)
             first = false
         elseif s.tier then
             local t = s.tier
@@ -139,6 +170,7 @@ function ns.Guide(line)
         end
     end
     local cost, crafts, guess, gap, back, secs = ns.RouteTotal(steps)
+    cost = math.max(cost - saved, 0)
     g.camp = ns.HasStations(line)
     g.steps, g.timed = steps, ns.KnowsTimes(line)
     g.summary = ("To 300: %s, about %d crafts%s."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts,
@@ -176,7 +208,8 @@ function ns.NextStep(line)
     end
     local s, todo = e.step, {}
     if s.learn then todo[1] = Say("need", "learn it first") end
-    if next(s.buy) then todo[#todo + 1] = Say("need", "missing ") .. Items(s.buy, 2) end
+    if next(e.buy) then todo[#todo + 1] = Say("need", "missing ") .. Items(e.buy, 2) end
+    if e.made[1] then todo[#todo + 1] = Say("accent", (ns.MakeText(e.made[1])) .. " ") .. e.made[1].n .. " " .. ns.ItemName(e.made[1].id) end
     local names = {}
     for name in pairs(s.mail) do names[#names + 1] = name end
     table.sort(names)
@@ -198,9 +231,9 @@ function ns.MyProfessions()
 end
 
 -- What to buy for a step: "20 Linen", "10 Fine Thread (vendor)", and what the auction house is needed for
-local function Shop(s)
+local function Shop(e)
     local lines, auction = {}, {}
-    for item, n in pairs(s.buy) do
+    for item, n in pairs(e.buy) do
         n = math.ceil(n - 0.001)
         local vendor = #ns.Sellers(item) > 0
         lines[#lines + 1] = { n = n, name = ns.ItemName(item), vendor = vendor }
@@ -227,12 +260,44 @@ end
 
 ns.SendList = SendList
 
--- The whole shopping list as rows, and what to say above it. whole: to 300, else to what you can reach now
+-- The whole shopping list as rows, with what your characters can make to choose from, and what to say above it. whole: to 300, else to what you can reach now
 local function ShopEntries(g, whole)
     local to = whole and 300 or g.cap
     local list, fees = ns.RouteList(g.steps, to)
     local out, auction, sum, unknown = {}, {}, 0, false
+    -- what one of your characters can make is made or bought, as chosen
+    local wants, had, rows = {}, {}, {}
     for _, b in ipairs(list) do
+        if b.recipe then rows[#rows + 1] = b else wants[#wants + 1], had[b.id] = b, b end
+    end
+    local made = ns.MakeList(wants, (Spare(g.steps)))
+    for id, n in pairs(made.buy) do
+        local price, sellers = ns.Price(id), ns.Sellers(id)
+        rows[#rows + 1] = { id = id, n = n, name = ns.ItemName(id), price = price and price * n, days = had[id] and had[id].days,
+                            vendor = #sellers > 0 and (ns.VendorText(sellers) or "a vendor") or nil }
+    end
+    table.sort(rows, function(a, b)
+        if (a.vendor == nil) ~= (b.vendor == nil) then return a.vendor == nil end
+        if a.recipe ~= b.recipe then return a.recipe == true end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.id < b.id
+    end)
+    local function Head(name, range) out[#out + 1] = { kind = "head", name = Say("gold", name), range = range } end
+    if #made.choices > 0 then
+        Head("Buy it or make it", "Click what you want. Left alone, the cheapest.")
+        for _, c in ipairs(made.choices) do
+            out[#out + 1] = { kind = "choice", item = c.id, name = c.n .. " " .. ns.ItemName(c.id), choice = c, range = "" }
+        end
+        if #made.steps > 0 then
+            Head("Your characters make", "In this order.")
+            for _, m in ipairs(made.steps) do
+                local who, what = ns.MakeText(m)
+                out[#out + 1] = { kind = "make", item = m.id, name = m.n .. " " .. ns.ItemName(m.id), range = who .. " " .. what }
+            end
+        end
+        if #rows > 0 then Head("Buy", "For all of it.") end
+    end
+    for _, b in ipairs(rows) do
         sum, unknown = sum + (b.price or 0), unknown or not b.price
         out[#out + 1] = { kind = "item", item = b.id, name = (b.n > 1 and b.n .. " " or "") .. b.name,
                           cost = b.price and Say("white", Money(b.price)) or Say("dim", "no price"),
@@ -286,6 +351,7 @@ local function Row(win, i)
     r.range = S.Text(r, "small", S.color.dim)
     r.detail = S.Text(r)
     r.detail:SetSpacing(3)
+    r.options = ns.OptionList(r)
     r:SetScript("OnClick", function(self)
         local e = self.entry
         if e.kind ~= "step" then return end
@@ -313,7 +379,7 @@ end
 -- Draws one entry; returns its height
 local function DrawRow(r, e, i, full)
     local step = e.kind == "step"
-    local icon = step or e.kind == "item"
+    local icon = step or e.item ~= nil
     local left = icon and PAD + ICON + 10 or PAD
     local wide = full - left - 8
     r.entry = e
@@ -346,6 +412,8 @@ local function DrawRow(r, e, i, full)
     r.detail:SetWidth(wide)
     r.detail:SetText(table.concat(lines, "\n"))
     local h = 25 + r.range:GetStringHeight() + (#lines > 0 and r.detail:GetStringHeight() + 5 or 0) + 8
+    local options = r.options:Set(e.choice, left - 3, 24, wide + 3)
+    if e.choice then h = 24 + options + 6 end
     h = math.max(h, icon and ICON + 16 or 0)
     r:SetHeight(h)
     return h
@@ -399,7 +467,7 @@ function Draw(win)
     win.now = nil
     for _, e in ipairs(entries) do if e.kind == "step" and e.first then win.now = e end end
     -- what to buy for the first step, before anything else
-    local buy = not listing and win.now and next(win.now.step.buy) and win.now.step or nil
+    local buy = not listing and win.now and next(win.now.buy) and win.now or nil
     win.shop:SetShown(buy ~= nil or listing)
     win.reach:SetShown(listing and g.cap < 300)
     if listing then
@@ -416,6 +484,9 @@ function Draw(win)
         for i, m in ipairs(lines) do
             if i > 5 then text[i] = ("and %d more"):format(#lines - 5) break end
             text[i] = m.n .. " " .. m.name .. (m.vendor and Say("dim", "  vendor") or "")
+        end
+        for _, m in ipairs(buy.made) do
+            text[#text + 1] = Say("accent", ("then %s %d %s"):format((ns.MakeText(m):gsub("^You", "you")), m.n, ns.ItemName(m.id)))
         end
         win.shop.title:SetText(("Buy first, for %s"):format(win.now.name))
         win.shop.body:SetText(table.concat(text, "\n"))

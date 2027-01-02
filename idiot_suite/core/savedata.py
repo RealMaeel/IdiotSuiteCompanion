@@ -30,7 +30,7 @@ DOCS = {
                     "lists": {"plans": ("guid", "recipe")}},
 }
 ALWAYS_SKIP = ("born", "synced", "parts")
-TABLES = {("professions", "chars"): ("bags", "bank", "mail", "own", "leveling")}  # the addon looks inside these
+TABLES = {("professions", "chars"): ("bags", "bank", "mail", "own", "leveling", "known")}  # the addon looks inside these
 LEARN_NUMBERS = ("level", "at", "done", "xp", "pays", "others", "hard")            # the addon counts with these
 LEARN_TABLES = {"spots": 5, "bad": 6}
 PACE_KEEP = 40                                                                      # same as in Idiot Leveling's Learn.lua

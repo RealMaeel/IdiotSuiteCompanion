@@ -55,7 +55,27 @@ end
 
 local M = { listeners = {} }
 ns.needs = M
-local function Tell() for _, fn in ipairs(M.listeners) do pcall(fn) end end
+local planned              -- what plans need further down, kept until something changes: [itemID] = { [guid] = n }
+local function Tell()
+    planned = nil
+    for _, fn in ipairs(M.listeners) do pcall(fn) end
+end
+
+-- What a character needs to make something for a plan: the ore for the bars
+local function Planned(item)
+    if not planned then
+        planned = {}
+        for _, e in ipairs(ns.ShareOut()) do
+            for _, it in ipairs(e.items) do
+                if it.depth > 0 then
+                    planned[it.id] = planned[it.id] or {}
+                    planned[it.id][it.owner] = (planned[it.id][it.owner] or 0) + it.need
+                end
+            end
+        end
+    end
+    return planned[item] or {}
+end
 
 local job, last, queued
 local function Step()
@@ -270,6 +290,10 @@ function M.For(item)
     if not materials then Read() end
     local crew = Crew()
     local needed = Needed(crew, item, 0)
+    for guid, n in pairs(Planned(item)) do
+        local e = needed[guid]
+        if e then e.n = math.max(e.n, n) else needed[guid] = { n = n, why = { ("making parts for a plan (%d)"):format(n) } } end
+    end
     if not materials[item] and not next(needed) then return nil end
     local out = { mine = 0, others = {}, laterOthers = {}, seen = {}, vendor = #ns.Sellers(item) > 0 }
     local later = Later(crew, item, 0)
