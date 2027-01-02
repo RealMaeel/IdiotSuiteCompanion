@@ -62,7 +62,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   A bar must never hit another mob than the one it names, so when it can't be sure it does nothing and says so. Addons can't
   read a mob's debuffs in combat: the game's aura container draws the time, and the addon only follows its own casts. What a click does can
   only change out of combat; a cast that starts a fight is sent just before it, which is when the bar is aimed by name.
-  The group's crowd control isn't shown.
+  The group's crowd control isn't shown. A strip above the bars drags them, out of combat only (the client's rule for clickable
+  windows); until they've been moved once, they stay 20 seconds after a fight so that it can be found.
 - **Mob Stats:** learns mob abilities (enrage, fear, stun, sleep, charm, extra attacks, heals, flees and more) and
   shows them as icons; says "no resists" for learned mobs that resist nothing. Shows ENRAGED while the target is.
 - **Mob Stats, one set of numbers:** Idiot Combat's HP and mana numbers win on the target frame. The game's and other

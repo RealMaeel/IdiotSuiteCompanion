@@ -82,6 +82,9 @@ One bar per spell sits under your target's nameplate or target frame: green when
 
 Each crowd control spell you know (Polymorph, Shackle Undead, Fear and so on) has a bar with the mob it's on and the time left. Click the bar to cast it on that mob again; your target doesn't change. Right-click or Shift-click moves it to your current target. The first click makes the mob your focus, and you can only have one, so one mob at a time can be recast this way.
 
+To move the bars, drag the strip above them while you're out of combat. They show when you target
+an enemy, and until you've moved them once they also stay for 20 seconds after a fight.
+
 If the bar says **not your focus**, target the mob and right-click the bar once.
 
 ### Mob Stats
