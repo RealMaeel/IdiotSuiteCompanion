@@ -279,9 +279,9 @@ Making several, with the materials spread over your characters? Set the number a
 - What you sent counts as on its way, until the crafter takes it out of the mail. Crafting counts the number down, and the plan goes away when you're done.
 - To change the number, set a new one at the recipe and press **Update plan**. **End** in the plan window stops it. You can have several plans at once.
 
-**Still to buy** at the top of the plan adds up what this character needs to buy for its plans, what it costs and which vendor has it. **Auctionator list** puts the rest on Auctionator's Shopping tab. If you can make a material yourself, such as bolts from cloth, and that is cheaper than buying it, the plan asks for the cloth instead. A recipe you still have to buy is on the list too when you plan a gear upgrade.
+**Still to buy** at the top of the plan adds up what this character needs to buy for its plans, what it costs and which vendor has it. **Auctionator list** puts the rest on Auctionator's Shopping tab. If making a material is cheaper than buying it, such as bolts from cloth, the plan asks for the cloth instead. A recipe you still have to buy is on the list too when you plan a gear upgrade.
 
-What another profession or character would have to make isn't worked out: give that a plan of its own. Characters on different WoW accounts don't see each other's plans; those on your other computers do if you share between them.
+Characters on different WoW accounts don't see each other's plans; those on your other computers do if you share between them.
 
 To fill it, log in to each character once and open its bank once. After that it keeps itself up to date. It leaves out soulbound items, and characters of another realm or faction, because those can't be mailed.
 

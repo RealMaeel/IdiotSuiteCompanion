@@ -343,7 +343,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   `IdiotSuiteButton.upgrades`) with every scale shown in Pawn, also for items above the player's level. All of them are marked in the
   game's recipe list; the list beside the window shows the best per slot, leaving out what something as easy to get beats. Its switch is with Idiot Gear.
   Each can go on the shopping plan with one click, with the recipe item itself if that has to be bought or mailed. The plan adds up what is left to buy, with
-  prices, and can hand it to Auctionator as a list. A material nobody has is made instead of bought if the crafter knows how and it is cheaper, up to three steps deep.
+  prices, and can hand it to Auctionator as a list. A material nobody has is made or bought as under "Buy it or make it".
   All of it is in game: nothing needs a switch to the companion.
 - **Buy it or make it** (`Make.lua`, one answer for every list in Idiot Professions): for a material nobody has, `ns.MakeOrBuy` lists buying it and each character
   on this realm and faction who can make it, with the cost down to the raw materials, five steps deep; what characters own is free. Who can make what comes from
