@@ -775,6 +775,84 @@ do
   ns.strip.gear:_OnClick()
   check("upgrades: and closes", not ns.upgradesPanel:IsShown() and not ns.upgrading)
 
+  -- a shopping plan from the list
+  do
+    local sellers, plans = ns.Sellers, IdiotStashDB.plans
+    IdiotStashDB.plans, IdiotStashDB.upgradeLevels = {}, nil
+    NAMES[90] = "Pattern: Hat"
+    LEARNED = { [901] = true, [902] = true }
+    BAGS, AH = { [0] = {} }, { [50] = 30, [51] = 90, [90] = 500 }
+    ns.Sellers = function(id) return id == 2 and { { name = "Ann", zoneName = "Westfall" } } or {} end
+    VENDOR[2] = 10
+    ns.NotifySoon(); Settle()
+    ns.strip.gear:_OnClick(); Settle()
+    local panel = ns.upgradesPanel
+    local function RowOf(name) for _, r in ipairs(panel.rows) do if r:IsShown() and r.entry and r.name:GetText() == name then return r end end end
+    local function Text() local t = {}; for _, d in ipairs(ns.PlanRows()) do t[#t + 1] = Plain(d.text) end return table.concat(t, "\n") end
+    local function Want(name, part) local got = Text(); check(name, got:find(part, 1, true) ~= nil, got) end
+    check("plan upgrades: a button at each", RowOf("Shirt").plan:IsShown() and RowOf("Shirt").plan:GetText() == "Plan" and panel.open:GetText() == "Shopping plan")
+    RowOf("Shirt").plan:_OnClick(); Settle()
+    check("plan upgrades: and it's planned", ns.PlanFor(902).want == 1 and RowOf("Shirt").plan:GetText() == "Planned" and panel.open:GetText() == "Shopping plan (1)")
+    Want("plan upgrades: cloth is cheaper than the bolt, so make it", "Bolt  0 / 1\n    Make 1, from:\n    Linen  0 / 2")
+    Want("plan upgrades: what to buy in all", "Still to buy, about 0g 0s 70c\n2  Linen  0g 0s 60c\n1  Fine Thread  0g 0s 10c\n    Vendor: Ann, Westfall")
+    AH[50] = 60
+    Want("plan upgrades: the bolt itself when that's cheaper", "Still to buy, about 0g 1s 0c\n1  Bolt  0g 0s 90c")
+    AH[50], AH[51] = nil, nil
+    Want("plan upgrades: no price seen", "Still to buy, at least 0g 0s 10c\n2  Linen  no price seen yet")
+    AH[50], AH[51] = 30, 90
+    pim.bags = { [50] = 1 }
+    Want("plan upgrades: another character's cloth is asked for", "Pim Vale sends 1 (1 in bags)")
+    Want("plan upgrades: and the rest bought", "1  Linen  0g 0s 30c")
+    pim.bags = { [51] = 1 }
+    check("plan upgrades: a finished bolt beats making one", not Text():find("Make", 1, true) and not Text():find("Linen", 1, true), Text())
+    pim.bags = {}
+    BAGS[0] = { { 50, 2 }, { 2, 1 } }
+    Fire("BAG_UPDATE_DELAYED"); Settle()
+    check("plan upgrades: nothing to buy with cloth in the bags", #ns.ToBuy() == 0 and ns.Reminder():find("you have everything for 1 x Shirt", 1, true) ~= nil, ns.Reminder())
+    BAGS[0] = {}
+    Fire("BAG_UPDATE_DELAYED"); Settle()
+
+    RowOf("Hat").plan:_OnClick(); Settle()
+    Want("plan upgrades: the recipe is bought too, once", "1  Pattern: Hat  0g 5s 0c")
+    local hat = ns.PlanFor(905)
+    hat.want = 3
+    check("plan upgrades: also for three hats", ns.PlanNeed(hat, hat.mats[1]) == 1 and ns.PlanNeed(hat, hat.mats[2]) == 3)
+    LEARNED[905] = true
+    ns.NotifySoon(); Settle()
+    check("plan upgrades: until it's learned", hat.learn == nil and #hat.mats == 1 and not Text():find("Pattern", 1, true), Text())
+    ns.EndPlan(hat); Settle()
+
+    -- the list for Auctionator, without what a vendor sells
+    local sent
+    Auctionator = Auctionator or { API = { v1 = {} } }
+    local v1 = Auctionator.API.v1
+    local make, convert = v1.CreateShoppingList, v1.ConvertToSearchString
+    v1.ConvertToSearchString = function(_, t) return t.quantity .. " " .. t.searchString end
+    v1.CreateShoppingList = function(_, _, terms) sent = table.concat(terms, ", ") end
+    panel.open:_OnClick(); Settle()
+    check("plan upgrades: the plan opens", ns.planWin:IsShown() and ns.planWin.list:IsShown())
+    ns.planWin.list:_OnClick()
+    check("plan upgrades: a list for Auctionator", sent == "2 Linen", sent)
+    v1.CreateShoppingList, v1.ConvertToSearchString = make, convert
+    ns.planWin:Hide()
+
+    RowOf("Shirt").plan:_OnClick(); Settle()
+    check("plan upgrades: again takes it off", ns.PlanFor(902) == nil and RowOf("Shirt").plan:GetText() == "Plan")
+    check("plan upgrades: all for now", panel.all._enabled and #panel.all.list == 2, #panel.all.list)
+    panel.all:_OnClick(); Settle()
+    check("plan upgrades: adds the shirt and the hat, not the robe", #IdiotStashDB.plans == 2 and ns.PlanFor(902) and ns.PlanFor(905)
+      and not ns.PlanFor(903) and not panel.all._enabled)
+    BAGS[0] = { { 60, 1 } }
+    IdiotStashDB.plans = {}
+    ns.NotifySoon(); Settle()
+    check("plan upgrades: not for one you have", not RowOf("Shirt").plan:IsShown() and #panel.all.list == 1)
+    IdiotStashDB.shopPlan = false
+    ns.NotifySoon(); Settle()
+    check("plan upgrades: no buttons with the shopping plan off", not RowOf("Hat").plan:IsShown() and not panel.all:IsShown() and not panel.open:IsShown())
+    IdiotStashDB.shopPlan, IdiotStashDB.plans, ns.Sellers = nil, plans, sellers
+    ns.strip.gear:_OnClick()
+  end
+
   -- skill that is still to come: five points a level
   SKILLS[999].rank, IdiotStashDB.upgradeLevels = 262, 3
   LEARNED = {}

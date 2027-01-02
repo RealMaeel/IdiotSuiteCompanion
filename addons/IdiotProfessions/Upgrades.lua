@@ -95,6 +95,8 @@ local function Better(e)
     return e.more < 1 and ("%d%% better"):format(math.max(math.floor(e.more * 100 + 0.5), 1)) or "much better"
 end
 
+local function Has(e) return (C_Item.GetItemCount(e.item, true) or 0) > 0 end
+
 local function Missing(r)
     local out = {}
     for _, m in ipairs(r.mats) do
@@ -113,7 +115,7 @@ function ns.UpgradeLines(e)
     if e.short > 0 then wait[#wait + 1] = ("%s %d (you have %d)"):format(e.prof, e.recipe.skill, e.recipe.skill - e.short) end
     if #wait > 0 then lines[#lines + 1] = Say("need", "Needs:") .. " " .. table.concat(wait, ", ") end
     if e.learn then lines[#lines + 1] = Say("need", "Learn first:") .. " " .. ns.LearnText({ id = e.id, learn = e.learn }) end
-    if (C_Item.GetItemCount(e.item, true) or 0) > 0 then
+    if Has(e) then
         lines[#lines + 1] = Say("good", "You already have one")
         return lines
     end
@@ -157,6 +159,23 @@ end
 local docked, free       -- beside the profession window, and as a window of its own
 local HEADS = { [NOW] = "Craft and wear now", [LEARN] = "Now, once you learn the recipe" }
 
+local Show
+
+-- Puts one on the shopping plan, with the recipe itself if that has to be bought or mailed
+local function Plan(e)
+    local learn = e.learn and e.learn.how ~= "trainer" and e.learn.item or nil
+    ns.StartPlan(e.id, 1, ns.ItemName(e.item), learn)
+end
+
+local function Planning() return IdiotStashDB.shopPlan ~= false end
+
+-- What "Plan all for now" adds
+local function Plannable(list)
+    local out = {}
+    for _, e in ipairs(list) do if e.kind == NOW and not Has(e) and not ns.PlanFor(e.id) then out[#out + 1] = e end end
+    return out
+end
+
 local function Step(win, label, by, tip)
     local S = IdiotSuiteStyle
     local b = S.Button(win.body, label, 22, 22)
@@ -181,6 +200,17 @@ local function Row(win, i)
     r.name:SetWordWrap(false)
     r.detail = S.Text(r)
     r.detail:SetSpacing(3)
+    r.plan = S.Button(r, "Plan", 62, 18)
+    r.plan:SetPoint("TOPRIGHT", -8, -6)
+    r.plan:SetScript("OnClick", function()
+        local p = ns.PlanFor(r.entry.id)
+        if p then ns.EndPlan(p) else Plan(r.entry) end
+        Show()
+    end)
+    S.Tip(r.plan, "Shopping plan", function()
+        return r.entry and ns.PlanFor(r.entry.id) and "On your shopping plan. Click to take it off."
+            or "Adds what this takes to your shopping plan: what to buy and for how much, and what your other characters send."
+    end)
     r:SetScript("OnClick", function(self)
         if not self.entry or InCombatLockdown() then return end
         C_TradeSkillUI.OpenRecipe(self.entry.id)
@@ -205,7 +235,14 @@ local function DrawRow(r, e, i, full)
     local left = e.id and PAD + ICON + 10 or PAD
     r.name:ClearAllPoints()
     r.name:SetPoint("TOPLEFT", left, -8)
-    r.name:SetPoint("RIGHT", -8, 0)
+    local plan = e.id and Planning() and (ns.PlanFor(e.id) or not Has(e)) or false
+    r.plan:SetShown(plan)
+    if plan then
+        local on = ns.PlanFor(e.id) ~= nil
+        r.plan:SetText(on and "Planned" or "Plan")
+        r.plan:SetSelected(on)
+    end
+    r.name:SetPoint("TOPRIGHT", plan and -76 or -8, -8)
     r.name:SetText(e.id and ns.ItemName(e.item) or e.head)
     r.detail:ClearAllPoints()
     r.detail:SetPoint("TOPLEFT", left, -25)
@@ -243,6 +280,14 @@ local function Draw(win)
         end
         entries[#entries + 1] = e
     end
+    local usable = not WHY[state] and Planning()
+    win.all.list = Plannable(list)
+    win.all:SetShown(usable)
+    win.all:SetEnabled(#win.all.list > 0)
+    win.open:SetShown(usable)
+    local planned, me = 0, UnitGUID("player")
+    for _, p in ipairs(IdiotStashDB.plans) do if p.guid == me then planned = planned + 1 end end
+    win.open:SetText(planned > 0 and ("Shopping plan (%d)"):format(planned) or "Shopping plan")
     win.note:SetWidth(wide - 2 * PAD)
     win.note:SetText(WHY[state] or (waiting or not found) and "Still comparing..."
         or #list == 0 and "Nothing you can craft here beats what you wear. Try looking further ahead."
@@ -264,9 +309,20 @@ end
 local function Build(parent)
     local S = IdiotSuiteStyle
     local win = S.Window({ name = parent and "IdiotStashUpgradesPanel" or "IdiotStashUpgrades", parent = parent, w = W, h = TALL,
-                           title = "Gear upgrades you can craft", fixed = parent ~= nil,
+                           title = "Gear upgrades you can craft", footer = true, fixed = parent ~= nil,
                            min = not parent and { 290, 260 } or nil, sizes = ns.WindowSizes(), resized = function(f) Draw(f) end })
     win.rows = {}
+    win.all = S.Button(win.footer, "Plan all for now", 120, 24)
+    win.all:SetPoint("LEFT", PAD - 3, 0)
+    win.all:SetScript("OnClick", function()
+        for _, e in ipairs(win.all.list) do Plan(e) end
+        Show()
+    end)
+    S.Tip(win.all, "Plan all for now", "Puts everything under \"Craft and wear now\" on your shopping plan, one of each.")
+    win.open = S.Button(win.footer, "Shopping plan", 130, 24, true)
+    win.open:SetPoint("RIGHT", -9, 0)
+    win.open:SetScript("OnClick", function() ns.TogglePlan() end)
+    S.Tip(win.open, "Shopping plan", "What is still to buy and what it costs, and what each of your characters should send.")
     win.less = Step(win, "-", -1, "Fewer levels")
     win.less:SetPoint("TOPLEFT", PAD, -10)
     win.more = Step(win, "+", 1, "More levels")
@@ -335,7 +391,7 @@ local function Watched()
     return free and free:IsShown() or ProfessionsFrame and ProfessionsFrame:IsVisible() or false
 end
 
-local function Show()
+function Show()
     if docked and docked:IsVisible() then Draw(docked) end
     if free and free:IsShown() then Draw(free) end
     MarkAll()

@@ -157,7 +157,7 @@ local function Needed(crew, item, depth)
         for _, p in ipairs(IdiotStashDB.plans) do
             if p.guid == w.guid then
                 local n = 0
-                for _, m in ipairs(p.mats) do if m.id == item then n = n + m.need * ns.PlanLeft(p) end end
+                for _, m in ipairs(p.mats) do if m.id == item then n = n + ns.PlanNeed(p, m) end end
                 if n > 0 then Want(w, n, ("the plan for %s (%d)"):format(p.name, n)) end
             end
         end

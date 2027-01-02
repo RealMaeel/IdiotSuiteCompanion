@@ -197,6 +197,8 @@ local function SendList(name, items)
     end))
 end
 
+ns.SendList = SendList
+
 ---------------------------------------------------------------------------------------------- drawing
 
 local docked, free       -- the panel beside the profession window, and the guide as a window of its own
