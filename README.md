@@ -1,22 +1,22 @@
 # Idiot Suite
 
-Free addons for **World of Warcraft: Forever**, and a Windows app that makes them smarter. They filter junk chat, remember players, show what mobs resist, check your range and gear, and tell you what killed you.
+Five free addons for **World of Warcraft: Forever**, and a Windows app that makes them smarter. They guide you while leveling, tell you which gear and materials to get, keep junk out of your chat, help you in a fight, and show what killed you.
 
 **[Download the latest version](https://github.com/RealMaeel/IdiotSuiteCompanion/releases/latest)** · [Player guide](docs/GUIDE.md) · [Report a problem](https://github.com/RealMaeel/IdiotSuiteCompanion/issues)
 
-![The Play tab with three tips and a macro to copy](docs/images/play-tips.png)
+![The leveling guide: where to quest next, why, what to buy first and every stop in order](docs/images/leveling-guide.png)
 
-*Tips from your own combat log. The character in these pictures is made up.*
+*The leveling guide. Pictures of addon windows on these pages are drawn from the addons' own code with example data, so icons show as plain squares.*
 
 ## The addons
 
 | Addon | What it does | Open it with |
 |---|---|---|
-| **Idiot Chat** | Hides or dims spam, trolling, meme chains and topics you choose (like politics) in the channels you pick, and learns from your clicks. Keeps notes on players, with your own categories and icons in chat, tooltips and above nameplates, and warns you when someone you marked is in your group. | `/if` (filter)<br>`/pnotes` (notes) |
-| **Idiot Combat** | Bars that show which of your spells can reach your target, and reminders for missing buffs. HP and mana numbers on the target frame, plus icons for what a mob resists and the dangerous things it does. | `/icrange` (range)<br>`/icmob` (mobs) |
-| **Idiot Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. Small icons in your bags say what to sell, auction, keep, or send to another of your characters. | `/igear` |
-| **Idiot Leveling** | A leveling guide in the game: which zone to quest in next for your class, the next stop with an arrow to it, and which talents and spells to use, with the next talent marked in the game's own talent window. Prefer another guide's talents? Enter its order in the companion and the game follows that. It can also take you to your class quests, mounts and keys, or to all quests of one dungeon with what comes before them. Marks the mobs your quests still need. Lists the quest items to buy or gather before you go to a leveling zone, as an Auctionator shopping list. | `/ilevel` |
-| **Idiot Professions** | Finds the materials a recipe still needs: which of your characters has them in bags or bank, and which vendor sells them and where. A shopping plan tells each character exactly what to send. It marks the recipes that make gear better than what you wear, now or in your next levels. Also a leveling guide: the cheapest route to 300 for a profession, step by step, with where to learn recipes and skill tiers. | `/iprof` |
+| **Idiot Leveling** | A leveling guide in the game: which zone to quest in next, the next stop with an arrow to it, and what to buy before you go. Also routes for class quests, mounts, keys and dungeon quests. Marks the next talent in the game's own talent window, and the mobs your quests still need. | `/ilevel guide` |
+| **Idiot Professions** | The cheapest or fastest route to 300 for a profession, with one shopping list for all of it. Shows which of your characters or which vendor has the materials you're missing, and which gear you can craft that beats what you wear. | `/iprof` |
+| **Idiot Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. Small icons in your bags say what to sell, auction, keep or send to another character. | `/igear` |
+| **Idiot Combat** | Bars for which spells can reach your target, and crowd control bars you click to cast again. Reminders for missing buffs. HP and mana numbers on the target frame, with icons for what a mob resists and the dangerous things it does. | `/icrange` (range)<br>`/icmob` (mobs) |
+| **Idiot Chat** | Hides or dims spam, trolling and topics you choose, and learns from your clicks. Keeps notes on players, and warns you when someone you marked is in your group. | `/if` (filter)<br>`/pnotes` (notes) |
 
 Had the seven addons from before version 0.17, like Idiot Filter or Idiot Stash? The companion moves them into these five, with your settings. [What changed](docs/GUIDE.md#coming-from-the-seven-earlier-addons)
 
@@ -30,9 +30,13 @@ Idiot Suite Companion installs the addons, keeps them up to date, and does the h
 
 - **Play:** tips and macros from your combat log, a recap of each death, and a list of the mobs most dangerous to you.
 - **Gear:** simulates your character with [WoWSims Forever](https://github.com/wowsims/forever) and puts your upgrades in the order to get them.
+- **Leveling:** follow the talent order of a guide you like, and the game marks those talents for you.
 - **Mob Stats:** learns resists and abilities from your fights.
-- **Chat Filter:** with an optional AI model that runs on your own PC, reads the conversation and settles most of the messages the filter wasn't sure about.
-- **Addons:** installs, updates or removes the Idiot Suite addons you pick, and points out when two of your addons do the same job.
+- **Chat Filter:** with an optional AI model that runs on your own PC, settles most of the messages the filter wasn't sure about.
+- **Addons:** installs and updates the Idiot Suite addons you pick. Also lists your other addons, updates the ones published on GitHub, and finds addons that do the same job.
+- **Several computers:** keeps your addons, settings and learned data the same on all of them, through your own synced folder.
+
+![Play tips from a combat log, with a macro to copy](docs/images/play-tips.png)
 
 ![A death recap: what hit you, and what looked ready to use](docs/images/death-recap.png)
 
@@ -65,11 +69,11 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 - Healer and tank specs aren't simulated yet. They get the recommended gear list without damage numbers.
 - Some play tips are for mages only so far, and tips read English spell names.
-- Little tested in the game so far: Idiot Leveling, Idiot Professions, the selling tips in your bags, the danger warning and ENRAGED alert on the target frame, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
+- The suite is new and changes often. Little tested in the game so far: the profession guide and shopping plans, craftable upgrades, selling tips in your bags, reputation notes and your own talent order in the leveling guide, the danger warning and ENRAGED alert, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
 
 ## More
 
-- [Player guide](docs/GUIDE.md): how to use each addon and tab, all commands, and fixes for common problems
+- [Player guide](docs/GUIDE.md): first steps, how to use each addon and tab, all commands, and fixes for common problems
 - [Developer guide](docs/DEVELOPING.md): run it from source, test, build and release
 - [Spec](docs/SPEC.md): where the suite is going, and how each part works and why
 

@@ -2,9 +2,32 @@
 
 How to use the Idiot Suite addons and the companion app. To install them, see the [front page](../README.md#install).
 
+**Start here:** [First steps](#first-steps) · [Choosing what you use](#choosing-what-you-use)
+
 **The addons:** [Idiot Chat](#idiot-chat) · [Idiot Combat](#idiot-combat) · [Idiot Gear](#idiot-gear) · [Idiot Leveling](#idiot-leveling) · [Idiot Professions](#idiot-professions) · [Coming from the seven earlier addons](#coming-from-the-seven-earlier-addons)
 
-**The companion:** [How it works](#how-the-companion-works) · [Tabs](#the-tabs) · [Optional AI model](#the-optional-ai-model) · [Several computers](#playing-on-several-computers) · [WoW's log files](#wows-log-files) · [Fixing problems](#fixing-problems)
+**The companion:** [How it works](#how-the-companion-works) · [Tabs](#the-tabs) · [Your other addons](#your-other-addons) · [Optional AI model](#the-optional-ai-model) · [Several computers](#playing-on-several-computers) · [WoW's log files](#wows-log-files) · [Fixing problems](#fixing-problems)
+
+## First steps
+
+1. **Install** the companion, pick your addons in the setup, and start WoW.
+2. **Get the helper addons** you want: QuestieDB for the leveling guide, Pawn for gear, Auctionator for prices, What's Training? for where to learn recipes, TomTom for the arrow. You install these yourself. Each one is optional, but what it's for won't work without it.
+3. **Log in to each character once**, open its bank, and open each profession's window. The addons can only tell you about things they have seen.
+4. **Scan the auction house** with Auctionator now and then, so the prices are right.
+5. **For gear advice**, press **Download or update sim engine** on the companion's Gear tab once. Then log out, and log back in when it's done.
+
+Then try these:
+
+| You want to | Do this |
+|---|---|
+| Know where to quest | `/ilevel guide`, then **Show next stop** |
+| Level a profession | Open its window and click the line with the next step |
+| Know what gear to get | `/igear next` |
+| Clean up your bags | Open them and look for the small icons |
+| Teach the chat filter | `/if` |
+| See why you died | The companion's **Play** tab, after you log out |
+
+The minimap button opens the in-game windows too.
 
 ## Choosing what you use
 
@@ -26,6 +49,8 @@ It watches General and Trade chat. When it's sure a message is junk it hides it,
 
 - Right-click a player's name in chat and open **Idiot Chat** to flag the last message as junk, say it's not junk, give it a topic, or whitelist the player.
 - Type `/if` to open the window. The Review tab lists the messages waiting for you; **Confirm** or **Rescue** settles that exact message for good.
+
+![The chat filter's Review tab, with why each message was hidden or dimmed](images/chat-filter.png)
 
 **Words with two meanings** are read from the words around them. "Head dropping in 5" is the Onyxia buff and gets through; "she gave me good head" is a joke and is hidden. If it could be either, what the channel was just talking about decides, and if that doesn't help it is shown in dark gray. The filter knows about 20 such words, like tip, wood, rod, mount and trash. No single word can hide a longer message, even one it learned.
 
@@ -82,8 +107,9 @@ One bar per spell sits under your target's nameplate or target frame: green when
 
 Each crowd control spell you know (Polymorph, Shackle Undead, Fear and so on) has a bar with the mob it's on and the time left. Click the bar to cast it on that mob again; your target doesn't change. Right-click or Shift-click moves it to your current target. The first click makes the mob your focus, and you can only have one, so one mob at a time can be recast this way.
 
-To move the bars, drag the strip above them while you're out of combat. They show when you target
-an enemy, and until you've moved them once they also stay for 20 seconds after a fight.
+![Crowd control bars before, during and after a Polymorph](images/crowd-control.png)
+
+To move the bars, drag the strip above them while you're out of combat. They show when you target an enemy, and until you've moved them once they also stay for 20 seconds after a fight.
 
 If the bar says **not your focus**, target the mob and right-click the bar once.
 
@@ -121,7 +147,9 @@ Do this once per character on each computer. Healer and tank specs aren't simula
 | `/igear sets` | Turn set bonus scores in tooltips on or off |
 | `/igear options` | Open the settings |
 
-**Selling tips in your bags.** A small icon in the corner of an item says what to do with it, and the item's tooltip says why. The icons follow along as you loot. They work in the game's own bags and in Baganator.
+### Selling tips in your bags
+
+A small icon in the corner of an item says what to do with it, and the item's tooltip says why. The icons follow along as you loot. They work in the game's own bags and in Baganator.
 
 | Icon | What it means |
 |---|---|
@@ -142,7 +170,11 @@ More detail is in the [addon's own page](../addons/IdiotGear/README.md).
 
 ## Idiot Leveling
 
-**Leveling guide.** Type `/ilevel guide`. The Route tab says where to quest next and why, with the zones after it. It goes by your level, class, talents, gear, the quests you've done and what you know about the mobs there. Quests that give something you'd wear count extra. Click a zone for its rewards and stops. Rather go somewhere else? Pick a zone under **Also good now** and press **Go here first**.
+### The leveling guide
+
+![The Route tab of the leveling guide](images/leveling-guide.png)
+
+Type `/ilevel guide`. The Route tab says where to quest next and why, with the zones after it. It goes by your level, class, talents, gear, the quests you've done and what you know about the mobs there. Quests that give something you'd wear count extra. Click a zone for its rewards and stops. Rather go somewhere else? Pick a zone under **Also good now** and press **Go here first**.
 
 The route starts from where you stand and follows you: quests you come past on the way are done first, and when you walk somewhere else the next stop changes with you. If you start questing in another good zone, the guide goes on there.
 
@@ -174,17 +206,33 @@ The guide also shows **how much of a zone you've done**, as a percentage with a 
 
 **TomTom arrow.** Tick it at the bottom of the guide, or type `/ilevel arrow`, and TomTom's arrow always points to your next stop and moves on by itself, with or without the box. Click any stop in the list to point it there instead. Without the TomTom addon, the game's map pin is used. When there is something to kill, loot or pick up, the **area** to be in is shaded blue on your minimap instead of a dot, and the arrow says you've arrived anywhere inside it. People to talk to get a small dot. If the addon Questie Automatic Arrow is on, it keeps taking the arrow; the guide says so, and a click turns it off.
 
+**Something wrong with a step?** Press **...** beside it in the next-stop box and say what: it isn't here, it's here where you stand, too hard, takes too long, already done, or leave it out. The route changes at once. The same menu undoes your last pick, and the **Bring back** button in the guide window undoes all of them. With a local AI model that reads notes well enough, **Something else...** lets you type it in your own words.
+
+**It learns from how you play.** It times your kills to judge how long quests take your character. When a quest turned out to be somewhere else, or a quest it left out paid well after all, it corrects that for your other characters too.
+
 Good to know: times are estimates. Quests for a group or a dungeon aren't part of the route, but the guide lists them with the others it left out. The route needs the QuestieDB addon.
 
-**Talents and spells.** The second tab (`/ilevel class`) says which talent points to take next, counting the ones you have, and what to cast before and during a fight at your level. Pick another spec at the top right. Every class and spec has a page; druids have one for Cat and one for Bear.
+### Talents and spells
+
+The second tab (`/ilevel class`) says which talent points to take next, counting the ones you have, and what to cast before and during a fight at your level. Pick another spec at the top right. Every class and spec has a page; druids have one for Cat and one for Bear.
 
 **On the talent window itself.** Open the game's own talents (N): the talent to take next has a blue border. With points to spend it says "Take" and how many; without, it says at which level. The marks move on as you place points. The button at the bottom left shows which spec is followed; click it for another. You always spend the points yourself. With dual spec, each set of talents remembers its own choice.
 
-**Another guide's talents.** Like a guide on the web better? In the companion's Leveling tab, pick your class and spec, give the guide's link, and click its talents in order, or paste or type them. Press **Use this order**, then type `/reload` in the game. The talent window and the Talents and spells page follow it and say which site it's from. The companion doesn't open the page itself: **Open guide** shows it in your browser. The order stays on that PC, and **Back to the built-in order** undoes it.
+**Another guide's talents.** Do you prefer a guide on the web? In the companion's Leveling tab, pick your class and spec, give the guide's link, and click its talents in order, or paste or type them. Press **Use this order**, then type `/reload` in the game. The talent window and the Talents and spells page follow it and say which site it's from. The companion doesn't open the page itself: **Open guide** shows it in your browser. The order stays on that PC, and **Back to the built-in order** undoes it.
 
-**Quest mobs.** With enemy nameplates on (V), a small sign marks the mobs your quests still need: crossed swords for a kill, a bag for something they drop. It goes away once that part of the quest is done. Health bars show only on your target and on mobs fighting you, so they don't block the view; the other mobs keep just their names: red for hostile, yellow for neutral, grey when someone else has tagged them. The tick **Health bars only in combat** in the leveling guide window switches that. If nameplates are off while a quest needs mobs, the addon offers to turn them on. `/ilevel bars crowd` hides bars and names when many mobs are around instead, `/ilevel bars always` hides both all the time, and `/ilevel bars show` shows everything. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling. A character you escort gets a bigger one, a shield, until the quest is done or failed; for that, the addon turns on WoW's friendly NPC nameplates during the escort and off again afterwards. While quest signs are on, nameplates show from as far away as WoW allows, unless you set a distance yourself. WoW's floating names can still show before that. None of this works inside instances.
+![The companion's Leveling tab with a talent order](images/own-talent-order.png)
 
-**Shopping lists.** Press **Shopping list** in the leveling guide, or type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
+### Quest mobs
+
+With enemy nameplates on (V), a small sign marks the mobs your quests still need: crossed swords for a kill, a bag for something they drop. It goes away once that part of the quest is done. Health bars show only on your target and on mobs fighting you, so they don't block the view; the other mobs keep just their names: red for hostile, yellow for neutral, grey when someone else has tagged them. The tick **Health bars only in combat** in the leveling guide window switches that. If nameplates are off while a quest needs mobs, the addon offers to turn them on.
+
+`/ilevel bars crowd` hides bars and names when many mobs are around instead, `/ilevel bars always` hides both all the time, and `/ilevel bars show` shows everything. The icon's size and what counts as a crowd are in Options > AddOns > Idiot Leveling.
+
+A character you escort gets a bigger one, a shield, until the quest is done or failed; for that, the addon turns on WoW's friendly NPC nameplates during the escort and off again afterwards. While quest signs are on, nameplates show from as far away as WoW allows, unless you set a distance yourself. WoW's floating names can still show before that. None of this works inside instances.
+
+### Shopping lists
+
+Press **Shopping list** in the leveling guide, or type `/ilevel`. Pick a zone on the left to see its quests and the items you can bring along. Click the level range button to look further ahead.
 
 At first it lists only quests that are done as soon as you hand in the items, and leaves items a vendor sells off your shopping list. Untick **Instant turn-ins only** or **Skip vendor items** to change that. For vendor items it names a vendor and where they stand.
 
@@ -205,11 +253,15 @@ The lists need the QuestieDB addon, and Auctionator for prices and lists.
 
 ## Idiot Professions
 
+### Finding materials
+
 Open a profession and pick a recipe. A panel beside the window, on the side that has room, lists each material, how many you have, and where to get what is missing: your own bank or mailbox, another character's bags or bank, or a vendor and where they stand. Press **+** to count for more than one.
 
 The same lines show in every item's tooltip, so it also works for quest items. Type `/iprof` to search everything your characters have, or to turn the panel or the tooltip lines off.
 
-**Shopping plan.** Making several, with the materials spread over your characters? Set the number and press **Start plan**. From then on every character you log in to is told exactly what to send, and nothing is asked for twice:
+### Shopping plan
+
+Making several, with the materials spread over your characters? Set the number and press **Start plan**. From then on every character you log in to is told exactly what to send, and nothing is asked for twice:
 
 - A chat line at login says what this character should send, or that materials are waiting in the mail.
 - At a mailbox the plan opens by itself. **Fill in the mail** writes the name and attaches the exact number from your bags, splitting a stack if it has to. Check it and press Send yourself. If you attach items by hand, the plan says when it's too many.
@@ -222,9 +274,11 @@ What another profession or character would have to make isn't worked out: give t
 
 To fill it, log in to each character once and open its bank once. After that it keeps itself up to date. It leaves out soulbound items, and characters of another realm or faction, because those can't be mailed.
 
-Pick a recipe you don't know yet and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
+**Don't know the recipe yet?** Pick it and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
-Leveling a profession? A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. Point at a recipe's icon for its tooltip. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
+### Leveling a profession
+
+A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. Point at a recipe's icon for its tooltip. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
 If the step you're on needs things you don't have, **Buy first** above the steps lists them and says which ones a vendor sells. **Auctionator list** makes a shopping list of them.
 
@@ -238,9 +292,15 @@ The guide compares whole routes with every recipe you know or can get from a tra
 
 Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. The guide counts your own crafts, on all your characters, and corrects its numbers as you go: a few lucky ones change little, many change more. Open a step to see your results for that recipe. **Shopping plan** opens your plan, or makes one of the first step.
 
-**Gear upgrades you can craft.** Recipes that make something better than what you wear are marked in the game's own recipe list: green with how much better it is (*+12%*) if you can craft and wear it now, orange if you first need a level, more skill or the recipe. **Gear upgrades** on the profession window lists the best ones for each slot, with what is missing. Press **-** and **+** there to look 0 to 20 levels ahead (5 to start with). Click one to show its recipe. `/iprof upgrades` lists all your professions together. **Plan** beside an upgrade puts it on your shopping plan, and **Plan all for now** adds everything you can craft and wear today. It needs Idiot Gear and the Pawn addon, and goes by the scales you have turned on in Pawn.
+### Gear upgrades you can craft
+
+![Gear upgrades you can craft, with buttons to plan them](images/craftable-upgrades.png)
+
+Recipes that make something better than what you wear are marked in the game's own recipe list: green with how much better it is (*+12%*) if you can craft and wear it now, orange if you first need a level, more skill or the recipe. **Gear upgrades** on the profession window lists the best ones for each slot, with what is missing. Press **-** and **+** there to look 0 to 20 levels ahead (5 to start with). Click one to show its recipe. `/iprof upgrades` lists all your professions together. **Plan** beside an upgrade puts it on your shopping plan, and **Plan all for now** adds everything you can craft and wear today. It needs Idiot Gear and the Pawn addon, and goes by the scales you have turned on in Pawn.
 
 Recipes you don't know count if a trainer or vendor has them, one of your characters does, or Auctionator has seen them, and if you can have the skill in that time, at five points a level. One-handed weapons aren't compared with a two-hander you wear, or the other way round.
+
+### Where the data comes from
 
 Vendors come from the QuestieDB addon, who teaches or sells a recipe and where from What's Training?, and auction prices from Auctionator. Without them, everything else still works.
 
@@ -291,6 +351,7 @@ Closing the window keeps it running in the tray. To quit, right-click the tray i
 | **Chat Filter** | Which channels to learn from, and the latest report |
 | **Mob Stats** | What it has learned about mobs |
 | **Gear** | Your characters, their stat weights and what to get next, with a box to ask about an item, a dungeon or a slot |
+| **Leveling** | Follow the talent order of a guide you like |
 | **Play** | Tips, death recaps and the danger list |
 | **Addons** | The Idiot Suite addons, all your other addons, and a checkup that finds addons doing the same job. Its **Fix for me** turns the extra ones off after showing you the list, and can be undone |
 | **Settings** | WoW folder, when to run, the AI model, sharing between computers |
@@ -300,6 +361,8 @@ Closing the window keeps it running in the tray. To quit, right-click the tray i
 On the **Play** tab, **Comment** tells the app why you do something on purpose, so it stops counting it. **Dismiss** hides a tip. The combat log doesn't show key presses or why a cast was stopped, so read the tips as hints.
 
 ## Your other addons
+
+![The Addons tab](images/addons-tab.png)
 
 On the **Addons** tab, **All addons** lists every addon you have. Pick one in the list to work with it.
 
@@ -315,6 +378,7 @@ Everything except the Chat Filter tab's own learning works without it, and Idiot
 
 - **Chat Filter** reads the conversation around hidden and dimmed messages and leaves only the unsure ones for you.
 - **Gear** understands questions in your own words, like "something for my feet, but I can't raid". The answer still comes from the simulations.
+- **The leveling guide** checks quests you dropped, and reads the notes you type at a step. Only some models read notes well enough; the list in Settings says which.
 
 The model runs on your PC through [Ollama](https://ollama.com), and your chat never leaves your computer for it.
 
@@ -331,6 +395,8 @@ In Settings, under **Share between your computers**, pick a folder that Google D
 Shared: your filter's rules, topics, settings and what it learned, the text of messages you confirmed or rescued, player notes with names, mob data, play tip counts with your comments, the switches and settings of all Idiot Suite addons, what the leveling and profession guides learned, and your characters' gear, bags and bank, so bag tips and materials know all of them. What was learned on different computers is put together; if the same thing changed on two of them, the newest counts. Not shared: the chat log, who said something, your WoW folder and account, window places, and simmed stat weights.
 
 **The same addons everywhere:** on the Addons tab, under **All addons**, press **Same addons on all PCs** on each PC. Missing addons, newer versions and settings are then copied through your shared folder while WoW is closed. What gets replaced is backed up. Where your windows are, their size and their scale stay as they are on each PC, because your screens can differ. If settings differ, you pick once which PC's to keep. If you remove an addon on one PC, the others ask before they do the same. Let your sync app finish before you play on the other PC.
+
+Did versions 0.20 to 0.22 move your windows around? The Addons tab then offers **Put the windows back**.
 
 **Or pick them yourself:** press **Compare my computers** on each PC. The list then shows what's missing, older or newer on the others. With **Same settings on all PCs** you pick the addons whose settings should match. Close WoW on one computer and let your sync app finish before you play on the other. If the settings changed on both, the companion asks which to keep. Addons that save your chat, like Prat, are left out.
 
