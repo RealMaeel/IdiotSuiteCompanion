@@ -281,8 +281,8 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   with a line and a button for the build at the bottom left. It only draws its own frames there and calls plain getters, so the
   game's Apply button isn't tainted; points are always spent by the player. Points placed but not applied count. A talent the game
   doesn't allow yet waits its turn. Hidden on someone else's talents and with the guide switched off.
-- **A talent order from the player's own guide** (Leveling tab, `modules/guide_talents.py`): the player gives a link and clicks, pastes or types
-  the order; it replaces the built-in one for that class and spec, and the game names the site and link. The companion never fetches the page:
+- **A talent order from the player's own guide** (Leveling tab, `modules/guide_talents.py`): the player copies the guide's page in their own browser and pastes it
+  (or picks a saved copy), which fills in the order if the page's talent calculator spells it, or clicks, pastes or types the order; only the order and link are kept; it replaces the built-in one for that class and spec, and the game names the site and link. The companion never fetches the page:
   guide sites turn programs away, and that isn't worked around. Orders live in this PC's settings and the generated `GuideTalents.lua`, aren't
   shared, and never come with the app. The addon ignores one that doesn't fit its talent trees.
 - **Selling tips in the bags** (`IdiotGear/Bags.lua`): an icon per item for sell, auction, send to another character or keep, with the

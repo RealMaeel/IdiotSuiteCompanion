@@ -1,11 +1,15 @@
 """Leveling guide: a talent order the player takes from a guide of their choice, instead of the one that comes with Idiot Leveling.
 
-The player opens the guide in their own browser and pastes or types its order here; the companion itself never visits the page.
+The player opens the guide in their own browser and copies the whole page (or saves it), or clicks, pastes or types its order; the companion
+itself never visits the page. Of a copied page only the talent order and the page's address are kept.
 It stays in this PC's settings and in GuideTalents.lua, with the guide's link, which the game shows as the source.
 """
+import email
 import functools
 import os
 import re
+from collections import Counter
+from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 from ..core import addons, atomic, paths
@@ -94,8 +98,8 @@ def read(cls, text):
             found.append((hits[0], how))
     if other >= PAGE:
         found = [f for f in found if f[1][0] != "all"]
-        remarks = [] if found else ["There's no talent order in this text, only other words. Guides often show it as pictures, which can't be "
-                                    "copied: click the talents above in the guide's order instead."]
+        remarks = [] if found else ["There's no talent order in this text, only other words. If the guide shows it as pictures, copy the "
+                                    "whole page (Ctrl+A, Ctrl+C) and paste it here, or click the talents above in order."]
     bare = [n for n, how in found if how[0] == "all"]
     steps, have, total = [], {}, 0
     full = f"Stopped at {TOTAL} points: that's all you have at level {LAST}."
@@ -119,6 +123,73 @@ def read(cls, text):
             else:
                 steps.append([tree, name, add])
     return steps, list(dict.fromkeys(remarks))
+
+
+class _Page(HTMLParser):
+    """What a copied or saved guide page says about talents: a talent calculator that is shown in the page names each talent next to a
+    one-letter code, and its link spells the build with those letters, one per point, in the order the points are spent."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.codes, self.builds, self.pages, self.canonical = {}, [], Counter(), ""
+        self._code, self._name = "", None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("data-talenturlid"):
+            self._code = a["data-talenturlid"]
+        elif self._code and "talent-details-name" in (a.get("class") or ""):
+            self._name = ""
+        elif tag == "link" and a.get("rel") == "canonical":
+            self.canonical = a.get("href") or ""
+        elif tag == "a" and a.get("href"):
+            url, _, place = a["href"].partition("#")
+            if place.startswith("tc-"):
+                self.builds.append(place[3:].split("~")[0])
+            elif place and url:
+                self.pages[url] += 1     # the page's own table of contents
+
+    def handle_data(self, data):
+        if self._name is not None:
+            self._name += data
+
+    def handle_endtag(self, tag):
+        if self._name is not None:
+            self.codes[self._code] = self._name.strip()
+            self._code, self._name = "", None
+
+
+def from_page(html):
+    """(class, spec or "", the page's address, steps) from a guide page the player copied or saved, or None if it holds no order."""
+    page = _Page()
+    page.feed(html[:20_000_000])
+    page.close()
+    names = {_plain(n) for n in page.codes.values()}
+    fits = {c: {_plain(n) for _, tree in k["trees"] for n, _ in tree} for c, k in classes().items()}
+    cls = max(fits, key=lambda c: len(names & fits[c]))
+    builds = [b for b in page.builds if b and all(_plain(page.codes.get(x, "")) in fits[cls] for x in b)]
+    if not builds:
+        return None
+    steps = read(cls, "\n".join(f"{page.codes[x]} x1" for x in max(builds, key=len)))[0]
+    url = link(page.canonical) or next((link(u) for u, _ in page.pages.most_common(1)), "")
+    slug = re.sub(r"[^a-z]", "", urlsplit(url).path.lower()).replace("feral", "cat")
+    spec = next((key for key, name in classes()[cls]["specs"] if re.sub(r"[^a-z]", "", name.lower()) in slug), "")
+    return cls, spec, url, steps
+
+
+def open_page(path):
+    """The HTML of a page saved by a browser, also one saved as a single .mhtml file."""
+    with open(path, "rb") as f:
+        raw = f.read(40_000_000)
+    if path.lower().endswith((".mht", ".mhtml")):
+        for part in email.message_from_bytes(raw).walk():
+            if part.get_content_type() == "text/html":
+                raw = part.get_payload(decode=True)
+                break
+    return raw.decode("utf-8", errors="replace")
+
+
+def as_text(steps):
+    return "\n".join(f"{name} x{n}" for _, name, n in steps)
 
 
 def add_point(text, name):

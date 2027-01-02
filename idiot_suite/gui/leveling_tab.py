@@ -1,12 +1,12 @@
 """Leveling tab: use the talent order of a guide the player likes, in place of the one that comes with Idiot Leveling."""
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
                                QVBoxLayout, QWidget)
 
 from ..modules import guide_talents as T
 
-INTRO = ("Follow a guide you like. Its link alone doesn't load the talents: you enter them here once. The game marks those talents on your "
+INTRO = ("Follow a guide you like. Copy its page in your browser and paste it here, and its talent order is filled in. The game marks those talents on your "
          "talent window and shows where they're from. It stays on this PC.")
 HINT = "One talent per line, in order. For example:\nLevels 10-14: Name of a talent\nName of a talent 3/5\nName of a talent x2"
 
@@ -17,6 +17,17 @@ def _wrap(text=""):
     lab.setTextFormat(Qt.PlainText)
     lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
     return lab
+
+
+class Paste(QPlainTextEdit):
+    """A text box that looks at a pasted web page as a page, not just at its words."""
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+
+    def insertFromMimeData(self, mime):
+        if not (mime.hasHtml() and self.page(mime.html())):
+            super().insertFromMimeData(mime)
 
 
 class LevelingTab(QWidget):
@@ -42,6 +53,13 @@ class LevelingTab(QWidget):
         self.open = QPushButton("Open guide")
         self.open.clicked.connect(lambda: self._open())
         row.addWidget(self.open)
+        self.paste = QPushButton("Paste copied page")
+        self.paste.clicked.connect(lambda: self._paste())
+        row.addWidget(self.paste)
+        self.file = QPushButton("Saved page...")
+        self.file.setToolTip("Or pick a page you saved in your browser with Ctrl+S")
+        self.file.clicked.connect(lambda: self._file())
+        row.addWidget(self.file)
         lay.addLayout(row)
         self.next = _wrap()
         lay.addWidget(self.next)
@@ -58,7 +76,7 @@ class LevelingTab(QWidget):
             self.trees.append((head, tree))
         lay.addLayout(row, 1)
         row = QHBoxLayout()
-        self.text = QPlainTextEdit()
+        self.text = Paste(self.from_page)
         self.text.setPlaceholderText(HINT)
         row.addWidget(self.text, 1)
         self.found = QPlainTextEdit()
@@ -145,9 +163,10 @@ class LevelingTab(QWidget):
         self.use.setEnabled(bool(self.steps) and (not typed or bool(T.link(typed))) and self._changed())
         self.back.setEnabled(bool(own))
         self.next.setVisible(not self.steps)
-        self.next.setText("Next: " + ("press Open guide, then click" if T.link(typed) else "click") + " the talents below in the guide's order, one "
-                          "click per point. If the guide has its order as text, you can copy and paste that instead. The companion "
-                          "can't read the page for you: guide sites block programs.")
+        self.next.setText(("The link alone doesn't load the talents, because guide sites block programs. " if T.link(typed) else "") +
+                          "Open the guide in your browser" + (" (Open guide)" if T.link(typed) else "") + ", press Ctrl+A and Ctrl+C there, "
+                          "then Paste copied page here. If that finds no order, click the talents below in the guide's order, "
+                          "one click per point.")
         self.undo.setEnabled(bool(self.text.toPlainText().strip()))
         say = self.told
         if not say and typed and not T.link(typed):
@@ -159,6 +178,44 @@ class LevelingTab(QWidget):
     def _open(self):
         if url := T.link(self.url.text()):
             QDesktopServices.openUrl(QUrl(url))
+
+    def _paste(self):
+        mime = QApplication.clipboard().mimeData()
+        if not (mime.hasHtml() and self.from_page(mime.html())):
+            self._none("what you copied. In the guide, press Ctrl+A and then Ctrl+C, so that the whole page is copied")
+
+    def _file(self):
+        path = QFileDialog.getOpenFileName(self, "Pick the page you saved", "", "Web pages (*.html *.htm *.mhtml *.mht)")[0]
+        if path:
+            try:
+                found = self.from_page(T.open_page(path))
+            except OSError as ex:
+                self.told = f"That file couldn't be read ({ex})."
+                return self._buttons()
+            if not found:
+                self._none("that page")
+
+    def _none(self, where):
+        self.told = f"No talent order found in {where}. You can also click the talents in the guide's order."
+        self._buttons()
+
+    def from_page(self, html):
+        """Fills everything in from a guide page, for the class and spec it is about. False if it holds no order."""
+        found = T.from_page(html)
+        if not found:
+            return False
+        cls, spec, url, steps = found
+        same = cls == self.cls.currentData()
+        self.cls.blockSignals(True)
+        self.cls.setCurrentIndex(self.cls.findData(cls))
+        self.cls.blockSignals(False)
+        self._specs(spec or (self.spec.currentData() if same else ""))
+        self.url.setText(url or self.url.text())
+        self.text.setPlainText(T.as_text(steps))
+        self.told = (f"Found {sum(s[2] for s in steps)} points for {self.cls.currentText()}, {self.spec.currentText()}. "
+                     "Compare it with the guide, then press Use this order.") if self._changed() else ""
+        self._buttons()
+        return True
 
     def _save(self, own):
         orders = T.saved(self.eng.settings)

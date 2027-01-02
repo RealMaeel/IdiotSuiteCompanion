@@ -702,5 +702,18 @@ def test_leveling_tab(qt, data_dir, fake_wow):
     assert tab.text.toPlainText() == ""
     tab.spec.setCurrentIndex(0)
     assert tab.text.toPlainText() and tab.msg.text().startswith("In use")
+    from PySide6.QtCore import QMimeData
+    from test_guide_talents import page
+    copied = QMimeData()
+    copied.setHtml(page())
+    tab.text.insertFromMimeData(copied)             # a page pasted into the box
+    assert tab.key == "PALADIN/holy" and tab.text.toPlainText() == "Benediction x2\nConviction x1" and tab.use.isEnabled()
+    assert tab.url.text().endswith("holy-paladin-leveling") and tab.msg.text().startswith("Found 3 points for Paladin, Holy")
+    words = QMimeData()
+    words.setText("Conviction x1")
+    tab.text.setPlainText("")
+    tab.text.insertFromMimeData(words)
+    assert tab.text.toPlainText() == "Conviction x1"
+    tab.spec.setCurrentIndex(0)
     tab.back.click()
     assert "Benediction" not in (folder / "GuideTalents.lua").read_text() and tab.text.toPlainText() == ""

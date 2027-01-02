@@ -55,9 +55,32 @@ def test_clicking_an_order_in():
 def test_a_whole_pasted_page():
     prose = "\n".join(f"Paragraph {i} tells why Conviction is a strong talent for you" for i in range(20))
     steps, said = T.read("PALADIN", "Benediction\n" + prose)
-    assert steps == [] and len(said) == 1 and "click the talents" in said[0]
+    assert steps == [] and len(said) == 1 and "click the talents" in said[0].lower()
     steps, said = T.read("PALADIN", prose + "\nConviction\nLevels 10-14: Benediction\n" + prose)
     assert steps == [[3, "Benediction", 5]] and said == []
+
+
+def page(order="bba", url="https://guide.test/game/holy-paladin-leveling"):
+    """A made-up page with a talent calculator in it."""
+    cell = '<input data-talenturlid="{}"><label><div><h3 class="x-talent-details-name">{}</h3><p>Words</p></div></label>'
+    return (f'<html><body><a href="{url}#intro">Intro</a><p>Conviction is nice.</p><a href="https://guide.test/calc#tc-{order}~1-2">Open</a>'
+            + cell.format("a", "Conviction") + cell.format("b", "Benediction") + "</body></html>")
+
+
+def test_a_copied_guide_page():
+    assert T.from_page(page()) == ("PALADIN", "holy", "https://guide.test/game/holy-paladin-leveling", [[3, "Benediction", 2], [3, "Conviction", 1]])
+    assert T.as_text([[3, "Benediction", 2]]) == "Benediction x2"
+    assert T.from_page(page(order="bZ")) is None and T.from_page("<p>Benediction</p>") is None and T.from_page("") is None
+    assert T.from_page(page(url="https://guide.test/p"))[1] == ""          # doesn't say which spec
+
+
+def test_a_saved_page(tmp_path):
+    (tmp_path / "a.html").write_text(page(), encoding="utf-8")
+    assert T.from_page(T.open_page(str(tmp_path / "a.html")))[0] == "PALADIN"
+    import quopri
+    (tmp_path / "a.mhtml").write_bytes(b'MIME-Version: 1.0\nContent-Type: multipart/related; boundary="X"\n\n--X\nContent-Type: text/html\n'
+                                       b"Content-Transfer-Encoding: quoted-printable\n\n" + quopri.encodestring(page().encode()) + b"\n--X--\n")
+    assert T.from_page(T.open_page(str(tmp_path / "a.mhtml")))[3][0] == [3, "Benediction", 2]
 
 
 def test_a_sentence_is_no_order():
