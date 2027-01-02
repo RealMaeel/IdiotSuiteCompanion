@@ -1547,6 +1547,59 @@ do
     check("later: ore, for the character who smelts", u.later == nil and u.laterOthers[1].name == "Pim Vale"
       and u.laterOthers[1].why:find("for Mira Vale", 1, true) ~= nil, u.laterOthers[1] and u.laterOthers[1].why)
   end
+
+  -- who can still learn from a recipe (Books.lua)
+  do
+    assert(loadfile(DIR .. "/Books.lua"))("IdiotProfessions", ns)
+    local learned = frames[#frames]
+    local line, spell, item, skill
+    for id in pairs(ns.RecipeData[197]) do
+      local _, s, i = ns.RecipeFacts(id)
+      if i and s > 100 and s < 250 and ns.SkillData[197][id] and (not spell or id < spell) then spell, item, skill = id, i, s end
+    end
+    local me, pim = IdiotStashDB.chars["P-1"], IdiotStashDB.chars["P-2"]
+    local function Tailor(rank) return rank and { [197] = { name = "Tailoring", rank = rank, needs = {} } } or {} end
+    local function Set(mine, his, known)
+      SKILLS = mine and { [197] = { name = "Tailoring", rank = mine, maxRank = 300 } } or {}
+      me.leveling, pim.leveling, me.known, pim.known, pim.bags = Tailor(mine), Tailor(his), nil, known and { [197] = known } or nil, {}
+      return M.Book(item)
+    end
+    check("recipe: not for a material", M.Book(2447) == nil)
+    u = Set(300, nil)
+    check("recipe: you can learn it", u.mine == 1 and u.why == "Tailoring, now 300" and not u.others[1], u.why)
+    u = Set(5, nil)
+    check("recipe: also when your skill is too low", u.mine == 1 and u.why == ("Tailoring %d, now 5"):format(skill), u.why)
+    u = Set(nil, 300, { [1] = true })
+    check("recipe: another character", u.mine == 0 and u.others[1].name == "Pim Vale" and not u.unsure, u.unsure)
+    u = Set(nil, 300, { [spell] = true })
+    check("recipe: knows it already", not u.others[1] and not u.unsure and u.none == "Pim Vale knows it.", u.none)
+    u = Set(nil, 300)
+    check("recipe: window never opened there", not u.others[1] and u.unsure == "Open Tailoring on Pim Vale once to see if they know this.", u.unsure)
+    u = Set(nil, 5)
+    check("recipe: but with too little skill they can't know it", u.others[1] and not u.unsure)
+    Set(nil, 300, { [1] = true }); pim.bags = { [item] = 1 }
+    u = M.Book(item); check("recipe: has one already", not u.others[1] and u.none == "Pim Vale has one.", u.none)
+    u = Set(nil, nil); check("recipe: nobody has the profession", u.mine == 0 and not u.unsure and u.none:find("None of your", 1, true) ~= nil)
+    pim.leveling = nil; check("recipe: not seen yet", M.Book(item).unsure:find("Log in once with Pim Vale", 1, true) ~= nil)
+    Set(300, nil)
+    ITEM_SPELL_KNOWN = "Already known"
+    C_TooltipInfo = { GetItemByID = function() return { lines = { { leftText = SECRET }, { leftText = "Already known" } } } end }
+    u = M.Book(item); check("recipe: the game says you know it", u.mine == 0 and u.none == "Mira Vale knows it.", u.none)
+    C_TooltipInfo = nil
+    me.known = { [197] = {} }; learned:_OnEvent("NEW_RECIPE_LEARNED", spell)
+    check("recipe: learned just now", M.Book(item).mine == 0)
+    -- the book for the next tier of Cooking
+    pim.leveling = { [185] = { name = "Cooking", rank = 130, needs = {} } }
+    check("recipe: a cookbook for the next tier", M.Book(16072).others[1].name == "Pim Vale")
+    pim.leveling[185].rank = 160; check("recipe: not when past it", not M.Book(16072).others[1])
+    -- new in Forever: not in the list
+    local instant = C_Item.GetItemInfoInstant
+    C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 1, 9, id == 999001 and 2 or 0 end
+    Set(300, 300, { [1] = true }); u = M.Book(999001)
+    check("recipe: unlisted, yours if the game doesn't say known", u.mine == 1 and u.unsure:find("Open Tailoring on Pim", 1, true) ~= nil, u.unsure)
+    check("recipe: a book that isn't for a profession", M.Book(999002) == nil)
+    C_Item.GetItemInfoInstant = instant
+  end
   print(("slowest route: %.0f ms in all"):format(slow * 1000))
 end
 

@@ -369,6 +369,25 @@ USE[17] = USE[40]; BAG = { { 17 } }; B.MaterialsChanged(); Settle()
 check(B.Judge(0, 1).what == "keep", "materials: a quest in the log needs it"); USE[17], C_QuestLog.IsOnQuest = nil, nil; QUEST[100][2] = 17
 USE[41] = USE[40]; BAG = { { 41 } }; B.MaterialsChanged(); Settle()
 check(B.Judge(0, 1).what == nil, "materials: a potion nobody needs gets no icon")
+-- recipes: one for whoever can learn it, the rest can go
+do
+    local book
+    IdiotSuiteButton.materials.Book = function(id) return id == 40 and book or nil end
+    local function Book(t) t.book, t.ready, t.mine, t.others, t.none = true, true, t.mine or 0, t.others or {}, "Mira Vale knows it."; book = t end
+    local pim = { name = "Pim Vale", n = 1, why = "Tailoring, now 200" }
+    PRICE[40] = 12
+    Book({ mine = 1, why = "Tailoring 150, now 90", others = { pim } }); got = Stacks(1, 1, 1)
+    check(got == "keep send sell", "recipes: yours, theirs, spare", got)
+    has(B.Judge(0, 1).why, "You can learn this (Tailoring 150, now 90).", "recipes: says why to keep it")
+    check(B.Judge(0, 2).title == "Send to Pim Vale", "recipes: names who can learn it")
+    Book({}); got = Stacks(1); check(got == "sell" and B.Judge(0, 1).more == "Mira Vale knows it.", "recipes: nobody needs it", got)
+    PRICE[40] = 90000; B.Reset(); Settle(); check(B.Judge(0, 1).what == "auction", "recipes: worth auctioning")
+    Book({ unsure = "Open Tailoring on Pim Vale once to see if they know this." }); Stacks(1)
+    check(B.Judge(0, 1).what == nil and B.Judge(0, 1).why:find("Open Tailoring"), "recipes: not sure, no icon")
+    Book({ others = { pim } }); BAG = { { 40, true, 1 } }; B.MaterialsChanged(); Settle()
+    check(B.Judge(0, 1).what == "sell", "recipes: soulbound can't be sent or auctioned", B.Judge(0, 1).what)
+    IdiotSuiteButton.materials.Book, PRICE[40] = nil, 12
+end
 USE = {}; got = Stacks(20); check(got == "-", "materials: without Idiot Professions, no icon", got)
 IdiotSuiteButton = nil
 
@@ -500,6 +519,76 @@ do
     check(U.State() == "off", "crafted: can be turned off")
     IdiotCheckGearDB.crafted, IdiotSuiteButton, I[40] = nil, keep, nil
     WORN = { [1] = 10 }; Fire("PLAYER_EQUIPMENT_CHANGED")
+end
+
+-- the bank: Baganator's view and the game's own, while it is open
+do
+    local VAULT, real, slots = {}, C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots
+    local open = false
+    C_Container.GetContainerNumSlots = function(b) return b == 6 and open and 10 or slots(b) end
+    C_Container.GetContainerItemInfo = function(b, s)
+        if b ~= 6 then return real(b, s) end
+        local it = open and VAULT[s]
+        return it and { itemID = it[1], hyperlink = Link(it[1]), isBound = it[2], stackCount = it[3] or 1 } or nil
+    end
+    I[40], PRICE[40] = { "Copper Bar", 1, 0, "", 10, 7, 7 }, 12
+    local count = C_Item.GetItemCount
+    C_Item.GetItemCount = function() local n = 0
+        for _, t in ipairs({ BAG, VAULT }) do for _, it in pairs(t) do if it[1] == 40 then n = n + it[3] end end end
+        return n end
+    local use = { mine = 20, why = "x", seen = {}, others = { { name = "Bron Vale", n = 20, why = "y" } } }
+    IdiotSuiteButton = { materials = { listeners = {}, For = function(id) return id == 40 and use or nil end } }
+    BAG, VAULT = { { 40, false, 20 }, { 40, false, 20 } }, { { 40, false, 20 }, { 12, true }, { 40, false, 20 } }
+    local function Say(b, s) local v = B.Judge(b, s); return v and v.what or "-" end
+    Fire("BANKFRAME_CLOSED")
+    local shut = Say(0, 1) .. " " .. Say(0, 2)
+    check(Say(6, 1) == "-", "bank: nothing while it is closed")
+    open = true; Fire("BANKFRAME_OPENED")
+    check(shut == "send sell" and Say(0, 1) .. " " .. Say(0, 2) == shut, "bank: opening it doesn't change the bags", shut)
+    check(Say(6, 1) == "keep" and Say(6, 2) == "sell" and Say(6, 3) == "sell", "bank: keeps yours, sells the rest", Say(6, 1) .. Say(6, 2) .. Say(6, 3))
+    has(B.Judge(6, 3).why, "for all 40", "bank: the rest is counted together")
+    VAULT[4] = { 40, false, 5 }; check(Say(6, 4) == "sell", "bank: a stack that came after the count")
+
+    check(widget.update(widget.init(Obj()), { itemLocation = { bagID = 6, slotIndex = 1 } }) == true, "bank: Baganator shows it")
+    check(widget.update(widget.init(Obj()), { itemLocation = { bagID = 15, slotIndex = 1 } }) == false, "bank: not the account's")
+    GameTooltip:SetOwner(buttons[1]); GameTooltip:SetBagItem(6, 2)
+    has(table.concat(GameTooltip._lines, "\n"), "Idiot Gear | Sell to a vendor", "bank: the tooltip says it")
+
+    local cells = {}
+    for i = 1, 5 do local b = Obj(); b.GetBankTabID = function() return 6 end; b.GetContainerSlotID = function() return i end; cells[i] = b end
+    BankPanel = Obj()
+    function BankPanel:GenerateItemSlotsForSelectedTab() end
+    function BankPanel:RefreshAllItemsForSelectedTab() end
+    function BankPanel:EnumerateValidItems() local i = 0; return function() i = i + 1; if cells[i] then return cells[i], true end end end
+    for _, loaded in ipairs({ false, true }) do
+        C_AddOns = { IsAddOnLoaded = function(n) return n == "ItemTree" and loaded end }
+        local n2 = { SET_STAT = "bonus", Print = ns.Print }
+        assert(loadfile("addons/IdiotGear/Hands.lua"))("IdiotGear", n2)
+        assert(loadfile("addons/IdiotGear/Bags.lua"))("IdiotGear", n2)
+        local e2; for _, f in ipairs(frames) do if f._OnEvent then e2 = f end end
+        local from = #frames
+        function methods.SetPoint(s, p) s._point = p end
+        function methods.GetPoint(s) return s._point end
+        e2:_OnEvent("ADDON_LOADED", "IdiotGear"); e2:_OnEvent("PLAYER_ENTERING_WORLD"); Settle()
+        BankPanel:GenerateItemSlotsForSelectedTab(); Settle()
+        local shown, where = 0, nil
+        for i = from + 1, #frames do local f = frames[i]
+            if f.picture and f._shown and f._parent and rawget(f._parent, "GetBankTabID") then shown, where = shown + 1, f._point end
+        end
+        check(shown == 4, "the game's bank: an icon on all but the empty slot", shown)
+        check(where == (loaded and "RIGHT" or "BOTTOMLEFT"), "place with ItemTree: " .. tostring(loaded), where)
+        -- the same in Baganator, which puts it in the corner itself
+        local button = Obj(); local icon = widget.init(button); icon:Hide(); icon:SetPoint("BOTTOMLEFT")
+        local said2 = widget.update(icon, { itemLocation = { bagID = 6, slotIndex = 1 } })
+        check(said2 == not loaded and icon:IsShown() == loaded, "Baganator: with ItemTree the corner stays free for others")
+        check(icon:GetPoint() == (loaded and "RIGHT" or "BOTTOMLEFT"), "Baganator: place with ItemTree: " .. tostring(loaded), icon:GetPoint())
+        icon:SetPoint("TOPLEFT"); widget.update(icon, { itemLocation = { bagID = 6, slotIndex = 1 } })
+        check(icon:GetPoint() == "TOPLEFT", "Baganator: a corner the player picked is left alone")
+        e2._OnEvent = nil
+    end
+    methods.SetPoint, methods.GetPoint, C_AddOns, BankPanel = nil, nil, nil, nil
+    C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots, C_Item.GetItemCount = real, slots, count
+    IdiotSuiteButton, I[40] = nil, nil
 end
 
 -- without the other addons, and while quests are being read
