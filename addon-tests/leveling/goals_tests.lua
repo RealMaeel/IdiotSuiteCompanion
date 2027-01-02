@@ -159,6 +159,61 @@ for _, q in ipairs(G.plan.stays[1].goal.quests) do if q.id == 25 then q25 = q en
 check("a quest from an item says who drops it, and where", q25 and O.Where(q25) == "starts with the Old Note, dropped by Beast 25, inside Deep Hole", q25 and O.Where(q25))
 T.me.level = 14
 
+-- reputation: known from QuestieDB, or noticed at the giver
+do
+  local standing = { [576] = 900 }
+  C_Reputation.GetFactionDataByID = function(id) return standing[id] and { name = "Timbermaw Hold", currentStanding = standing[id] } end
+  T.lib.Enum.factionIDs = { GELKIS_CLAN_CENTAUR = 92 }
+  Q(41, 10, { set = { requiredMinRep = { 576, 3000 } } })
+  Q(42, 10, { set = { requiredMinRep = { 576, 3000 } } })
+  Q(43, 10, { set = { requiredMinRep = { 92, 3000 } } })
+  Q(44, 10, { set = { requiredMaxRep = { 576, 500 } } })
+  Q(45, 40, { level = 20, need = 12, set = { zoneOrSort = 500, requiredMinRep = { 576, 9000 } } })
+  T.npcs[1045].zone, T.npcs[1045].inside = 500, true
+  Q(46, 40, { level = 20, need = 12, after = 45, set = { zoneOrSort = 500 } })
+  T.npcs[1046].zone, T.npcs[1046].inside = 500, true
+  G.Mine().goal, G.base = nil, nil
+  G.Replan() T.Settle()
+  check("quests without the reputation aren't in the route", not G.plan.quests[41] and not G.plan.quests[43] and not G.plan.quests[44])
+  local said = {}
+  for _, l in ipairs(G.LeftOut(G.plan, { zone = 10, stops = {}, to = 14 })) do said[#said + 1] = l[1] .. ": " .. table.concat(l[2], ", ") end
+  said = table.concat(said, "\n")
+  check("the zone says which reputation is missing, and how much", said:find("Need Friendly with Timbermaw Hold (2,100 to go): Quest 41, Quest 42", 1, true)
+    and said:find("Need Friendly with Gelkis Clan Centaur (3,000 to go): Quest 43", 1, true) and not said:find("Quest 44"), said)
+  G.Choose("dungeon", 500) T.Settle()
+  local plan, stay = G.plan, G.plan.stays[1]
+  local by = {}
+  for _, q in ipairs(stay.goal.quests) do by[q.id] = O.State(plan, stay, q) end
+  check("a dungeon quest says it too", by[45] == "needs Honored with Timbermaw Hold (8,100 to go)", by[45])
+  check("and one that comes after it", by[46] == "\"Quest 45\" comes first and needs Honored with Timbermaw Hold (8,100 to go)", by[46])
+  check("the way leaves both out", not (" " .. Way(stay) .. " "):find("%+45") and not Way(stay):find("%+46"), Way(stay))
+  standing[576] = 1200
+  T.Fire("UPDATE_FACTION") T.Settle()
+  check("a bit more reputation changes nothing", G.plan == plan)
+  standing[576] = 3000
+  T.Fire("UPDATE_FACTION") T.Settle()
+  check("enough of it opens the quests", G.plan ~= plan and G.plan.quests[41] and T.said:find("opened 2 quests"), T.said)
+  G.Mine().goal = nil
+  G.Replan() T.Settle()
+
+  local first
+  for _, stop in ipairs(G.plan.stays[1].stops) do first = first or stop.start[1] and stop.start[1].q end
+  UnitGUID = function(u) return u == "npc" and "Creature-0-1-1-1-" .. first.id .. "-0000000001" or "Player-1-1" end
+  local offered = { { questID = first.id } }
+  C_GossipInfo = { GetAvailableQuests = function() return offered end, GetActiveQuests = function() return {} end }
+  local function Routed(id) for _, stop in ipairs(G.plan.stays[1].stops) do for _, a in ipairs(stop.start) do if a.q.id == id then return true end end end return false end
+  T.Fire("GOSSIP_SHOW") T.Settle()
+  check("a quest that is offered stays", Routed(first.id))
+  offered = {}
+  T.Fire("GOSSIP_SHOW") T.Settle()
+  check("one the giver doesn't offer is left out, and it says so", not Routed(first.id) and T.said:find(first.name .. " isn't offered to you here yet", 1, true), T.said)
+  offered = { { questID = first.id } }
+  T.Fire("GOSSIP_SHOW") T.Settle()
+  check("it's back as soon as it is offered", Routed(first.id))
+  UnitGUID, C_GossipInfo = function() return "Player-1-1" end, nil
+  for id = 41, 46 do T.quests[id] = nil end
+end
+
 -- after an update that only had a /reload, the new file isn't there: all as before
 ns.Goals, G.plan = nil, nil
 G.Mine().goal = { show = "important", key = "all" }

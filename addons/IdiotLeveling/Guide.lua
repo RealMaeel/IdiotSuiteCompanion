@@ -379,14 +379,20 @@ end
 
 -- Why quests of a zone aren't in the route: { { text, { quest, ... } }, ... }
 local OUT = { { "skipped", "You skipped" }, { "hard", "Too hard at this level, you said" }, { "buffs", "Fine with world buffs, you said" }, { "long", "Take too long, you said" }, { "where", "Not where the guide thought, you said" },
-              { "learned", "You dropped them before" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
+              { "learned", "You dropped them before" }, { "refused", "Not offered to you when you were there (reputation or another quest may be missing)" }, { "rep", "Need reputation" }, { "after", "Open after other quests" }, { "later", "Too high for you now" },
               { "handin", "Ready to hand in, when you're in that zone" }, { "away", "Lead to another zone" }, { "slow", "Slower than killing mobs" }, { "low", "Too low, hardly any XP" },
               { "item", "Start from an item a mob may drop" }, { "odd", "Need things to buy, make or find" }, { "group", "Only with a group" } }
 function G.LeftOut(plan, stay)
     local by, out = ns.Route.LeftOut(plan, stay), {}
     for _, o in ipairs(OUT) do
         local list = by[o[1]]
-        if list then
+        if list and o[1] == "rep" then                                  -- a line for each reputation
+            local at = {}
+            for _, q in ipairs(list) do
+                if not at[q.lacks] then at[q.lacks] = {}; out[#out + 1] = { "Need " .. q.lacks, at[q.lacks] } end
+                table.insert(at[q.lacks], q.name)
+            end
+        elseif list then
             local names = {}
             for i, q in ipairs(list) do names[i] = q.name .. (o[1] == "handin" and " (" .. G.ZoneName(q.finish[1].zone) .. ")" or o[1] == "later" and (" (from level %d)"):format(q.fromLevel)
                 or (o[1] == "hard" or o[1] == "buffs") and q.back and (" (from level %d)"):format(q.back) or "") end
@@ -722,10 +728,11 @@ function G.ClassPage(page)
     Add(c.always, out.always)
     table.sort(out.later, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
     for _, n in ipairs(spec.notes) do if level >= n[1] - 1 then out.notes[#out.notes + 1] = n[2] end end
-    local ok, ranks = pcall(ns.Talents.Ranks)
+    local ok, ranks, _, tree = pcall(ns.Talents.Ranks)
     out.ranks = ok and ranks or nil
     if out.ranks then
         out.talents = ns.Talents.Next(class, spec.talents, out.ranks, 14)
+        if level >= ns.Route.MAX and ns.Talents.Free(nil, tree) == 0 then out.talents = {} end     -- no more points to come
     else
         out.talents = ns.Talents.Next(class, spec.talents, {}, 51)          -- unknown: the whole order
         for i = #out.talents, 1, -1 do if out.talents[i].level <= level then table.remove(out.talents, i) end end
@@ -754,4 +761,83 @@ ns.On("QUEST_TURNED_IN", function()
     Working()
     if G.plan and G.On() and ns.Route.HereZone(G.plan) == G.Mine().zone then G.Mine().started = true end
 end)
+-- Reputation that was missing and is there now, or the other way round: the quests are gone through again
+local asked = false
+local function Reputation()
+    asked = false
+    local plan, lib = G.plan, ns.lib
+    if not plan or not lib or not G.On() then return end
+    if G.busy then return G.RepSoon() end
+    local open, changed = 0, false
+    for id, was in pairs(plan.repOf or {}) do
+        local lacks = ns.Lacks(lib, id) ~= nil
+        if lacks ~= was then
+            plan.repOf[id], changed = lacks, true
+            if was then for _, r in ipairs(plan.rep) do if r == id then open = open + 1 end end end
+        end
+    end
+    if not changed then return end
+    if open > 0 then ns.Print(("your reputation opened %d quest%s the guide can use."):format(open, open == 1 and "" or "s")) end
+    G.refused = {}
+    if G.base then G.base.stale = true end
+    G.Replan()
+end
+function G.RepSoon()
+    if asked or not G.plan then return end
+    asked = true
+    C_Timer.After(3, Reputation)
+end
+ns.On("UPDATE_FACTION", G.RepSoon)
+
+-- Someone the route goes to was talked to, and doesn't offer the quest: QuestieDB doesn't know every reputation or condition.
+-- The route goes on without it until the next level or a change in reputation.
+G.refused = {}
+local handed = -99         -- a follow-up can take a moment after a hand-in
+ns.On("QUEST_TURNED_IN", function() handed = GetTime() end)
+ns.On("QUEST_ACCEPTED", function(...) G.refused[select("#", ...) > 0 and select(select("#", ...), ...) or 0] = nil end)
+local function Talked(offered)
+    if GetTime() - handed < 10 then return end
+    local npc, plan = ns.NpcIdFromGUID(ns.Read(UnitGUID, "npc")), G.plan
+    local stay = plan and plan.stays and plan.stays[1]
+    if not npc or not stay or not G.On() or not ns.lib then return end
+    local names, back, seen = {}, false, {}
+    for id in pairs(offered) do if G.refused[id] then G.refused[id] = nil; back = true end end
+    for _, stop in ipairs(stay.stops) do
+        for _, a in ipairs(stop.start) do
+            local q, here = a.q, false
+            for _, who in ipairs((ns.lib.Quest.startedBy(q.id) or {})[1] or {}) do here = here or who == npc end
+            if here and not seen[q.id] and not offered[q.id] and not G.refused[q.id] and q.need <= UnitLevel("player") and not C_QuestLog.IsOnQuest(q.id)
+                and not C_QuestLog.IsQuestFlaggedCompleted(q.id) and not ns.Earlier(ns.lib, q.id) then
+                seen[q.id], G.refused[q.id] = true, true
+                names[#names + 1] = q.name
+            end
+        end
+    end
+    if #names > 0 then
+        ns.Print(("%s isn't offered to you here yet. It may take reputation or another quest first, so the route goes on without it."):format(table.concat(names, ", ")))
+    end
+    if #names > 0 or back then G.Replan() end
+end
+ns.On("GOSSIP_SHOW", function()
+    local I, offered = C_GossipInfo, {}
+    if not (I and I.GetAvailableQuests and I.GetActiveQuests) then return end
+    for _, get in ipairs({ I.GetAvailableQuests, I.GetActiveQuests }) do
+        local list = ns.Read(get)
+        if type(list) ~= "table" then return end                        -- it doesn't say: nothing to conclude
+        for _, q in ipairs(list) do if q.questID then offered[q.questID] = true end end
+    end
+    Talked(offered)
+end)
+ns.On("QUEST_GREETING", function()
+    if not (GetNumAvailableQuests and GetAvailableQuestInfo and GetNumActiveQuests and GetActiveQuestID) then return end
+    local offered = {}
+    for i = 1, GetNumAvailableQuests() do
+        local id = select(5, GetAvailableQuestInfo(i))
+        if not id then return end
+        offered[id] = true
+    end
+    for i = 1, GetNumActiveQuests() do offered[GetActiveQuestID(i) or 0] = true end
+    Talked(offered)
+end)
+ns.On("PLAYER_LEVEL_UP", function() G.refused = {} end)
 ns.On("PLAYER_LEVEL_UP", function() if G.plan and G.On() then C_Timer.After(2, function() G.Replan() end) end end)

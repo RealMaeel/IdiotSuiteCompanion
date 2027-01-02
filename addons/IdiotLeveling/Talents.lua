@@ -32,6 +32,14 @@ function T.Ranks(config)
     return ranks, nodes, info.treeIDs[1]
 end
 
+-- Points not spent yet, or nil while the game can't say. config and tree as Ranks takes and gives them
+function T.Free(config, tree)
+    config = config or C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+    if not (config and tree and C_Traits.GetTreeCurrencyInfo) then return nil end
+    local money = C_Traits.GetTreeCurrencyInfo(config, tree, false)
+    return money and money[1] and money[1].quantity or nil
+end
+
 -- points per tree: { 5, 0, 12 }
 function T.Points(class, ranks)
     local out = { 0, 0, 0 }
@@ -54,7 +62,10 @@ function T.Find(class, tree, name)
     for i, t in ipairs(ns.TREES[class][tree]) do if t[6] == name then return t, i end end
 end
 
--- The points still to take, in order: { { talent, tree, rank (after taking it), level } }. A point spent somewhere
+-- How many points there are at a level, the highest one if none is given
+function T.Total(level) return math.max(math.min(level or ns.Route.MAX, ns.Route.MAX) - T.FIRST + 1, 0) end
+
+-- The points still to take, in order, up to the highest level: { { talent, tree, rank (after taking it), level } }. A point spent somewhere
 -- else is counted, and one the game doesn't allow yet waits, so the list stays right for a character that did it differently.
 function T.Next(class, order, ranks, count)
     local spent, planned, left, out, have = 0, {}, {}, {}, {}
@@ -72,7 +83,7 @@ function T.Next(class, order, ranks, count)
         local before = p.talent[5] and ns.TREES[class][p.tree][p.talent[5]]
         return points[p.tree] >= (p.talent[3] - 1) * 5 and (not before or (have[before] or ranks[before[1]] or 0) >= before[2])
     end
-    while #left > 0 and #out < (count or 99) do
+    while #left > 0 and #out < (count or 99) and spent < T.Total() do
         local at = 1
         for i, p in ipairs(left) do if Allowed(p) then at = i break end end
         local p = table.remove(left, at)
@@ -165,14 +176,18 @@ function T.Mark()
     for i, n in ipairs(T.Points(class, ranks)) do if n > most then most, main = n, i end end
     local key = ns.Guide.Mine()[save]
     if not c[key] then key = c.pages[main] or c.order[1] end
-    local money = C_Traits.GetTreeCurrencyInfo and C_Traits.GetTreeCurrencyInfo(config, tree, false)
-    local free = money and money[1] and money[1].quantity or 0
+    local free = T.Free(config, tree)
+    local full = free == 0 and UnitLevel("player") >= ns.Route.MAX       -- no more points to come
+    free = free or 0
     local list = T.Next(class, c[key].talents, ranks, math.max(free, 1))
     local b = Bar(f)
     b.class, b.key, b.save = c, key, save
     b.pick:SetText("Guide: " .. c[key].name)
     b:Show()
-    if #list == 0 then b.text:SetText("Every talent of this guide is taken.") return end
+    if full or #list == 0 then
+        b.text:SetText(full and "All your talent points are spent." or "Every talent of this guide is taken.")
+        return
+    end
 
     local order, say = {}, {}
     for _, p in ipairs(list) do

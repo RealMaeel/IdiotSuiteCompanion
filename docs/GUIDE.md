@@ -145,6 +145,8 @@ The route starts from where you stand and follows you: quests you come past on t
 
 **Not in this route, and why**, under a zone's stops, names the quests the guide left out and the reason: too low, too high for now, slower than killing mobs, only with a group, starts from an item a mob may drop, and so on. Errands to another zone are taken along when you're next to the quest giver. Click a line that ends in "and 4 more" to see all of them.
 
+**Quests that need reputation** stay out of the route until you have it. *Not in this route, and why* says which reputation and how much is missing, such as "Need Friendly with Timbermaw Hold (2,100 to go)", and the lists of dungeon and important quests say it too. When you get there, the quests join by themselves. If someone doesn't offer you a quest the guide sent you for, it tells you and goes on without it.
+
 **What to buy first.** Some quests only need items you can buy. Zones that have them say **Buy first** in the route, and the zone's page starts with the items. **Open shopping list** shows the full list for that zone. The next-stop box has a **To buy** button as long as something is missing.
 
 **Quests for a group** aren't in the route by themselves. When you're at someone who gives one, and the route goes to that place anyway, the box says "With a group, also take ...". Take it, and it joins the route.

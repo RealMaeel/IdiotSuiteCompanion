@@ -168,7 +168,7 @@ local function Count()
 end
 
 -- not in the route, but not left out either: what just opened, or is only on its way to being handed in
-local USUAL = { after = true, handin = true, later = true }
+local USUAL = { refused = true, after = true, handin = true, later = true }
 
 local function Accepted(...)
     local n, plan = select("#", ...), Plan()
@@ -366,6 +366,7 @@ function L.Apply(plan)
     plan.me.usualPace = plan.me.usualPace or plan.me.pace
     plan.me.pace = plan.me.usualPace * (L.Pace() or 1)
     plan.slack = slow >= L.SLOW_DONE and L.SLACK or nil
+    for id in pairs(ns.Guide.refused or {}) do if plan.quests[id] then plan.quests[id].aside = plan.quests[id].aside or "refused" end end
 end
 
 ---------------------------------------------------------------------------------------------- what the player says

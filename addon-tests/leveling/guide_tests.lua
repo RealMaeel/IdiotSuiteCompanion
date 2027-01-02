@@ -306,6 +306,23 @@ do
   check("without a point it shows the next one and its level", got == "Level 15" and bar.text.text == "Next, at level 15: Conviction", got .. bar.text.text)
   got = Open({ [Def(3, "Benediction")] = 2, [Def(1, "Divine Strength")] = 5 }, 5)
   check("nothing is marked that the game doesn't allow yet", got == "Take 2|Take 3", got)
+  do                                                                     -- level 60: 51 points, no 61 to come
+    local all, other = {}, { [Def(2, "Divine Intellect")] = 5, [Def(1, "Divine Strength")] = 5 }
+    for _, p in ipairs(ns.Talents.Next("PALADIN", ns.CLASSES.PALADIN.retribution.talents, {}, 99)) do all[#all + 1] = p.level end
+    check("no point comes after the one at level 60", #all == 51 and all[51] == 60, #all .. " " .. all[#all])
+    local n = 10
+    for _, t in ipairs(ns.TREES.PALADIN[2]) do if not other[t[1]] and n < 51 then other[t[1]] = math.min(t[2], 51 - n); n = n + other[t[1]] end end
+    for _, t in ipairs(ns.TREES.PALADIN[1]) do if not other[t[1]] and n < 51 then other[t[1]] = math.min(t[2], 51 - n); n = n + other[t[1]] end end
+    local was = T.me.level
+    T.me.level = 60
+    got, bar = Open(other, 0)
+    check("with other talents at 60, nothing is marked for 61", got == "" and bar.text.text == "All your talent points are spent.", got .. bar.text.text)
+    check("nor on the class page", #G.ClassPage().talents == 0)
+    got = Open({ [Def(3, "Benediction")] = 3 }, 48)
+    check("points left over at 60 are still marked", got:find("Take"), got)
+    T.me.level = was
+  end
+  got = Open({ [Def(3, "Benediction")] = 2, [Def(1, "Divine Strength")] = 5 }, 5)
   bar.pick.scripts.OnClick(bar.pick)
   got, bar = Marks()
   check("a click changes the build, here and in the guide", bar.pick.text == "Guide: Protection" and G.Mine().page == "protection")

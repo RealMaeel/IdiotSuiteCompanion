@@ -192,9 +192,9 @@ local function Quest(plan, id)
     return plan.more[id] or nil
 end
 
--- can this character ever do it? At any level, so nothing is too low
+-- can this character ever do it? At any level and reputation, so nothing is too low
 local function Ours(plan, id)
-    plan.wide = plan.wide or setmetatable({ trivial = 99 }, { __index = plan.me })
+    plan.wide = plan.wide or setmetatable({ trivial = 99, anyRep = true }, { __index = plan.me })
     local fits, note = ns.Fits(ns.lib, id, plan.wide, 99)
     return fits and not note and Quest(plan, id) ~= nil
 end
@@ -202,6 +202,11 @@ end
 -- What has to be done before a quest, first things first: { quest, ... }, or nil and what stands in the way
 local function Before(plan, q, out, seen, deep)
     if deep > 40 then return nil, "its chain is too long to follow" end
+    local rep = ns.LacksText(ns.lib, q.id)
+    if rep then return nil, deep > 1 and ("\"%s\" comes first and needs %s"):format(q.name, rep) or "needs " .. rep end
+    if ns.Guide.refused and ns.Guide.refused[q.id] then
+        return nil, deep > 1 and ("\"%s\" comes first, and its giver doesn't offer it to you yet"):format(q.name) or "its giver doesn't offer it to you yet"
+    end
     local function Add(id)
         id = math.abs(id)
         if Done(id) or seen[id] then return true end

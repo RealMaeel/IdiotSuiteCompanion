@@ -49,6 +49,36 @@ local function Standing(lib, faction)
     return ok and start or 0
 end
 
+-- The reputation a quest asks for that isn't there: faction, how much it has to be, how much it is, and true if it's too much already
+function ns.Lacks(lib, id)
+    local rep = lib.Quest.requiredMinRep(id)
+    local have = rep and Standing(lib, rep[1])
+    if rep and have < rep[2] then return rep[1], rep[2], have end
+    rep = lib.Quest.requiredMaxRep(id)
+    have = rep and Standing(lib, rep[1])
+    if rep and have >= rep[2] then return rep[1], rep[2], have, true end
+end
+
+local TIERS = { [-42000] = { 1, "Hated" }, [-6000] = { 2, "Hostile" }, [-3000] = { 3, "Unfriendly" }, [0] = { 4, "Neutral" }, [3000] = { 5, "Friendly" },
+                [9000] = { 6, "Honored" }, [21000] = { 7, "Revered" }, [42000] = { 8, "Exalted" } }
+local function Number(n) return (tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")) end
+function ns.FactionName(lib, faction)
+    local data = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(faction)
+    if data and data.name and data.name ~= "" then return data.name end
+    for key, id in pairs(lib.Enum and lib.Enum.factionIDs or {}) do     -- one the character hasn't met
+        if id == faction then return (tostring(key):lower():gsub("_", " "):gsub("(%a)(%a*)", function(a, b) return a:upper() .. b end):gsub(" Of ", " of "):gsub(" And ", " and ")) end
+    end
+    return "a faction"
+end
+-- "Friendly with Timbermaw Hold (2,100 to go)", or nil when nothing is missing
+function ns.LacksText(lib, id)
+    local faction, need, have, most = ns.Lacks(lib, id)
+    if not faction or most then return nil end
+    local tier = TIERS[need]
+    local name = tier and (_G["FACTION_STANDING_LABEL" .. tier[1]] or tier[2]) or "more reputation"
+    return ("%s with %s (%s to go)"):format(name, ns.FactionName(lib, faction), Number(need - have))
+end
+
 function ns.Character(lib)
     local _, _, classID = UnitClass("player")
     local _, _, raceID = UnitRace("player")
@@ -82,7 +112,9 @@ local function Earlier(lib, id)
     end
 end
 
--- Fits the character? Returns true and an optional note, or false.
+ns.Earlier = Earlier
+
+-- Fits the character? Returns true and an optional note, or false. me.anyRep: also when only reputation is missing.
 function ns.Fits(lib, id, me, ahead)
     local Q = lib.Quest
     if Active(id) and not Done(id) then return true end                                     -- in the log is in the log, however it got there
@@ -101,10 +133,8 @@ function ns.Fits(lib, id, me, ahead)
     end
     local nextInChain = Q.nextQuestInChain(id) or 0
     if nextInChain ~= 0 and (Done(nextInChain) or Active(nextInChain)) then return false end
-    local rep = Q.requiredMinRep(id)
-    if rep and Standing(lib, rep[1]) < rep[2] then return false end
-    rep = Q.requiredMaxRep(id)
-    if rep and Standing(lib, rep[1]) >= rep[2] then return false end
+    local faction, _, _, most = ns.Lacks(lib, id)
+    if faction and (most or not me.anyRep) then return false end
     if (Q.requiredSpecialization(id) or 0) > 0 or (Q.requiredSpell(id) or 0) > 0 then return false end
     local skill, note = Q.requiredSkill(id), nil
     if skill then

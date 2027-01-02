@@ -241,6 +241,11 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Each says what it is for (`O.Gives`): the game's own reward spells once it has loaded the quest, else a short list written by hand (`O.TEACHES`,
   `O.LEADS`, by ID, so names come in the player's language), then QuestieDB's reward items. Quests before it say what they teach or lead to.
   Spells the character already has aren't named, and when nothing is known it says so.
+- **Reputation in the leveling guide** (`ns.Lacks`): the reputation a quest asks for comes from QuestieDB, the character's standing from the game.
+  Quests without it are not routed but named with what is missing: under the zone, and in the dungeon and important lists (also for quests that
+  come after one). `UPDATE_FACTION` brings them in, or takes them out when reputation is lost. Where QuestieDB doesn't know a condition, the giver does:
+  a quest the route goes to that isn't in the giver's list is set aside until the next level or change in reputation (`G.refused`, not saved).
+- **Level 60 is the last one** (`ns.Route.MAX`): no talent is listed or marked for a level after it; with all points spent the talent window says so.
 - **Group quests in the leveling guide**: left out until the player takes one; from then on it's routed like the others and marked "bring a group"
   (not in a dungeon, and only up to a level above the character). The box names one at its giver when its place is on the route (`R.Also`).
 - **Trips and quest log in the leveling guide** (`Route.lua`: `Trip`, `Away`, `Start`): a quest that is ready to be handed in elsewhere

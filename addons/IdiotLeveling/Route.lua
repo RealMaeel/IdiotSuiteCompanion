@@ -1084,7 +1084,7 @@ function R.LeftOut(plan, stay)
         local gone = s.done[q.id] or inside[q.id] or not s.log[q.id] and not InZone(q.start, zone)
         for _, other in ipairs(q.exclusive or {}) do gone = gone or s.done[other] or s.log[other] or inside[other] end
         if not gone then
-            q.fromLevel = math.max(q.need, q.level - plan.me.above)
+            q.fromLevel = math.max(q.need, math.min(q.level - plan.me.above, R.MAX))
             local here = InZone(q.finish, zone)
             for _, w in ipairs(q.work) do here = here and (#w.spots == 0 or InZone(w.spots, zone)) end
             if plan.skip and plan.skip[q.id] then Add("skipped", q)
@@ -1103,6 +1103,15 @@ function R.LeftOut(plan, stay)
     end
     for _, q in ipairs(ready) do if not inside[q.id] then Add("handin", q) end end
     -- those too low for the character aren't in the plan at all: read them when they are asked for
+    plan.repRead = plan.repRead or {}
+    for _, id in ipairs(plan.rep or {}) do                              -- nor are those that ask for a reputation you don't have
+        if plan.repRead[id] == nil then plan.repRead[id] = Read(ns.lib, plan.me, id) or false end
+        local q = plan.repRead[id]
+        if q and InZone(q.start, zone) and not (s.done[id] or s.log[id]) then
+            q.lacks = ns.LacksText(ns.lib, id)
+            if q.lacks then Add("rep", q) end
+        end
+    end
     plan.lowRead, plan.itemRead = plan.lowRead or {}, plan.itemRead or {}
     if not plan.lowRead[zone] then
         local list, found = {}, {}
@@ -1312,7 +1321,8 @@ function R.Gather(lib, breathe)
     R.xpScale = need and need > 0 and base and need / base or 1
     ns.Rewards.Index(lib, breathe)
     Masters(lib, breathe)
-    local plan = { me = me, quests = {}, byZone = {}, waiting = 0, low = {}, items = {} }
+    local plan = { me = me, quests = {}, byZone = {}, waiting = 0, low = {}, items = {}, rep = {}, repOf = {} }
+    local anyRep = setmetatable({ anyRep = true }, { __index = me })
     local low = setmetatable({ trivial = 99 }, { __index = me })
     local xp = lib.Support.Get("QuestXP")
     xp = xp and xp.db or {}
@@ -1347,6 +1357,13 @@ function R.Gather(lib, breathe)
         if not fits and not gone(id) then
             local level = lib.Quest.questLevel(id) or 0
             if level > 0 and level < me.level - me.trivial and ns.Fits(lib, id, low, R.AHEAD) then plan.low[#plan.low + 1] = id end
+        end
+        if not gone(id) and (lib.Quest.requiredMinRep(id) or lib.Quest.requiredMaxRep(id)) then
+            plan.repOf[id] = ns.Lacks(lib, id) ~= nil                   -- to notice when that changes
+            if not fits then
+                local only, other = ns.Fits(lib, id, anyRep, R.AHEAD)
+                if only and not other then plan.rep[#plan.rep + 1] = id end
+            end
         end
         local q = fits and not note and Read(lib, me, id)
         if fits and not note and not q then

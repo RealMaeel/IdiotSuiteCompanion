@@ -163,6 +163,8 @@ function T.Load()
   ns.NotifySoon = ns.Notify
   ns.On = function(e, fn) on[e] = on[e] or {}; table.insert(on[e], fn) end
   ns.Print = function(t) T.said = t end
+  ns.Read = function(fn, ...) return fn and fn(...) end
+  ns.NpcIdFromGUID = function(guid) return tonumber(type(guid) == "string" and guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) end
   ns.Library = function() if T.lib then ns.lib = T.lib end return T.lib, "missing" end
   T.ns = ns
   T.Fire = function(e, ...) for _, fn in ipairs(on[e] or {}) do fn(...) end end
