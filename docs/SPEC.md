@@ -239,6 +239,13 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
 - **Order of the stops** (`Route.lua`: `Stay`, `BestStay`): each step weighs distance, how much is to do there and whether handing in now means
   coming back once more. The zone being quested in is gone through with several weightings (`R.WAYS`) and the best XP for the time wins. Zones are
   compared with the first weighting only. Replays of eight characters: 12% less walking, 4% less time than without it.
+- **Where quest items come from** (`Sources.lua`): for each item a quest still misses, the best way to get it, and one more: mob, object, vendor,
+  container, or the quest that rewards it with what that one takes, all read from QuestieDB at run time (never copied). Preferred are the
+  quest's own zone, normal mobs and higher drop rates. Who of the player's characters can make it comes from Idiot Professions
+  (`IdiotSuiteButton.makers`, `ns.WhoMakes` in `Make.lua`). Disenchanting, fishing and battleground items are a short list by hand. Without any
+  source it says so, and names who to talk to when the objective is a talk. Items without a source are learned from looting and from
+  talking to someone (`IdiotPrepDB.found`). Shown on the tooltips of the quest log, the tracker and the item, in the guide window, and in the
+  next-stop box only for where the player is or the quest they follow. Quests are looked up one per frame.
 - **Important and dungeon quests in the leveling guide** (`Goals.lua`): one list in the guide window chooses what the route is for: leveling
   (the default), important quests, or one dungeon. Important are class quests (QuestieDB's class sort), mounts (by their text) and keys (what
   each opens is written in `O.OPENS`). A dungeon's quests are those sorted under it, or with something that can only be done inside. `O.Before`

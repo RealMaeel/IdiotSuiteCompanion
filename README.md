@@ -12,7 +12,7 @@ Five free addons for **World of Warcraft: Forever**, and a Windows app that make
 
 | Addon | What it does | Open it with |
 |---|---|---|
-| **Idiot Leveling** | A leveling guide in the game: which zone to quest in next, the next stop with an arrow to it, and what to buy before you go. Also routes for class quests, mounts, keys and dungeon quests. Marks the next talent in the game's own talent window, and the mobs your quests still need. | `/ilevel guide` |
+| **Idiot Leveling** | A leveling guide in the game: which zone to quest in next, the next stop with an arrow to it, and what to buy before you go. Shows where the items of your quests come from. Also routes for class quests, mounts, keys and dungeon quests. Marks the next talent in the game's own talent window, and the mobs your quests still need. | `/ilevel guide` |
 | **Idiot Professions** | The cheapest or fastest route to 300 for a profession, with one shopping list for all of it. Shows which of your characters or which vendor has the materials you're missing, and which gear you can craft that beats what you wear. | `/iprof` |
 | **Idiot Gear** | Stat weights worked out for your own gear and talents, shown in Pawn, and a list of what to get next. Says whether a two-hander or a one-hander with an off-hand is better. Small icons in your bags say what to sell, auction, keep or send to another character. | `/igear` |
 | **Idiot Combat** | Bars for which spells can reach your target, and crowd control bars you click to cast again. Reminders for missing buffs. HP and mana numbers on the target frame, with icons for what a mob resists and the dangerous things it does. | `/icrange` (range)<br>`/icmob` (mobs) |
@@ -69,7 +69,7 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 - Healer and tank specs aren't simulated yet. They get the recommended gear list without damage numbers.
 - Some play tips are for mages only so far, and tips read English spell names.
-- The suite is new and changes often. Little tested in the game so far: the profession guide and shopping plans, craftable upgrades, comparing one hand with two, selling tips in your bags, reputation notes and your own talent order in the leveling guide, the danger warning and ENRAGED alert, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
+- The suite is new and changes often. Little tested in the game so far: the profession guide and shopping plans, craftable upgrades, comparing one hand with two, selling tips in your bags, reputation notes and your own talent order in the leveling guide, where quest items come from, the danger warning and ENRAGED alert, and unused potions in death recaps. If one misbehaves, please [report it](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
 
 ## More
 

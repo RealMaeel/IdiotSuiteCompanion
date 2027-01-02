@@ -64,6 +64,7 @@ CreateFrame = function(_, name) local f = Obj(); if name then _G[name] = f end; 
 UIParent, GameTooltip, DEFAULT_CHAT_FRAME = Obj(), Obj(), Obj()
 UISpecialFrames, SlashCmdList, tinsert = {}, {}, table.insert
 time = os.time
+InCombatLockdown = function() return false end
 
 local later, clock = {}, 0
 C_Timer = { After = function(_, fn) later[#later + 1] = fn end, NewTicker = function(_, fn) T.tick = fn end }
@@ -168,7 +169,7 @@ function T.Load()
   ns.Library = function() if T.lib then ns.lib = T.lib end return T.lib, "missing" end
   T.ns = ns
   T.Fire = function(e, ...) for _, fn in ipairs(on[e] or {}) do fn(...) end end
-  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "Goals", "GuidePicks", "GuideFixes", "GuideTalents", "Guide", "Learn", "Window", "GuideWindow" }) do
+  for _, f in ipairs({ "IdiotSuiteStyle", "Quests", "TalentTrees", "Talents", "Classes", "Rewards", "Route", "Goals", "Sources", "GuidePicks", "GuideFixes", "GuideTalents", "Guide", "Learn", "Window", "GuideWindow" }) do
     assert(loadfile(DIR .. f .. ".lua"))("IdiotLeveling", ns)
   end
   return ns

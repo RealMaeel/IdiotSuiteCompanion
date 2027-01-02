@@ -198,6 +198,28 @@ local function Stops(stay, first, Add)
     end
 end
 
+-- the items a quest asks for and where each comes from, as rows with the item's own tooltip
+local function ItemLines(quest, Add)
+    for _, l in ipairs(ns.Sources and ns.Sources.Lines(quest) or {}) do
+        local T, text = IdiotSuiteStyle.text, l.text
+        for _, m in ipairs(l.more) do text = text .. "\n" .. T.dim .. m .. "|r" end
+        Add(text, { item = l.item })
+    end
+end
+
+-- quests in the log that wait for items the route doesn't get
+local function MissingItems(stay, Add)
+    local routed, head = {}, false
+    for _, stop in ipairs(stay.stops) do for _, a in ipairs(stop.work) do routed[a.q.id] = true end end
+    for _, q in ipairs(ns.Sources and ns.Sources.Log() or {}) do
+        if not routed[q.id] then
+            if not head then head = true; Add("Items for quests in your log", { head = true }) end
+            Add(q.name .. " needs:")
+            ItemLines(q.id, Add)
+        end
+    end
+end
+
 local function StayDetail(plan, stay)
     local T, out = IdiotSuiteStyle.text, {}
     local function Add(text, more)
@@ -227,6 +249,7 @@ local function StayDetail(plan, stay)
     if #stay.stops > 0 then
         Stops(stay, first, Add)
     end
+    if first then MissingItems(stay, Add) end
     if (first or win.chosen:find("^zone")) and not stay.grind then
         local left = G.LeftOut(plan, stay)
         if #left > 0 then Add("Not in this route, and why", { head = true }) end
@@ -346,6 +369,7 @@ local function GoalDetail(plan, stay)
         end
         Add(("%s%s\n%s%s|r"):format(sign, q.name, T.dim, text), { side = q.level > 0 and "level " .. q.level or nil, dim = how == "done",
             selected = to and G.Mine().arrow and to == G.Target(), click = to and function() G.PointTo(to) end or nil })
+        if how ~= "done" then ItemLines(q.id, Add) end
     end
     if #stay.stops > 0 then Stops(stay, true, Add) end
     return out

@@ -53,7 +53,7 @@ do
   C_UnitAuras = { GetAuraDataByIndex = function(_, i) return auras[i] end }
   Accept(43); T.Fire("PLAYER_REGEN_DISABLED")
   auras = {}; InCombatLockdown = function() return true end
-  Hit(43, 1); InCombatLockdown = nil; Hit(43, 2); Finish(43, 900)
+  Hit(43, 1); InCombatLockdown = function() return false end; Hit(43, 2); Finish(43, 900)
   check("done alone with a world buff is noted as that", L.Mine()[43].alone == "buffed", L.Mine()[43].alone)
   who, T.done = "Player-1-20", {}; Plan()
   check("your others don't get that one", Why(43) == "group" and InRoute(40))
@@ -277,7 +277,7 @@ do
   InCombatLockdown = function() return true end
   Buffs()
   check("nothing changes in combat", Line(4, "work"))
-  InCombatLockdown = nil
+  InCombatLockdown = function() return false end
   T.Fire("PLAYER_REGEN_ENABLED"); T.Settle()
   check("the buff is gone: out again", Why(4) == "buffs")
   Buffs({ name = "In another language", spellId = 16609, expirationTime = now + 60 })

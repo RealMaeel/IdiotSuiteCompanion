@@ -22,7 +22,7 @@ DOCS = {
              "depth": {"chars": 2, "setThresholds": 2, "bagAdvice": {"": 2, "marks": 3, "chars": 3}}},
     "leveling": {"addon": "IdiotLeveling", "var": "IdiotPrepDB", "out": "IdiotLeveling_Synced",
                  "skip": ("windowSizes", "notes", "learnTally"), "skip_deep": {"guides": ("x", "y", "options")},
-                 "depth": {"off": 2, "marks": 2, "guides": {"": 3, "skip": 4},
+                 "depth": {"off": 2, "marks": 2, "found": 3, "guides": {"": 3, "skip": 4},
                            # each thing learned about a quest by itself, so what two computers found out adds up
                            "learn": {"": 4, "spots": 5, "did": 5, "bad": 6}}},
     "professions": {"addon": "IdiotProfessions", "var": "IdiotStashDB", "out": "IdiotProfessions_Synced",

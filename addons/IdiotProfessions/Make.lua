@@ -78,6 +78,34 @@ local function Makers(ctx, item)
     return out
 end
 
+-- For Idiot Leveling, which says where a quest's items come from: who of your characters can make it and with what.
+-- { mine, names = {...}, maybe = {...}, line = the profession, skill }, or nil if no profession makes it
+local LINES = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking",
+                [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting" }
+function ns.WhoMakes(item)
+    local recipes, me = Recipes(item), UnitGUID("player")
+    if #recipes == 0 or not IdiotStashDB then return nil end
+    local out, had, ctx = { names = {}, maybe = {} }, {}, { me = me, world = ns.NewWorld() }
+    local realm, faction = GetRealmName(), (UnitFactionGroup("player"))
+    for _, x in ipairs(recipes) do
+        local skill = select(2, ns.RecipeFacts(x.r.id))
+        local better = not out.line or skill and out.skill and skill < out.skill
+        for guid, c in pairs(IdiotStashDB.chars) do
+            local can = c.realm == realm and c.faction == faction and (guid == me or not Bound(item)) and Can(ctx, guid, c, x.line, x.r)
+            if can then
+                if can == true and guid == me then out.mine = true end
+                local key = tostring(can) .. guid
+                if not had[key] then had[key] = true; table.insert(can == true and out.names or out.maybe, c.name or "?") end
+            end
+        end
+        if better then out.line, out.skill = LINES[x.line], skill end
+    end
+    table.sort(out.names)
+    table.sort(out.maybe)
+    return out
+end
+if IdiotSuiteButton then IdiotSuiteButton.makers = ns.WhoMakes end
+
 ---------------------------------------------------------------------------------------------- what it costs
 
 -- One calculation. left(item): how many all your characters still have to spare; owner: who it's for, and makes it

@@ -170,6 +170,7 @@ SPELLS = {}
 
 local ns = {}
 time, GetTime = time or os.time, GetTime or os.clock
+IdiotSuiteButton = {}
 for _, file in ipairs({ "IdiotSuiteStyle", "IdiotSuiteSynced", "Core", "Vendors", "RecipeData", "Learn", "SkillData", "Route", "Skillups", "Recipe", "Mail", "Make", "Plan", "Guide", "Upgrades", "Strip",
                         "Window" }) do
   assert(loadfile(DIR .. "/" .. file .. ".lua"))("IdiotProfessions", ns)
@@ -182,6 +183,7 @@ ns.SkillData[999] = { [901] = "51 1 260 270 280 50:2", [902] = "60 1 300 310 320
 ns.Tiers[999] = { { name = "Artisan", skill = 200, level = 35, spell = 3909, cost = 50000, max = 300 } }
 local ev = frames[1]
 local saidOff
+local madeBy = IdiotSuiteButton.makers
 IdiotSuiteButton = { SayOff = function(n) saidOff = n end }
 local function Fire(e, a) ev:_OnEvent(e, a) end
 local function Login(who, bags)
@@ -1283,6 +1285,9 @@ do
   pim.leveling = {}
   check("make: not by who gave mining up", #Ask(BRONZE, 100).options == 1)
   pim.leveling = { [186] = { name = "Mining", rank = 100, needs = {} } }
+  local w = ns.WhoMakes(BRONZE)
+  check("who makes it, for quests", w and w.line == "Mining" and not w.mine and #w.names + #w.maybe == 1 and madeBy == ns.WhoMakes, w and w.names[1])
+  check("nobody makes ore", ns.WhoMakes(CUORE) == nil)
   tess.leveling, tess.known = pim.leveling, pim.known
   check("make: every character who can is listed", #Ask(BRONZE, 100).options == 3)
   db.makeOrBuy = { [BRONZE] = "P-5" }

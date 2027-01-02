@@ -16,6 +16,8 @@ local function InMask(mask, one)
     return math.floor(mask / one) % 2 == 1
 end
 
+ns.InMask = InMask
+
 local function Done(id) return C_QuestLog.IsQuestFlaggedCompleted(id) and true or false end
 local function Active(id) return C_QuestLog.IsOnQuest(id) and true or false end
 
@@ -191,6 +193,9 @@ local function Handiest(list, questZone)
     end)
     return out
 end
+
+-- Who sells it, the handiest first
+function ns.Vendors(lib, item, zone) return Handiest(Sellers(lib, item), zone) end
 
 -- Something you can only get as another quest's reward can't be bought or gathered beforehand
 local function HasSource(lib, item)

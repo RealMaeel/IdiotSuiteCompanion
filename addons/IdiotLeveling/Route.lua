@@ -338,6 +338,8 @@ local function DropRate(item, npc)
     return rate and math.max(math.min(rate / 100, 1), 0.05) or nil
 end
 
+R.DropRate = DropRate
+
 -- One thing a quest wants done: { secs, kills, spots = {...}, name, count, mob, why, elite }
 local function KillWork(lib, me, ids, count, prefer, perKill)
     local N = lib.Npc

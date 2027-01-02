@@ -479,12 +479,21 @@ function G.Tip(stay)
     end
 end
 
+-- What other quests in the log need and can be had right here; the quests of this stop say so themselves
+function G.ItemsHere(stop)
+    if not ns.Sources then return {} end                                     -- updated with only a /reload
+    local skip = {}
+    for _, a in ipairs(stop.work) do skip[a.q.id] = true end
+    local ok, lines = pcall(ns.Sources.Here, skip)
+    return ok and lines or {}
+end
+
 -- What the box says about a stop, line by line: { { text, step = a line of G.StopLines, or nil } }. Asked again twice a second, so the counts move as you loot and kill.
 function G.BoxLines(stop, stay)
     local T, after = IdiotSuiteStyle.text, stay.stops[1] == stop and stay.stops[2] or stay.stops[1]
     local lines, out, _, way = G.StopLines(stop, true), {}, G.Way(stop)
     if notes.stay ~= stay or notes.stop ~= stop or GetTime() - notes.at > 5 then
-        notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = stay.goal and {} or G.Later(stop, stay), tip = G.Tip(stay), stop = stop, also = stay.goal and {} or ns.Route.Also(G.plan, stop, stay) }
+        notes = { stay = stay, at = GetTime(), trouble = G.LogTrouble(stay), later = stay.goal and {} or G.Later(stop, stay), tip = G.Tip(stay), stop = stop, also = stay.goal and {} or ns.Route.Also(G.plan, stop, stay), here = G.ItemsHere(stop) }
     end
     for _, text in ipairs(notes.trouble) do out[#out + 1] = { T.need .. text .. "|r" } end
     if way then out[#out + 1] = { T.accent .. way .. "|r" } end
@@ -496,6 +505,7 @@ function G.BoxLines(stop, stay)
             .. (l.who and l.who ~= lines[1].who and T.dim .. (l.kind == "finish" and " to " or " from ") .. l.who .. "|r" or "") .. G.Tag(l, stay) }
     end
     if after then out[#out + 1] = { T.dim .. "Then: " .. G.StopTitle(after) .. (after.zone ~= stop.zone and ", in " .. G.ZoneName(after.zone) or "") .. "|r" } end
+    for _, text in ipairs(notes.here) do out[#out + 1] = { text } end
     if stay.putoff and stay.stops[1] == stop then
         out[#out + 1] = { T.dim .. ("Wait with %s: more quests open for that area first"):format(stay.putoff[1].name) .. "|r" }
     end
