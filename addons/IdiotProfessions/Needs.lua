@@ -131,6 +131,8 @@ local function Crew()
     return out
 end
 
+ns.Crew = Crew
+
 -- Set aside already: in bags, bank and mailbox
 local function Has(w, item)
     local mail = w.c.mail and w.c.mail[item] or 0

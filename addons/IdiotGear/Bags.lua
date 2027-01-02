@@ -7,7 +7,7 @@
 --   not soulbound: is the auction house worth the trip? Auctionator's prices and your limit decide.
 --   gray items: vendor.
 --   profession materials: does a character need them for leveling a profession or a shopping plan? Idiot Professions
---     knows (IdiotSuiteButton.materials). What a recipe further on takes is kept too, learned or not. Without it: no icon.
+--     knows (IdiotSuiteButton.materials), and who can still learn from a recipe or pattern. What a recipe further on takes is kept too, learned or not. Without it: no icon.
 -- Before anything is called sellable: quests (QuestieDB), item sets, equipment sets, "Use:" effects, known secrets.
 --
 -- IdiotCheckGearDB.bagAdvice = { on, limit = copper, full = true, marks = { [itemID] = "keep" / "sell" },
@@ -419,7 +419,8 @@ end
 local function Use(id)
     if uses[id] == nil then
         local m = IdiotSuiteButton and IdiotSuiteButton.materials
-        local ok, use = pcall(m and m.For or function() end, id)
+        local ok, use = pcall(m and m.Book or function() end, id)
+        if not (ok and use) then ok, use = pcall(m and m.For or function() end, id) end
         uses[id] = ok and use or false
     end
     return uses[id]
@@ -530,6 +531,34 @@ local function Material(it, use)
     return v
 end
 
+-- A recipe: to learn, for whoever can learn it, or for nobody. One copy each, the rest can go.
+local function Book(it, use)
+    local at = it.bag * 100 + it.slot
+    if not Share(it.id, use)[at] then held, shares[it.id] = nil, nil end
+    local share = Share(it.id, use)
+    local to, more = share[at], nil
+    for _, o in ipairs(use.others) do
+        if o ~= to then more = (more and more .. " " or "Also: ") .. ("%s can learn it (%s)."):format(o.name, o.why) end
+    end
+    if to == "keep" then return Say("keep", ("You can learn this (%s)."):format(use.why), not it.bound and more or nil) end
+    if type(to) == "table" then
+        local v = Say("send", ("They can learn this (%s)."):format(to.why), more)
+        v.title = v.title:format(to.name)
+        return v
+    end
+    local spare = (use.mine > 0 or use.others[1]) and "One is enough for everyone who can learn it." or use.none
+    if it.bound then                                       -- the others can't get it, so only you count
+        if use.mine == 0 and use.unsure and not use.ready then return Say(nil, use.unsure) end
+        if it.price <= 0 then return Say(nil, "Soulbound, and you have no use for it.") end
+        return Say("sell", use.mine > 0 and spare or "Soulbound, and there is nothing in it for you to learn.")
+    end
+    if use.unsure then return Say(nil, use.unsure) end
+    local v = Trade(it, share.spare)
+    v.more = spare
+    if v.what == "sell" and it.price <= 0 then v.what, v.title = nil, nil end
+    return v
+end
+
 local function Decide(it)
     local mark = db.marks[it.id]
     if mark == "keep" then return Say("keep", "You said to keep this.") end
@@ -544,6 +573,7 @@ local function Decide(it)
         for _, q in ipairs(quests and quests[it.id] or {}) do
             if C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(q) then return Say("keep", "A quest in your log needs it.") end
         end
+        if it.use.book then return Book(it, it.use) end
         local v = Material(it, it.use)
         if v then return v end
     end

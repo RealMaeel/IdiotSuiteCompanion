@@ -299,6 +299,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   same realm and faction. The auction limit is compared with what auctioning pays on top of the vendor price, after the 5% cut. Before
   something is called sellable it is checked against QuestieDB's quests (read at run time), item and equipment sets, "Use:" effects and
   a short list of known secrets; rare soulbound gear new in Forever is kept. In doubt it shows nothing. It never sells or mails.
+  Recipe items (`IdiotProfessions/Books.lua`) go to this character if it can learn them, skill high enough or not, then to the others, one
+  copy each. They are only called spare when every character with the profession is known to have the recipe, from its last opened
+  profession window or a skill still too low for it; for the character being played the game's own "Already known" decides.
   The character's bank shows the same icons while it is open. With ItemTree loaded, which can use all four corners, the icon sits at the
   middle of the right edge; a corner the player picked in Baganator is left alone.
   Full bags offer to delete the cheapest item in the bags marked for the vendor, below rare quality and only on a click.

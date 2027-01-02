@@ -369,6 +369,25 @@ USE[17] = USE[40]; BAG = { { 17 } }; B.MaterialsChanged(); Settle()
 check(B.Judge(0, 1).what == "keep", "materials: a quest in the log needs it"); USE[17], C_QuestLog.IsOnQuest = nil, nil; QUEST[100][2] = 17
 USE[41] = USE[40]; BAG = { { 41 } }; B.MaterialsChanged(); Settle()
 check(B.Judge(0, 1).what == nil, "materials: a potion nobody needs gets no icon")
+-- recipes: one for whoever can learn it, the rest can go
+do
+    local book
+    IdiotSuiteButton.materials.Book = function(id) return id == 40 and book or nil end
+    local function Book(t) t.book, t.ready, t.mine, t.others, t.none = true, true, t.mine or 0, t.others or {}, "Mira Vale knows it."; book = t end
+    local pim = { name = "Pim Vale", n = 1, why = "Tailoring, now 200" }
+    PRICE[40] = 12
+    Book({ mine = 1, why = "Tailoring 150, now 90", others = { pim } }); got = Stacks(1, 1, 1)
+    check(got == "keep send sell", "recipes: yours, theirs, spare", got)
+    has(B.Judge(0, 1).why, "You can learn this (Tailoring 150, now 90).", "recipes: says why to keep it")
+    check(B.Judge(0, 2).title == "Send to Pim Vale", "recipes: names who can learn it")
+    Book({}); got = Stacks(1); check(got == "sell" and B.Judge(0, 1).more == "Mira Vale knows it.", "recipes: nobody needs it", got)
+    PRICE[40] = 90000; B.Reset(); Settle(); check(B.Judge(0, 1).what == "auction", "recipes: worth auctioning")
+    Book({ unsure = "Open Tailoring on Pim Vale once to see if they know this." }); Stacks(1)
+    check(B.Judge(0, 1).what == nil and B.Judge(0, 1).why:find("Open Tailoring"), "recipes: not sure, no icon")
+    Book({ others = { pim } }); BAG = { { 40, true, 1 } }; B.MaterialsChanged(); Settle()
+    check(B.Judge(0, 1).what == "sell", "recipes: soulbound can't be sent or auctioned", B.Judge(0, 1).what)
+    IdiotSuiteButton.materials.Book, PRICE[40] = nil, 12
+end
 USE = {}; got = Stacks(20); check(got == "-", "materials: without Idiot Professions, no icon", got)
 IdiotSuiteButton = nil
 
