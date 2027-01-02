@@ -14,8 +14,8 @@ import math
 # shared another way. only: nothing but these.
 DOCS = {
     "range": {"addon": "IdiotCombat", "var": "IdiotCheckRangeDB", "out": "IdiotCombat_SyncedRange",
-              "only": ("plate", "range", "reminders"),
-              "depth": {"plate": 2, "range": 2, "reminders": {"": 2, "off": 3, "custom": 3, "consumables": 3, "group": 3}}},
+              "only": ("plate", "range", "reminders", "control"),
+              "depth": {"plate": 2, "range": 2, "control": 2, "reminders": {"": 2, "off": 3, "custom": 3, "consumables": 3, "group": 3}}},
     "mobstats": {"addon": "IdiotCombat", "var": "IdiotCheckMobStatsDB", "out": "IdiotCombat_SyncedMobStats",
                  "only": ("settings",), "depth": {"settings": 2}},
     "gear": {"addon": "IdiotGear", "var": "IdiotCheckGearDB", "out": "IdiotGear_Synced", "skip": ("pawnShown",),

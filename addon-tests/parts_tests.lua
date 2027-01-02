@@ -46,7 +46,7 @@ local function Refresh() refreshed = refreshed + 1 end
 local filterOn, notesOn, shopOn, planOn, tipsOn = true, true, true, true, true
 local chat = { Filter = { IsOff = function() return not filterOn end, TurnOn = function(v) filterOn = v end },
                Notes = { IsOff = function() return not notesOn end, UI = { TurnOn = function(v) notesOn = v end } } }
-local combat = { Range = { modules = { range = { Refresh = Refresh }, reminders = { Refresh = Refresh } } },
+local combat = { Range = { modules = { range = { Refresh = Refresh }, reminders = { Refresh = Refresh }, control = { Refresh = Refresh } } },
                  MobStats = { db = { settings = { enabled = true } }, Display = { Update = Refresh } } }
 IdiotCheckGearDB, IdiotPrepDB, IdiotStashDB = {}, {}, { tooltip = true, vendors = true, panel = true }
 local suites = { IdiotChat = chat, IdiotCombat = combat, IdiotGear = { CraftedChanged = Refresh, Bags = { IsOn = function() return tipsOn end, TurnOn = function(v) tipsOn = v end } },
@@ -61,7 +61,7 @@ for _, e in ipairs(IdiotSuiteButton.ENTRIES) do for _, i in ipairs(e.items) do S
 
 -- the page is made while Range Bars has no saved data yet: that mustn't break it
 onEvent()
-combat.Range.db = { range = { enabled = true }, reminders = { enabled = true } }
+combat.Range.db = { range = { enabled = true }, reminders = { enabled = true }, control = { enabled = true } }
 IdiotPrepDB.marks = { questIcons = true }
 check("one page, addons in the menu's order", table.concat(headers, ",") ==
   "Idiot Chat,Idiot Combat,Idiot Gear,Idiot Leveling,Idiot Professions", table.concat(headers, ","))

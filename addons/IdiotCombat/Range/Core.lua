@@ -94,6 +94,7 @@ ns.defaults = {
     plate = { width = 140, offset = 4, followNameplate = true },
     range = { enabled = true, style = "bars", rowHeight = 10, iconSize = 18, tracked = {}, initialized = false, custom = false,
               mode = "off", thickness = 90, alpha = 0.35 },
+    control = { enabled = true, width = 200 },
     reminders = { enabled = true, hideResting = false, warnSeconds = 60, sound = false, off = {}, custom = {}, size = 36,
                   consumables = { food = false, flask = false, elixir = false, weapon = false }, instanceOnly = true,
                   group = { motw = false, ai = false, fort = false, spirit = false, blessing = false, shout = false, thorns = false },
@@ -328,7 +329,7 @@ end
 ------------------------------------------------------------------------
 function ns.ApplyPos(key)
     local m = ns.movers[key]
-    if not m then return end
+    if not m or (m.secure and InCombatLockdown()) then return end   -- clickable windows can't be changed in combat
     local p = ns.db.pos[key] or m.def
     m.frame:ClearAllPoints()
     m.frame:SetPoint(p[1], UIParent, p[1], p[2], p[3])
@@ -338,8 +339,11 @@ function ns.MakeMovable(frame, key, label, point, x, y)
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(f) if not ns.db.locked then f:StartMoving() end end)
+    frame:SetScript("OnDragStart", function(f)
+        if not ns.db.locked and not (f:IsProtected() and InCombatLockdown()) then f:StartMoving() end
+    end)
     frame:SetScript("OnDragStop", function(f)
+        if f:IsProtected() and InCombatLockdown() then return end
         f:StopMovingOrSizing()
         local p, _, _, px, py = f:GetPoint()
         ns.db.pos[key] = { p, px, py }
@@ -358,10 +362,12 @@ end
 function ns.SetLocked(locked)
     ns.db.locked = locked
     for _, m in pairs(ns.movers) do
-        m.frame:EnableMouse(not locked)
         m.bg:SetShown(not locked)
         m.txt:SetShown(not locked)
-        if not locked then m.frame:Show() end
+        if not (m.secure and InCombatLockdown()) then
+            m.frame:EnableMouse(not locked)
+            if not locked then m.frame:Show() end
+        end
     end
     for _, mod in pairs(ns.modules) do
         if mod.Refresh then mod:Refresh() end

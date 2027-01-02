@@ -1,6 +1,21 @@
 # Idiot Combat (WoW: Forever)
 
-Range bars for your spells and missing-buff reminders (`/icrange`), and Mob Stats, which the rest of this page is about.
+Range bars for your spells, crowd control bars and missing-buff reminders (`/icrange`), and Mob Stats, which the rest of this page is about.
+
+# Crowd control bars
+
+One bar per crowd control spell you know: Polymorph, Shackle Undead, Hibernate, Entangling Roots, Fear, Banish, Turn Undead,
+Repentance, Sap, Blind, Scare Beast and Wyvern Sting. A bar shows the mob and the time left, and appears when you target an enemy or fight.
+
+- **Click** a bar to cast the spell on that mob again. Your target stays as it is, and it works in combat.
+- **Right-click** or **Shift-click** moves it to your current target.
+- The first click makes the mob your **focus**, because that is the only mob besides your target the game lets a click aim at.
+  You have one focus, so one mob at a time can be recast by clicking; other mobs under Fear or Roots get a bar with the time only.
+- Cast from your action bar before the fight, the bar still finds the mob by name. If another mob nearby has the same name, or the
+  game hides names (dungeons), it says **not your focus**: target the mob and right-click the bar once. The same goes for a mob
+  you first control during a fight from your action bar.
+- **Not controlled** means it broke, ended or was resisted. The game doesn't tell addons which.
+- A key for it: Options > Keybindings > AddOns. Move it: `/icrange move`. Turn it off: Options > AddOns > Idiot Suite.
 
 # Mob Stats
 

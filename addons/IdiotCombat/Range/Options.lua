@@ -269,6 +269,10 @@ local function Build()
         Slider(c, "Tint strength", 0.1, 1, 0.05, function() return db.range.alpha end, function(v) db.range.alpha = v end, "%.2f"),
         Slider(c, "Tint width", 20, 240, 5, function() return db.range.thickness end, function(v) db.range.thickness = v end),
 
+        Header(c, "Crowd control"),
+        Checkbox(c, "Show my crowd control; click to recast", function() return db.control.enabled end, function(v) db.control.enabled = v end),
+        Slider(c, "Width", 140, 320, 10, function() return db.control.width end, function(v) db.control.width = v end),
+
         Header(c, "Buff reminders (out of combat)"),
         Checkbox(c, "Remind me about missing buffs", function() return db.reminders.enabled end, function(v) db.reminders.enabled = v end),
         Checkbox(c, "Hide while resting (inns, cities)", function() return db.reminders.hideResting end, function(v) db.reminders.hideResting = v end),

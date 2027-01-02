@@ -57,6 +57,12 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   in Pawn. All classes' damage specs sim: specs without a `defaults.siml` are assembled from WoWSims' rotation
   files and builds; Retribution uses its APL. Items the sim doesn't know are left out. Tank and healer specs keep
   Pawn's scales. No built-in default weight table: without the companion, Pawn's own scales apply.
+- **Crowd control bars** (`Range/Control.lua`): a clickable bar per crowd control spell the player knows. The client ignores
+  clicks aimed at nameplates, so a bar aims at the focus: the first click makes the target the focus, later ones stay on it.
+  A bar must never hit another mob than the one it names, so when it can't be sure it does nothing and says so. Addons can't
+  read a mob's debuffs in combat: the game's aura container draws the time, and the addon only follows its own casts. What a click does can
+  only change out of combat; a cast that starts a fight is sent just before it, which is when the bar is aimed by name.
+  The group's crowd control isn't shown.
 - **Mob Stats:** learns mob abilities (enrage, fear, stun, sleep, charm, extra attacks, heals, flees and more) and
   shows them as icons; says "no resists" for learned mobs that resist nothing. Shows ENRAGED while the target is.
 - **Mob Stats, one set of numbers:** Idiot Combat's HP and mana numbers win on the target frame. The game's and other

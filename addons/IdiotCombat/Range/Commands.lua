@@ -4,7 +4,7 @@ local ns = select(2, ...).Range
 local function Help()
     ns.Print("v" .. ns.version .. " commands:")
     print("  /icrange                 - open the settings window")
-    print("  /icrange test            - preview the reach bars and reminders for 12 seconds")
+    print("  /icrange test            - preview the bars and reminders for 12 seconds")
     print("  /icrange move | lock     - unlock / lock the frames for dragging")
     print("  /icrange check           - what this client lets the addon read (copyable window)")
     print("  /icrange reset           - reset positions")
@@ -60,6 +60,7 @@ local function Check()
         line("  Reach spells ([x] = tracked):")
         for _, l in ipairs(ns.modules.range:List()) do line("    " .. l) end
     end)
+    Part("crowd control", function() line("  Crowd control bars: " .. ns.modules.control:Report()) end)
     Part("reminders", function()
         local M = ns.modules.reminders
         if M.Missing then
@@ -74,7 +75,7 @@ local function Check()
     ns.ShowReport(out)
 end
 
-local TESTABLE = { "range", "reminders" }
+local TESTABLE = { "range", "reminders", "control" }
 local testTimer
 local function Test()
     if testTimer then testTimer:Cancel() end

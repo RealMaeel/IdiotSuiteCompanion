@@ -22,7 +22,7 @@ methods = {
   RegisterEvent = function(s, e) s._events = s._events or {}; s._events[e] = true end,
   GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end,
   GetEffectiveScale = function() return 1 end, GetFrameLevel = function() return 1 end,
-  GetStringWidth = function() return 50 end, GetWidth = function() return 100 end,
+  GetStringWidth = function() return 50 end, GetHeight = function() return 20 end, GetWidth = function() return 100 end,
   IsPlaying = function() return false end,
 }
 frames = {}
@@ -41,6 +41,7 @@ InCombatLockdown = function() return false end
 CreateColor = function() return {} end
 UnitLevel = function() return 60 end
 issecretvalue = nil
+RegisterStateDriver, UnregisterStateDriver = function() end, function() end
 Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
 
 dofile("addon-shared/IdiotSuiteStyle.lua")
@@ -95,7 +96,7 @@ local function Load(class)
   local n0 = #frames
   local suite = { Range = ns }
 assert(loadfile("addon-shared/IdiotSuiteSynced.lua"))("IdiotCombat", suite)
-for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do
+for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Control.lua", "Options.lua", "Commands.lua" }) do
     assert(loadfile(DIR .. "/" .. f))("IdiotCombat", suite)
   end
   local ev
@@ -165,7 +166,7 @@ ns = {}
 local n0 = #frames
 local suite = { Range = ns }
 assert(loadfile("addon-shared/IdiotSuiteSynced.lua"))("IdiotCombat", suite)
-for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Options.lua", "Commands.lua" }) do assert(loadfile(DIR .. "/" .. f))("IdiotCombat", suite) end
+for _, f in ipairs({ "Core.lua", "Range.lua", "Reminders.lua", "Control.lua", "Options.lua", "Commands.lua" }) do assert(loadfile(DIR .. "/" .. f))("IdiotCombat", suite) end
 local ev; for i = n0 + 1, #frames do if frames[i]._OnEvent then ev = frames[i]; break end end
 ev._OnEvent(ev, "ADDON_LOADED", "IdiotCombat"); ev._OnEvent(ev, "PLAYER_LOGIN")
 check("carried-over auto picks are redone (heal added)", tracked():find("Flash Heal") or tracked():find("Renew"), tracked())
