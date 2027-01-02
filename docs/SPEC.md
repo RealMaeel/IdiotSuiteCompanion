@@ -110,7 +110,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   release, so "Download new sim engine and gear list versions automatically" (off by default, about once a week) keeps rotations,
   weights and lists current together, and a new engine sims everyone again. Changes in the lists are shown.
   Not used: Warcraft Logs, because its API terms don't allow showing its data in add-ons or keeping copies, or
-  putting a key in an open source project; guide sites, because of the no-scraping rule.
+  putting a key in a project whose code is public; guide sites, because of the no-scraping rule.
 - **An ordered path of upgrades**: this item in this zone next, then that one. What the
   character's level can do comes first (the places that help most first), then dungeons still too hard, then raids.
   Each step is simmed with the earlier ones already worn, and nothing is listed that is replaced right after. Random
@@ -422,7 +422,7 @@ Every design choice below follows these rules; a feature that breaks one is cut 
 1. **Local only.** Nothing leaves the player’s PC. No cloud LLM, no telemetry, no account. Other players’ chat never goes anywhere.
 2. **LLM always optional.** Every feature works with the LLM switched off. The LLM only adds explanations and nicer answers on top of results that code already produced.
 3. **Low-end PCs first.** The default is to work after the player logs out, so the companion never competes with the game. A slow PC just takes longer; nobody is waiting.
-4. **Free and open source.** No ads, no paywall, no donation asks inside the game, unobfuscated addon code, in line with Blizzard’s UI Add-On Development Policy. Source on GitHub.
+4. **Free, with public code.** Noncommercial use only (PolyForm Noncommercial 1.0.0). No ads, no paywall, no donation asks inside the game, unobfuscated addon code, in line with Blizzard’s UI Add-On Development Policy. Source on GitHub.
 5. **Advice, never automation.** The companion reads files the game writes and writes Lua data files the addons load. It never touches the game process, its memory or its input.
 6. **No scraping.** No bots crawling Wowhead, Icy Veins or Blizzard sites. Game data comes from the client itself (through the addons) and from openly licensed projects. Guide notes, when added later, are pages the player saves for personal use and are never shipped with the app.
 7. **Credit what we use.** WoWSims Forever is MIT licensed and asks projects that use it to keep a visible link back to it; the app’s About page and the Gear tab carry that link.
