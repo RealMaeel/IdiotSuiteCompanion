@@ -4,6 +4,9 @@
 -- A route takes the character's own skill and recipes, so each character works out its own while you play it, and the
 -- others read what it saved: IdiotStashDB.chars[GUID].leveling = { [skill line] = { name, rank, needs = { [itemID] = { count, from } } } }
 -- (from = the skill at which it is first needed). No leveling table: that character wasn't seen yet.
+--
+-- The route is one way to 300 of many, and it changes. So what any other recipe ahead takes, known or not, counts as
+-- needed later: nobody can say how many, but it isn't spare.
 local _, ns = ...
 
 local EVERY = 15         -- seconds between two calculations while things change
@@ -191,8 +194,76 @@ local function Needed(crew, item, depth)
     return out
 end
 
+-- What recipes that still give skill at this rank take, learned or not, and the parts for them:
+-- { [itemID] = { first = the recipe with the lowest skill, n = how many recipes } }
+local ahead = {}
+local function Ahead(line, rank)
+    local key = line .. ":" .. rank
+    if ahead[key] then return ahead[key] end
+    local out, makers, todo, list = {}, {}, {}, ns.SkillData[line] and ns.RecipesOf(line) or {}
+    local function Takes(r, top)
+        for _, m in ipairs(r.mats) do
+            local e = out[m.id]
+            if not e then
+                e = { first = top, by = {}, n = 0 }
+                out[m.id] = e
+            end
+            if not e.by[top.id] then
+                e.by[top.id], e.n = true, e.n + 1
+                if top.skill < e.first.skill then e.first = top end
+                todo[#todo + 1] = { m.id, top }
+            end
+        end
+    end
+    for _, r in ipairs(list) do
+        if r.item then makers[r.item] = makers[r.item] or {}; table.insert(makers[r.item], r) end
+    end
+    for _, r in ipairs(list) do if r.gray > rank then Takes(r, r) end end
+    while #todo > 0 do
+        local t = table.remove(todo)
+        for _, r in ipairs(makers[t[1]] or {}) do Takes(r, t[2]) end
+    end
+    ahead[key] = out
+    return out
+end
+
+-- Who can use an item later: { [guid] = { "Alchemy: Elixir of Agility (skill 185) and 3 more", ... } }
+local function Later(crew, item, depth)
+    local out = {}
+    local function Note(w, text) out[w.guid] = out[w.guid] or {}; table.insert(out[w.guid], text) end
+    for _, w in ipairs(crew) do
+        local lines = {}
+        for line, l in pairs(ns.GuideOn() and w.c.leveling or {}) do lines[#lines + 1] = { line = line, l = l } end
+        table.sort(lines, function(a, b) return a.l.name < b.l.name end)
+        for _, x in ipairs(lines) do
+            local e = Ahead(x.line, x.l.rank)[item]
+            if e then
+                Note(w, ("%s: %s%s%s"):format(x.l.name, ns.RecipeName(e.first.id),
+                    e.first.skill > x.l.rank and " (skill " .. e.first.skill .. ")" or "", e.n > 1 and " and " .. e.n - 1 .. " more" or ""))
+            end
+        end
+    end
+    -- ore, for bars; a low miner learns to smelt it in time
+    for _, t in ipairs(depth < DEEP and turns[item] or {}) do
+        if t.line == SMELTING then
+            local wanted = Later(crew, t.item, depth + 1)
+            for _, w in ipairs(crew) do
+                if wanted[w.guid] then
+                    local miner = w.c.leveling and w.c.leveling[SMELTING] and w
+                    for _, o in ipairs(crew) do if not miner and o.c.leveling and o.c.leveling[SMELTING] then miner = o end end
+                    if miner then
+                        Note(miner, ("%s%s, %s"):format(ns.ItemName(t.item), miner ~= w and " for " .. w.name or "", wanted[w.guid][1]))
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
 -- What Idiot Gear asks for an item. nil: not a material, and nobody needs it.
 -- { mine = how many this character needs, why = text or nil, others = { { name, n = still short, why }, ... },
+--   later = what this character can use it for some day, or nil, laterOthers = { { name, why }, ... }: no amounts, all of it is worth keeping,
 --   vendor = true if one sells it, unsure = why it can't say that nobody needs it, or nil, seen = { names } }
 function M.For(item)
     if not IdiotStashDB or not IdiotStashDB.chars then return nil end
@@ -200,7 +271,8 @@ function M.For(item)
     local crew = Crew()
     local needed = Needed(crew, item, 0)
     if not materials[item] and not next(needed) then return nil end
-    local out = { mine = 0, others = {}, seen = {}, vendor = #ns.Sellers(item) > 0 }
+    local out = { mine = 0, others = {}, laterOthers = {}, seen = {}, vendor = #ns.Sellers(item) > 0 }
+    local later = Later(crew, item, 0)
     local unseen = {}
     for _, w in ipairs(crew) do
         local e = needed[w.guid]
@@ -209,6 +281,8 @@ function M.For(item)
         elseif e and e.n > Has(w, item) then
             out.others[#out.others + 1] = { name = w.name, n = e.n - Has(w, item), why = table.concat(e.why, ", ") }
         end
+        local some = later[w.guid] and table.concat(later[w.guid], "; ")
+        if some and w.me then out.later = some elseif some then out.laterOthers[#out.laterOthers + 1] = { name = w.name, why = some } end
         if w.c.leveling then out.seen[#out.seen + 1] = w.name
         elseif not w.me then unseen[#unseen + 1] = w.name end
     end

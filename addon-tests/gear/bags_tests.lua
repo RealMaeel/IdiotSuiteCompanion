@@ -279,6 +279,18 @@ Needs({}); has(B.Judge(0, 1) and (Stacks(20) and B.Judge(0, 1).more), "Checked: 
 PRICE[40] = 100
 got = Stacks(20); check(got == "auction", "materials: the limit goes by everything left over", got)
 got = Stacks(2); check(got == "sell", "materials: a few aren't worth the trip", got)
+-- recipes further on, learned or not: no amount, so all of it stays
+Needs({ later = "Alchemy: Elixir of Agility (skill 185) and 3 more" }); got = Stacks(20, 20)
+check(got == "keep keep", "materials: what a later recipe takes is never sold", got)
+has(B.Judge(0, 1).why, "Elixir of Agility (skill 185)", "materials: says which recipe")
+Needs({ mine = 20, why = "leveling Alchemy (20)", later = "x" }); got = Stacks(20, 20)
+check(got == "keep keep", "materials: also beyond what the route takes", got)
+has(B.Judge(0, 2).more, "You have enough for leveling Alchemy", "materials: says the route has enough")
+local zed = { { name = "Zed Vale", why = "Alchemy: y" } }
+Needs({ laterOthers = zed }); got = Stacks(20)
+check(got == "send" and B.Judge(0, 1).title == "Send to Zed Vale", "materials: another character's later recipe", got)
+Needs({ laterOthers = zed, vendor = true }); got = Stacks(20)
+check(got == "-", "materials: no letter and no coin if a vendor sells it", got)
 Needs({ unsure = "Log in once with Zed." }); got = Stacks(20)
 check(got == "-" and B.Judge(0, 1).why == "Log in once with Zed.", "materials: never sold while someone wasn't seen", got)
 Needs({ mine = 5, why = "x", unsure = "Log in once with Zed." }); got = Stacks(5); check(got == "keep", "materials: but what is needed is kept", got)

@@ -7,7 +7,7 @@
 --   not soulbound: is the auction house worth the trip? Auctionator's prices and your limit decide.
 --   gray items: vendor.
 --   profession materials: does a character need them for leveling a profession or a shopping plan? Idiot Professions
---     knows (IdiotSuiteButton.materials). Counted: what is left over is sold. Without it: no icon.
+--     knows (IdiotSuiteButton.materials). What a recipe further on takes is kept too, learned or not. Without it: no icon.
 -- Before anything is called sellable: quests (QuestieDB), item sets, equipment sets, "Use:" effects, known secrets.
 --
 -- IdiotCheckGearDB.bagAdvice = { on, limit = copper, full = true, marks = { [itemID] = "keep" / "sell" },
@@ -19,7 +19,7 @@ ns.Bags = B
 
 local issecret = issecretvalue or function() return false end
 local POOR, UNCOMMON, RARE, LEGENDARY = 0, 2, 3, 5
-local WEAPON, ARMOR, GEM, TRADE_GOODS = 2, 4, 3, 7
+local CONSUMABLE, WEAPON, ARMOR, GEM, TRADE_GOODS = 0, 2, 4, 3, 7
 local USELESS = -1000000        -- Pawn's worth for "this class can't use that"
 local BETTER = 1.03             -- 3% better is worth a letter
 local AHEAD = 5                 -- another character may be this many levels short of wearing it
@@ -460,6 +460,20 @@ local function Material(it, use)
     if type(to) == "table" then
         local v = Say("send", ("They need %d more for %s."):format(to.n, to.why), Others(use, to))
         v.title = v.title:format(to.name)
+        return v
+    end
+    -- recipes further on: nobody knows how many it takes, so all of it
+    local other = (use.laterOthers or {})[1]
+    if use.later or other then
+        local why = use.later and ("Recipes you can still level with use it. %s."):format(use.later)
+            or ("%s can use it later. %s."):format(other.name, other.why)
+        if it.class == CONSUMABLE then return Say(nil, why) end
+        if use.later then
+            return Say("keep", why, use.why and ("You have enough for %s."):format(use.why) or Others(use))
+        end
+        if use.vendor or it.bound then return Say(nil, why, use.vendor and "A vendor sells it too." or nil) end
+        local v = Say("send", why)
+        v.title = v.title:format(other.name)
         return v
     end
     -- potions, food and gear are good for more than crafting

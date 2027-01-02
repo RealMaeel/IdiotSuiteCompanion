@@ -1248,6 +1248,35 @@ do
       check("needs: real profession " .. line, l and next(l.needs) ~= nil)
     end
   end
+  -- what any recipe further on takes is needed later, on the route or not, learned or not
+  do
+    local me = IdiotStashDB.chars["P-1"]
+    for line in pairs(ns.SkillData) do
+      if line ~= 999 then
+        for _, rank in ipairs({ 1, 150 }) do
+          me.leveling = { [line] = { name = "Real", rank = rank, needs = {} } }
+          local lost
+          for _, r in ipairs(ns.RecipesOf(line)) do
+            if r.gray > rank then for _, m in ipairs(r.mats) do if not M.For(m.id).later then lost = r.id end end end
+          end
+          check("later: every material ahead of skill " .. rank .. ", profession " .. line, not lost, lost)
+        end
+      end
+    end
+    -- Goldthorn (3821) at Alchemy 1; Peacebloom (2447) is done with at 300
+    me.leveling = { [171] = { name = "Alchemy", rank = 1, needs = {} } }
+    local u = M.For(3821)
+    check("later: a herb for recipes not learned yet", u.mine == 0 and u.later and u.later:find("^Alchemy: .+%(skill %d+%) and %d+ more"), u.later)
+    me.leveling[171].rank = 300
+    check("later: not when its recipes are all gray", M.For(2447).later == nil, M.For(2447).later)
+    -- iron ore (2772) is only good to a smith with a miner
+    me.leveling = { [164] = { name = "Blacksmithing", rank = 1, needs = {} } }
+    check("later: ore without a miner", M.For(2772).later == nil, M.For(2772).later)
+    IdiotStashDB.chars["P-2"].leveling = { [186] = { name = "Mining", rank = 300, needs = {} } }
+    u = M.For(2772)
+    check("later: ore, for the character who smelts", u.later == nil and u.laterOthers[1].name == "Pim Vale"
+      and u.laterOthers[1].why:find("for Mira Vale", 1, true) ~= nil, u.laterOthers[1] and u.laterOthers[1].why)
+  end
   print(("slowest route: %.0f ms in all"):format(slow * 1000))
 end
 
