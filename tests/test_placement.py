@@ -61,6 +61,21 @@ def test_places_in_the_world_are_data():
     assert P.keep_places(there, here) == there and P.rest_hash(there) != P.rest_hash(here)
 
 
+def test_a_lone_w_is_something_else():
+    there, here = 'D = { { ["w"] = 3, ["n"] = 1, }, ["p"] = { ["x"] = 1, ["w"] = 5, ["h"] = 6, }, }', 'D = { { ["w"] = 20, ["n"] = 1, }, ["p"] = { ["x"] = 1, ["w"] = 7, ["h"] = 8, }, }'
+    assert P.keep_places(there, here) == there.replace("5", "7").replace("6", "8") and P.rest_hash(there) != P.rest_hash(here)
+    # a table that only becomes a place with what would be added to it stays readable
+    P.keep_places('D = { ["a"] = { ["w"] = 1, ["n"] = 2, }, }', 'D = { ["a"] = { ["w"] = 1, ["h"] = 3, ["n"] = 2, }, }')
+
+
+def test_big_tables_take_no_time():
+    import time
+    big = "D = {" + "".join(f'["creature {i}"] = {{ ["w"] = {i}, ["g"] = {{ ["w"] = 1, }}, }}, ' for i in range(8000)) + "}"
+    t = time.time()
+    P.rest_hash(big)
+    assert time.time() - t < 5
+
+
 def test_a_window_never_moved_or_sized():
     there, here = 'D = { ["windowSize"] = false, ["on"] = false, }', 'D = { ["windowSize"] = { 813, 574, }, ["on"] = true, }'
     assert P.keep_places(there, here) == 'D = { ["windowSize"] = { 813, 574, }, ["on"] = false, }'
@@ -81,7 +96,7 @@ def test_what_cant_be_read(bad):
 def test_names_that_only_look_like_a_place():
     for k in ("max", "index", "texture", "size", "fontSize", "maxLevel", "offset", "expiry"):
         assert not P.NUMBER.search(k), k
-    for k in ("x", "Y", "posX", "xPos", "x_offset", "offsetY", "PX", "barWidth", "height", "uiScale", "UIScale", "SCALE", "left"):
+    for k in ("x", "Y", "minimapAngle", "posX", "xPos", "x_offset", "offsetY", "PX", "barWidth", "height", "uiScale", "UIScale", "SCALE"):
         assert P.NUMBER.search(k), k
 
 

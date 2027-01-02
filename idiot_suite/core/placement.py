@@ -12,7 +12,8 @@ ANCHORS = {v + h for v in ("TOP", "BOTTOM", "") for h in ("LEFT", "RIGHT", "")} 
 _AXIS = r"(?:(?:^|[_ ])[xXyY]|(?<=[a-z0-9])[XY]|^P[XY])(?:_?(?i:pos|ofs|off|offset|coord))?"
 AXIS = re.compile(_AXIS + "$")
 NUMBER = re.compile(_AXIS + r"$|^(?i:pos|ofs|off|offset)_?[xXyY]$|(?:^|[A-Za-z0-9_ ])(?i:width|height|scale)$|(?:^|[a-z0-9_ ])[Pp]os(?:ition)?$"
-                    r"|^(?:WIDTH|HEIGHT|SCALE|[wh]|(?i:left|right|top|bottom))$")
+                    r"|^(?:WIDTH|HEIGHT|SCALE|(?i:[a-z_ ]*minimap_?[a-z]*angle))$")
+SHORT = re.compile(r"(?:[wWhH]|(?i:left|right|top|bottom))$")   # can be anything, so only next to another one or to x and y
 PLACE = re.compile(r"(?i:pos|position|location|point|anchor|coords|window_?size|frame_?size)$")
 # x and y next to one of these are a place in the game world, not on the screen
 WORLD = re.compile(r"(?i:(?:ui)?_?(?:map|zone|area|continent|instance|npc|quest|item|spell|node)_?(?:id|name)?)$")
@@ -30,10 +31,11 @@ class Unreadable(ValueError):
 
 class Node:
     """A value: its place in the text and, for a table, {key: [start, end with the comma, value, has its key written]}."""
-    __slots__ = ("start", "end", "word", "rows")
+    __slots__ = ("start", "end", "word", "rows", "about", "full")
 
     def __init__(self, start, end, word, rows=None):
         self.start, self.end, self.word, self.rows = start, end, word, rows
+        self.about = self.full = None
 
 
 def _words(text):
@@ -149,19 +151,33 @@ def _whole(k, v):
     return _is_text(v) and bool(PACKED.match(_plain(v)))
 
 
+def _about(table):
+    """(is it about the game world, does it have an x or y, how many w, h, left...), worked out once per table"""
+    if table.about is None:
+        words = [(x, _is_number(r[2])) for x, r in table.rows.items() if isinstance(x, str)]
+        table.about = (any(WORLD.match(x) for x, _ in words), any(n and AXIS.search(x) for x, n in words),
+                       sum(1 for x, n in words if n and SHORT.match(x)))
+    return table.about
+
+
 def is_place(k, v, table):
     """Is the entry k = v of this table about a window's place or size?"""
     if _whole(k, v):
         return True
-    if not isinstance(k, str) or any(isinstance(x, str) and WORLD.match(x) for x in table.rows):
+    if not isinstance(k, str):
+        return False
+    world, axis, short = _about(table)
+    if world:
         return False
     if v.rows is not None:  # a table with nothing else in it
-        return bool(v.rows) and all(is_place(x, r[2], v) for x, r in v.rows.items())
+        if v.full is None:
+            v.full = bool(v.rows) and all(is_place(x, r[2], v) for x, r in v.rows.items())
+        return v.full
     if _is_number(v):
-        return bool(NUMBER.search(k))
+        return bool(NUMBER.search(k)) or bool(SHORT.match(k)) and (axis or short > 1)
     # an anchor's name only counts next to its numbers: "LEFT" alone can be how a text is set
     if _is_text(v) and (_plain(v).upper() in ANCHORS or k.lower() in RELATIVE):
-        return any(isinstance(x, str) and AXIS.search(x) and _is_number(r[2]) for x, r in table.rows.items())
+        return axis
     return False
 
 
@@ -243,7 +259,8 @@ def _merge(a, b, new, here, edits, drop, top=False):
                     edits.append((v.start, v.end, here[mine.start:mine.end]))
             elif named and drop and not top:  # here it's where the addon puts it by itself
                 edits.append((start, end, ""))
-    extra = [here[r[0]:r[2].end] for k, r in b.rows.items() if k not in a.rows and r[3] and is_place(k, r[2], b)]
+    extra = [here[r[0]:r[2].end] for k, r in b.rows.items() if k not in a.rows and r[3] and is_place(k, r[2], b)
+             and (_about(a)[1] or not isinstance(k, str) or not SHORT.match(k))]
     if extra and top:
         edits.append((len(new), len(new), "".join(eol + x for x in extra) + eol))
     elif extra:
