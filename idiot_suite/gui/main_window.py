@@ -807,6 +807,8 @@ class MainWindow(QMainWindow):
         self.mob = MobStatsTab(self)
         from .gear_tab import GearTab
         self.gear = GearTab(self)
+        from .leveling_tab import LevelingTab
+        self.leveling = LevelingTab(self)
         from .play_tab import PlayTab
         self.play = PlayTab(self)
         from .addons_tab import AddonsTab
@@ -815,6 +817,7 @@ class MainWindow(QMainWindow):
         self.activity_tab = ActivityTab(self)
         self.about = AboutTab(self)
         for w, name in ((self.home, "Home"), (self.chat, "Chat Filter"), (self.mob, "Mob Stats"), (self.gear, "Gear"),
+                        (self.leveling, "Leveling"),
                         (self.play, "Play"),
                         (self.addons_tab, "Addons"), (self.settings_tab, "Settings"), (self.activity_tab, "Activity"), (self.about, "About")):
             self.tabs.addTab(w, name)
@@ -838,7 +841,7 @@ class MainWindow(QMainWindow):
         self._pending = False
         if not self.isVisible():
             return
-        for t in (self.home, self.chat, self.mob, self.gear, self.play, self.addons_tab, self.settings_tab,
+        for t in (self.home, self.chat, self.mob, self.gear, self.leveling, self.play, self.addons_tab, self.settings_tab,
                   self.activity_tab, self.about):
             t.refresh()
 

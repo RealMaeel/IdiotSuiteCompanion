@@ -322,6 +322,19 @@ do
     check("points left over at 60 are still marked", got:find("Take"), got)
     T.me.level = was
   end
+  do                                                                     -- an order the player took from a guide
+    local function Order(list) IdiotLeveling_Talents = { format = 1, orders = { ["PALADIN/retribution"] = { title = "Some Guide", url = "https://guide.test/x", talents = list } } } end
+    Order({ { 1, "Divine Strength", 2 }, { 3, "Benediction", 1 } })
+    got, bar = Open({}, 2)
+    check("the player's own order is marked instead", bar.text.text == "Take now: Divine Strength x2", bar.text.text)
+    check("and the class page says where it's from", G.ClassPage("retribution").from.url == "https://guide.test/x" and G.ClassPage("retribution").talents[3].name == "Benediction")
+    check("the other builds keep theirs", not G.ClassPage("holy").from)
+    for what, bad in pairs({ name = { { 1, "Nonsense", 1 } }, tree = { { 9, "Benediction", 1 } }, points = { { 3, "Benediction", 6 } }, kind = { "x" }, none = {} }) do
+      Order(bad)
+      check("an order that doesn't fit isn't used: " .. what, not G.ClassPage("retribution").from)
+    end
+    IdiotLeveling_Talents = nil
+  end
   got = Open({ [Def(3, "Benediction")] = 2, [Def(1, "Divine Strength")] = 5 }, 5)
   bar.pick.scripts.OnClick(bar.pick)
   got, bar = Marks()

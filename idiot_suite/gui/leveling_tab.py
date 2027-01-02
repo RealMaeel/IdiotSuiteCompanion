@@ -1,0 +1,190 @@
+"""Leveling tab: use the talent order of a guide the player likes, in place of the one that comes with Idiot Leveling."""
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
+                               QVBoxLayout, QWidget)
+
+from ..modules import guide_talents as T
+
+INTRO = ("Follow a guide you like: give its link, then click its talents in order, or paste or type them. The game marks those talents on your "
+         "talent window and shows where they're from. It stays on this PC.")
+HINT = "One talent per line, in order. For example:\nLevels 10-14: Name of a talent\nName of a talent 3/5\nName of a talent x2"
+
+
+def _wrap(text=""):
+    lab = QLabel(text)
+    lab.setWordWrap(True)
+    lab.setTextFormat(Qt.PlainText)
+    lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    return lab
+
+
+class LevelingTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.eng = win, win.eng
+        self.steps, self.key, self.told = [], "", ""
+        lay = QVBoxLayout(self)
+        lay.addWidget(_wrap(INTRO))
+        row = QHBoxLayout()
+        row.addWidget(QLabel("For:"))
+        self.cls, self.spec = QComboBox(), QComboBox()
+        for c, known in T.classes().items():
+            self.cls.addItem(known["name"], c)
+        row.addWidget(self.cls, 1)
+        row.addWidget(self.spec, 1)
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Link:"))
+        self.url = QLineEdit()
+        self.url.setPlaceholderText("https://... the guide's page")
+        row.addWidget(self.url, 1)
+        self.open = QPushButton("Open guide")
+        self.open.clicked.connect(lambda: self._open())
+        row.addWidget(self.open)
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        self.trees = []
+        for _ in range(3):
+            box = QVBoxLayout()
+            head, tree = QLabel(""), QListWidget()
+            tree.setToolTip("Each click adds one point at the end of the order")
+            tree.itemClicked.connect(lambda item: self._add(item.data(Qt.UserRole)))
+            box.addWidget(head)
+            box.addWidget(tree)
+            row.addLayout(box, 1)
+            self.trees.append((head, tree))
+        lay.addLayout(row, 1)
+        row = QHBoxLayout()
+        self.text = QPlainTextEdit()
+        self.text.setPlaceholderText(HINT)
+        row.addWidget(self.text, 1)
+        self.found = QPlainTextEdit()
+        self.found.setReadOnly(True)
+        self.found.setPlaceholderText("What the game will show appears here, to compare with the guide.")
+        row.addWidget(self.found, 1)
+        lay.addLayout(row, 1)
+        row = QHBoxLayout()
+        self.use = QPushButton("Use this order")
+        self.use.clicked.connect(lambda: self._use())
+        row.addWidget(self.use)
+        self.back = QPushButton("Back to the built-in order")
+        self.back.clicked.connect(lambda: self._back())
+        row.addWidget(self.back)
+        self.undo = QPushButton("Take back last point")
+        self.undo.clicked.connect(lambda: self.text.setPlainText(T.take_back(self.text.toPlainText())))
+        row.addWidget(self.undo)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.msg = _wrap()
+        lay.addWidget(self.msg)
+        last = str(self.eng.settings.data.get("guide_talents_last") or "")
+        cls, _, spec = last.partition("/")
+        self.cls.setCurrentIndex(max(0, self.cls.findData(cls or "PALADIN")))
+        self._specs(spec)
+        self.cls.currentIndexChanged.connect(lambda _: self._specs())
+        self.spec.currentIndexChanged.connect(lambda _: self._show())
+        self.text.textChanged.connect(self._read)
+        self.url.textChanged.connect(lambda _: self._buttons())
+
+    def _specs(self, pick=""):
+        self.spec.blockSignals(True)
+        self.spec.clear()
+        for key, name in T.classes().get(self.cls.currentData(), {"specs": []})["specs"]:
+            self.spec.addItem(name, key)
+        self.spec.setCurrentIndex(max(0, self.spec.findData(pick)))
+        self.spec.blockSignals(False)
+        self._show()
+
+    def _show(self):
+        """The saved order of this spec, or an empty page."""
+        for (head, tree), (name, talents) in zip(self.trees, T.classes().get(self.cls.currentData(), {"trees": []})["trees"]):
+            head.setText(name)
+            if [tree.item(i).data(Qt.UserRole) for i in range(tree.count())] != [n for n, _ in talents]:
+                tree.clear()
+                for n, _ in talents:
+                    item = QListWidgetItem(n)
+                    item.setData(Qt.UserRole, n)
+                    tree.addItem(item)
+        self.key = f"{self.cls.currentData()}/{self.spec.currentData()}"
+        own = T.saved(self.eng.settings).get(self.key) or {}
+        self.told = ""
+        self.url.setText(own.get("url") or "")
+        self.text.setPlainText(own.get("text") or "")
+        self._read()
+
+    def _read(self):
+        cls = self.cls.currentData()
+        self.steps, remarks = T.read(cls, self.text.toPlainText()) if cls in T.classes() else ([], [])
+        self.found.setPlainText("\n".join(T.preview(self.steps) + ([""] if self.steps and remarks else []) + remarks))
+        self.told = ""
+        sums = {}
+        for t, n, k in self.steps:
+            sums[t, n] = sums.get((t, n), 0) + k
+        for t, ((_, tree), (_, talents)) in enumerate(zip(self.trees, T.classes().get(cls, {"trees": []})["trees"]), 1):
+            for i, (n, most) in enumerate(talents):
+                tree.item(i).setText(f"{sums.get((t, n), 0)}/{most}  {n}")
+        self._buttons()
+
+    def _add(self, name):
+        """A click on a talent: one more point, unless it's full or all points are spent."""
+        text = T.add_point(self.text.toPlainText(), name)
+        if sum(s[2] for s in T.read(self.cls.currentData(), text)[0]) > sum(s[2] for s in self.steps):
+            self.text.setPlainText(text)
+
+    def _changed(self):
+        own = T.saved(self.eng.settings).get(self.key) or {}
+        return self.text.toPlainText() != (own.get("text") or "") or self.url.text().strip() != (own.get("url") or "")
+
+    def _buttons(self):
+        typed = self.url.text().strip()
+        own = T.saved(self.eng.settings).get(self.key)
+        self.open.setEnabled(bool(T.link(typed)))
+        self.use.setEnabled(bool(self.steps) and (not typed or bool(T.link(typed))) and self._changed())
+        self.back.setEnabled(bool(own))
+        self.undo.setEnabled(bool(self.text.toPlainText().strip()))
+        say = self.told
+        if not say and typed and not T.link(typed):
+            say = "That link isn't a web address."
+        elif not say and own and not self._changed():
+            say = "In use. The game shows this order."
+        self.msg.setText(say)
+
+    def _open(self):
+        if url := T.link(self.url.text()):
+            QDesktopServices.openUrl(QUrl(url))
+
+    def _save(self, own):
+        orders = T.saved(self.eng.settings)
+        orders.pop(self.key, None)
+        if own:
+            orders[self.key] = own
+        self.eng.settings.data["guide_talents_last"] = self.key
+        self.eng.settings.save()
+        try:
+            return T.sync(self.eng.settings)
+        except OSError as ex:
+            return f"Saved, but it couldn't be written into the addon yet ({ex})."
+
+    def _use(self):
+        if not self.steps:
+            return
+        url = T.link(self.url.text())
+        done = self._save({"url": url, "text": self.text.toPlainText()[:T.LONGEST], "talents": self.steps})
+        self.url.setText(url)
+        self.told = ("Saved. In the game, type /reload or log in, then open your talents (N)." if done in ("written", "same")
+                     else done)
+        self._buttons()
+
+    def _back(self):
+        done = self._save(None)
+        self._show()
+        self.told = "The built-in order is back at your next login or /reload." if done in ("written", "same") else done
+        self._buttons()
+
+    def refresh(self):
+        """Puts the orders back if the addon was installed again. What's being typed stays."""
+        try:
+            T.sync(self.eng.settings)
+        except OSError:
+            pass     # tried again at the next refresh

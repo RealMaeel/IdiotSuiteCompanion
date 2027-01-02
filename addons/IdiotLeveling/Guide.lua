@@ -730,11 +730,13 @@ function G.ClassPage(page)
     for _, n in ipairs(spec.notes) do if level >= n[1] - 1 then out.notes[#out.notes + 1] = n[2] end end
     local ok, ranks, _, tree = pcall(ns.Talents.Ranks)
     out.ranks = ok and ranks or nil
+    local order, from = ns.Talents.Order(class, key)
+    out.from = from
     if out.ranks then
-        out.talents = ns.Talents.Next(class, spec.talents, out.ranks, 14)
+        out.talents = ns.Talents.Next(class, order, out.ranks, 14)
         if level >= ns.Route.MAX and ns.Talents.Free(nil, tree) == 0 then out.talents = {} end     -- no more points to come
     else
-        out.talents = ns.Talents.Next(class, spec.talents, {}, 51)          -- unknown: the whole order
+        out.talents = ns.Talents.Next(class, order, {}, 51)          -- unknown: the whole order
         for i = #out.talents, 1, -1 do if out.talents[i].level <= level then table.remove(out.talents, i) end end
     end
     return out

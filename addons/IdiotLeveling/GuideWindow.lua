@@ -371,8 +371,12 @@ local function TalentLines(page)
         t.side = t.to <= page.level and "now" or t.from == t.to and "level " .. t.from
             or ("level %d\226\128\147%d"):format(math.max(t.from, page.level), t.to)
     end
-    if #out == 1 then out[2] = { text = "All points are spent.", dim = true } end
+    if #out == 1 then out[2] = { text = page.from and "Every talent of this guide is taken." or "All points are spent.", dim = true } end
     if not page.ranks then out[#out + 1] = { text = "The game didn't say which talents you have, so this is the order from the start.", dim = true } end
+    if page.from then
+        out[#out + 1] = { text = "This order is from", head = true }
+        out[#out + 1] = { text = page.from.title .. (page.from.url ~= "" and "\n" .. IdiotSuiteStyle.text.dim .. page.from.url .. "|r" or "") }
+    end
     return out
 end
 

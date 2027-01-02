@@ -1,0 +1,1 @@
+-- Written by the Idiot Suite companion when you gave it a guide to take a talent order from. Empty: the orders in Classes.lua are used.

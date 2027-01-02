@@ -62,6 +62,29 @@ function T.Find(class, tree, name)
     for i, t in ipairs(ns.TREES[class][tree]) do if t[6] == name then return t, i end end
 end
 
+-- The order for a class page: one the player took from a guide with the companion (GuideTalents.lua), else the one in Classes.lua.
+-- Then where it's from: { title, url }, or nil. An order that doesn't fit the trees isn't used at all.
+local checked = {}
+function T.Order(class, key)
+    local spec, file = ns.CLASSES[class][key], IdiotLeveling_Talents
+    local own = type(file) == "table" and file.format == 1 and type(file.orders) == "table" and file.orders[class .. "/" .. key]
+    if type(own) ~= "table" or type(own.talents) ~= "table" then return spec.talents end
+    if checked[own] == nil then
+        local sum, all, fits = {}, 0, #own.talents > 0
+        for _, step in ipairs(own.talents) do
+            local tree, name, n = nil, nil, nil
+            if type(step) == "table" then tree, name, n = step[1], step[2], step[3] end
+            local t = ns.TREES[class][tree] and type(n) == "number" and n >= 1 and T.Find(class, tree, name)
+            if not t then fits = false break end
+            sum[t], all = (sum[t] or 0) + n, all + n
+            fits = fits and sum[t] <= t[2]
+        end
+        checked[own] = fits and all <= T.Total()
+    end
+    if not checked[own] then return spec.talents end
+    return own.talents, { title = tostring(own.title or "your guide"), url = tostring(own.url or "") }
+end
+
 -- How many points there are at a level, the highest one if none is given
 function T.Total(level) return math.max(math.min(level or ns.Route.MAX, ns.Route.MAX) - T.FIRST + 1, 0) end
 
@@ -179,7 +202,7 @@ function T.Mark()
     local free = T.Free(config, tree)
     local full = free == 0 and UnitLevel("player") >= ns.Route.MAX       -- no more points to come
     free = free or 0
-    local list = T.Next(class, c[key].talents, ranks, math.max(free, 1))
+    local list = T.Next(class, (T.Order(class, key)), ranks, math.max(free, 1))
     local b = Bar(f)
     b.class, b.key, b.save = c, key, save
     b.pick:SetText("Guide: " .. c[key].name)

@@ -662,3 +662,40 @@ def test_all_addons(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     assert eng.settings.data["addons"]["github_auto"]
     tab.show_view("checkup")
     assert tab.pages["all"].isHidden()
+
+
+def test_leveling_tab(qt, data_dir, fake_wow):
+    from idiot_suite.engine import Engine
+    from idiot_suite.gui import common, main_window
+
+    folder = fake_wow / "Interface" / "AddOns" / "IdiotLeveling"
+    folder.mkdir()
+    (folder / "GuideTalents.lua").write_text("")
+    eng = Engine(str(data_dir))
+    eng.settings.data.update(wow_dir=str(fake_wow), account="TESTACCT")
+    tab = main_window.MainWindow(eng, common.Bridge(), Ctl()).leveling
+    tab.refresh()
+    if qt != "real":
+        return
+    assert tab.key == "PALADIN/retribution" and not tab.use.isEnabled() and not tab.back.isEnabled()
+    first = tab.trees[2][1].item(0)
+    name = first.data(256)     # Qt.UserRole
+    for _ in range(9):     # no more than it takes
+        tab.trees[2][1].itemClicked.emit(first)
+    most = int(first.text().split()[0].split("/")[1])
+    assert tab.text.toPlainText() == f"{name} x{most}" and first.text().startswith(f"{most}/{most}")
+    tab.undo.click()
+    assert first.text().startswith(f"{most - 1}/{most}")
+    tab.text.setPlainText("Levels 10-14: Benediction")
+    assert tab.found.toPlainText() == "Levels 10-14: Benediction x5" and tab.use.isEnabled()
+    tab.url.setText("not a link")
+    assert not tab.use.isEnabled() and "web address" in tab.msg.text()
+    tab.url.setText("guide.test/x")
+    tab.use.click()
+    assert "https://guide.test/x" in (folder / "GuideTalents.lua").read_text() and "/reload" in tab.msg.text()
+    tab.spec.setCurrentIndex(1)
+    assert tab.text.toPlainText() == ""
+    tab.spec.setCurrentIndex(0)
+    assert tab.text.toPlainText() and tab.msg.text().startswith("In use")
+    tab.back.click()
+    assert "Benediction" not in (folder / "GuideTalents.lua").read_text() and tab.text.toPlainText() == ""
