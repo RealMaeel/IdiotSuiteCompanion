@@ -35,6 +35,29 @@ local parsed, asked = {}, {}
 
 ---------------------------------------------------------------------------------------------- recipes
 
+-- Moves where a recipe changes color to what the game itself showed. IdiotStashDB.colors = { [recipe] = { after, by, ... } }:
+-- it turns yellow after the first skill and by the second, then the same for green and gray
+local function Fit(r)
+    local c = IdiotStashDB and IdiotStashDB.colors and IdiotStashDB.colors[r.id]
+    if not c then return end
+    for i, k in ipairs({ "yellow", "green", "gray" }) do r[k] = math.min(math.max(r[k], c[2 * i - 1] + 1), c[2 * i]) end
+end
+
+-- What the game shows now: kept only where the bundled numbers say something else
+local function Compare(r, skill, color)
+    if ns.SkillColor(r, skill) == color then return end
+    IdiotStashDB.colors = IdiotStashDB.colors or {}
+    local c = IdiotStashDB.colors[r.id] or { 0, 999, 0, 999, 0, 999 }
+    for i = 1, 3 do
+        if color >= i then c[2 * i] = math.min(c[2 * i], skill) else c[2 * i - 1] = math.max(c[2 * i - 1], skill) end
+        -- a game update changed it: what was seen before is worth nothing
+        if c[2 * i - 1] >= c[2 * i] then c[2 * i - 1], c[2 * i] = color >= i and 0 or skill, color >= i and skill or 999 end
+    end
+    IdiotStashDB.colors[r.id] = c
+    Fit(r)
+    ns.ForgetResults()
+end
+
 -- A profession's recipes: { { id, item, makes, yellow, green, gray, mats = { { id, need } }, skill }, ... } and who
 -- makes an item: { [itemID] = { recipe, ... } }
 local function Recipes(line)
@@ -46,6 +69,7 @@ local function Recipes(line)
         local r = { id = id, item = item ~= "0" and tonumber(item) or nil, makes = math.max(tonumber(makes), 1),
                     yellow = tonumber(yellow), green = tonumber(green), gray = tonumber(gray), skill = skill or 1, mats = {} }
         for m, n in mats:gmatch("(%d+):(%d+)") do r.mats[#r.mats + 1] = { id = tonumber(m), need = tonumber(n) } end
+        Fit(r)
         list[#list + 1] = r
         if r.item then
             makers[r.item] = makers[r.item] or {}
@@ -97,10 +121,15 @@ function ns.RecordRecipes()
     if not line or not ns.SkillData[line] or not ns.Skill(line) then return end
     local T = C_TradeSkillUI
     if T.IsTradeSkillLinked and T.IsTradeSkillLinked() or T.IsTradeSkillGuild and T.IsTradeSkillGuild() then return end
-    local me, known = IdiotStashDB.chars[UnitGUID("player")], {}
+    local me, known, _, rank = IdiotStashDB.chars[UnitGUID("player")], {}, ns.Skill(line)
     if not me then return end
     for _, r in ipairs((Recipes(line))) do
-        if Learned(r.id) then known[r.id] = true end
+        if Learned(r.id) then
+            known[r.id] = true
+            local info = T.GetRecipeInfo and T.GetRecipeInfo(r.id)
+            local color = info and info.relativeDifficulty
+            if type(color) == "number" and color >= 0 and color <= 3 then Compare(r, rank, color) end
+        end
         local item = ns.StationOf(r.id)
         if item then
             IdiotStashDB.stations = IdiotStashDB.stations or {}
@@ -337,12 +366,14 @@ local function Learning(w, r)
     if Starter(w, r.id) then return 0 end
     if item and tradable and w.Left(item) > 0 then return 0, { how = "have", item = item } end
     if item and (C_Item.GetItemCount and C_Item.GetItemCount(item, true) or 0) > 0 then return 0, { how = "have", item = item } end
+    local open, sold = ns.RecipeOpen(r.id)
+    if not open then return nil end
     if ways:find("t") and fee then return fee, { how = "trainer", fee = fee, item = item } end
     if not item then return nil end
-    if w.price["r" .. item] == nil then w.price["r" .. item] = { ns.RecipePrice(item) } end
+    if w.price["r" .. item] == nil then w.price["r" .. item] = { ns.RecipePrice(item, sold) } end
     local price, how, days = unpack(w.price["r" .. item])
     if price then return price, { how = how, fee = price, item = item, days = days } end
-    if ways:find("v") then
+    if ways:find("v") and sold then
         -- sold by vendors, but by none for your faction
         local spots, _, others = ns.WhereTo(r.id)
         if #spots == 0 and others then return nil end

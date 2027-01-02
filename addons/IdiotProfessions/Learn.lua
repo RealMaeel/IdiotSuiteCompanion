@@ -25,6 +25,30 @@ function ns.RecipeFacts(spell)
     return r[1], tonumber(skill), item ~= 0 and math.abs(item) or nil, item > 0, ways, tonumber(cost)
 end
 
+-- Whether this character could learn it at all (faction, specialization), and whether a vendor would sell it now (reputation,
+-- another currency than gold)
+function ns.RecipeOpen(spell)
+    local needs, mine = ns.RecipeNeeds[spell], (UnitFactionGroup("player"))
+    local open, sold = true, true
+    for kind, value in (needs or ""):gmatch("(%a)(%S+)") do
+        if kind == "f" then open = open and value == mine
+        elseif kind == "v" then sold = sold and value == mine
+        elseif kind == "m" then sold = false
+        elseif kind == "s" then
+            local known = C_SpellBook and C_SpellBook.IsSpellKnown or IsPlayerSpell
+            open = open and known ~= nil and known(tonumber(value)) or false
+        elseif kind == "r" then
+            local liked = false
+            for faction, standing in value:gmatch("(%d+):(%d)") do
+                local f = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(tonumber(faction))
+                liked = liked or f and (f.reaction or 0) >= tonumber(standing) or false
+            end
+            sold = sold and liked
+        end
+    end
+    return open, open and sold
+end
+
 -- What's Training? keeps its places in an addon of its own that loads when asked for
 local function Places()
     if ns.places == nil then
@@ -152,7 +176,7 @@ end
 
 -- What a recipe's item costs, "vendor" or "buy" (auction house), and how many days ago it was seen there. Auctionator
 -- forgets the day after three weeks; a listing that old isn't counted.
-function ns.RecipePrice(item)
+function ns.RecipePrice(item, sold)
     local v1 = Auctionator and Auctionator.API and Auctionator.API.v1
     if not v1 then return nil end
     local function Ask(what)
@@ -163,7 +187,7 @@ function ns.RecipePrice(item)
     local vendor, auction = Ask("GetVendorPriceByItemID"), Ask("GetAuctionPriceByItemID")
     local days = auction and Ask("GetAuctionAgeByItemID")
     if auction and v1.GetAuctionAgeByItemID and not days then auction = nil end
-    if vendor and not (auction and auction < vendor) then return vendor, "vendor" end
+    if vendor and sold ~= false and not (auction and auction < vendor) then return vendor, "vendor" end
     if auction then return auction, "buy", days end
 end
 

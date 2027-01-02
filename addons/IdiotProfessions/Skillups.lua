@@ -103,6 +103,9 @@ function ns.Chance(r, skill)
     return math.min(base * own, color == 0 and MOST or 1)
 end
 
+-- Counts again: where recipes change color was corrected
+function ns.ForgetResults() seen = nil end
+
 -- How many crafts the guide has learned from
 function ns.CraftsSeen() return Tally().crafts end
 

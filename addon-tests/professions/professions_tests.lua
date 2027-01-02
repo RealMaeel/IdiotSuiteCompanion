@@ -602,6 +602,31 @@ do                                                         -- the first step nee
   ns.NotifySoon(); Settle()
   win.tabs.buttons[1]:_OnClick()
 
+  -- the game shows another color than the bundled numbers say: the game is right
+  local shirt, get = ns.FindRecipe(902), C_TradeSkillUI.GetRecipeInfo
+  C_TradeSkillUI.GetRecipeInfo = function(id) local i = get(id); i.relativeDifficulty = id == 902 and 2 or nil; return i end
+  ns.NotifySoon(); Settle()
+  check("colors: taken from the game", ns.SkillColor(shirt, 280) == 2 and shirt.yellow == 280 and shirt.green == 280 and shirt.gray == 320)
+  C_TradeSkillUI.GetRecipeInfo = function(id) local i = get(id); i.relativeDifficulty = id == 902 and 1 or nil; return i end
+  ns.NotifySoon(); Settle()
+  check("colors: and again when the game changes it", ns.SkillColor(shirt, 280) == 1 and ns.SkillColor(shirt, 300) >= 1)
+  C_TradeSkillUI.GetRecipeInfo, IdiotStashDB.colors = get, nil
+  shirt.yellow, shirt.green, shirt.gray = 300, 310, 320
+
+  -- a vendor that wants a reputation first, and recipes for others
+  ns.RecipeNeeds[905] = "r59:5/60:6"
+  check("needs: not without the reputation", select(2, ns.RecipeOpen(905)) == false and ns.RecipeOpen(905) == true)
+  C_Reputation = { GetFactionDataByID = function(id) return { reaction = id == 60 and 6 or 4 } end }
+  check("needs: one of the two is enough", select(2, ns.RecipeOpen(905)) == true)
+  C_Reputation = nil
+  ns.RecipeNeeds[905] = "fHorde"
+  check("needs: the other faction's", not ns.RecipeOpen(905))
+  ns.RecipeNeeds[905] = "s9788"
+  check("needs: a specialization", not ns.RecipeOpen(905))
+  ns.RecipeNeeds[905] = "m30"
+  check("needs: another currency than gold", ns.RecipeOpen(905) and not select(2, ns.RecipeOpen(905)))
+  ns.RecipeNeeds[905] = nil
+
   -- which recipes you know is kept for when the profession wasn't opened yet
   local was = LEARNED
   LEARNED = {}
@@ -1236,6 +1261,12 @@ do
   check("needs: waits for the end of a fight", IdiotStashDB.chars["P-1"].leveling[999] == nil)
   fighting = false; Settle()
   check("needs: then catches up", IdiotStashDB.chars["P-1"].leveling[999].needs[50][1] == 20)
+
+  -- colors of real recipes, against what the game shows
+  for _, c in ipairs({ { 2660, 15, 35, 55 }, { 3337, 100, 112, 125 }, { 9918, 175, 180, 185 }, { 2737, 55, 75, 95 }, { 18417, 245, 260, 275 } }) do
+    local r = ns.FindRecipe(c[1])
+    check("data: colors of " .. c[1], r.yellow == c[2] and r.green == c[3] and r.gray == c[4], r.yellow .. " " .. r.green .. " " .. r.gray)
+  end
 
   -- every real profession from the start
   local slow = 0

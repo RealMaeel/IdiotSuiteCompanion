@@ -329,6 +329,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Craft times come from the game (`C_Spell.GetSpellInfo`); "Fastest" weighs a minute at 10 gold at skill 300, less below. Known recipes are saved per character
   (`chars[GUID].known`) while the profession window is open, because the game doesn't tell them before. The shopping list (`ns.RouteList`) adds up what the steps still need, to the current
   cap or to 300, and buys again what shopping plans for other things have set aside. Tooltips show at a step's icon only, beside the window, so they don't cover the steps.
+  Both data files are made by `tools/gen_skill_data.py` and `tools/gen_recipe_data.py`; the first corrects where a quarter of the recipes turn yellow and green in the library. While the
+  profession window is open, the colors the game shows for known recipes beat the bundled numbers (`IdiotStashDB.colors`, only where they differ). A recipe only counts as
+  within reach if the character meets what it asks for (`ns.RecipeNeeds`): faction, specialization, the vendor's reputation. What a vendor sells for another currency is left out.
   Recipes that need a camp object (loom, tanning rack...; `STATIONS` in `Route.lua`) are recognised by asking the game what a recipe requires and comparing the names; kept in
   `IdiotStashDB.stations`. The route counts one such item per 15 minutes of crafting, as that is how long it stands, and the step says so, also when the player's skill is too low to
   place it. "Avoid campfire items" (`IdiotStashDB.avoidCamp`, off by default) leaves those recipes out. Anvils don't count: towns have them.
