@@ -15,7 +15,7 @@ Repentance, Sap, Blind, Scare Beast and Wyvern Sting. A bar shows the mob and th
   game hides names (dungeons), it says **not your focus**: target the mob and right-click the bar once. The same goes for a mob
   you first control during a fight from your action bar.
 - **Not controlled** means it broke, ended or was resisted. The game doesn't tell addons which.
-- A key for it: Options > Keybindings > AddOns. Move it: `/icrange move`. Turn it off: Options > AddOns > Idiot Suite.
+- A key for it: Options > Keybindings > AddOns. Move it: drag the strip above the bars (out of combat). Turn it off: Options > AddOns > Idiot Suite.
 
 # Mob Stats
 

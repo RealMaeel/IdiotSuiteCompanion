@@ -43,7 +43,8 @@ methods = {
   SetScript = function(s, k, fn) s["_" .. k] = fn end, GetScript = function(s, k) return s["_" .. k] end,
   CreateTexture = function() return Frame() end, CreateFontString = function() return Frame() end,
   SetSize = function(s, w, h) s._w, s._h = w, h end, GetHeight = function(s) return s._h or 0 end,
-  GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end, IsProtected = function(s) return s._secure end,
+  GetPoint = function(s) if s._moved then return "TOPLEFT", nil, "TOPLEFT", 40, -50 end return "CENTER", nil, "CENTER", 0, 0 end,
+  StartMoving = function(s) assert(not fighting) s._moved = true s._moving = true end, StopMovingOrSizing = function(s) s._moving = nil end, IsProtected = function(s) return s._secure end,
   SetUnit = function(s, u) s._unit = u end,
   AddAuraSlot = function(s, _, filter, o) s._filter, s._ids = filter, o.candidateFilters.includeSpellIDs; o.initializeFrame(Frame()) end,
 }
@@ -54,7 +55,8 @@ local driver
 RegisterStateDriver = function(f, _, v) assert(not fighting); driver = v end
 UnregisterStateDriver = function() end
 UISpecialFrames, SlashCmdList = {}, {}
-C_Timer = { After = function() end }
+local later
+C_Timer = { After = function(_, f) later = f end }
 
 local NAMES = { [118] = "Polymorph", [5782] = "Fear", [710] = "Banish" }
 local known = { Polymorph = 12824, Fear = 5782 }
@@ -266,6 +268,27 @@ Start() ns.SetLocked(true) Stop()
 check("locked in a fight: no protected calls", blocked == 0, blocked)
 check("test mode", pcall(ns.modules.control.Test, ns.modules.control, true) and driver == "show")
 ns.modules.control:Test(false)
+
+-- moving it with the mouse, without unlocking anything
+Load("MAGE")
+local grip = ns.modules.control.grip
+check("a grip to drag it by, without a command", ns.db.locked and grip._shown)
+grip:GetScript("OnDragStart")(grip) grip:GetScript("OnDragStop")(grip)
+check("dragged: the place is kept", ns.db.pos.control and ns.db.pos.control[1] == "TOPLEFT" and ns.db.pos.control[2] == 40 and not IdiotCombatControl._moving)
+ns.db.pos.control = nil
+grip:GetScript("OnDragStart")(grip)
+Start()
+check("a fight starts mid-drag: let go and kept", not IdiotCombatControl._moving and ns.db.pos.control ~= nil and not grip._shown)
+grip:GetScript("OnDragStart")(grip)
+check("no moving in a fight", not IdiotCombatControl._moving and blocked == 0, blocked)
+Stop()
+check("the grip is back after it", grip._shown)
+check("moved once: the bars go as usual after a fight", driver ~= "show", driver)
+ns.db.pos.control = nil
+Start() Stop()
+check("never moved: they stay a while after a fight, to be dragged", driver == "show", driver)
+later()
+check("then they go", driver ~= "show", driver)
 Load("WARRIOR")
 check("a class without these spells: no window", pcall(ns.modules.control.Refresh, ns.modules.control) and ns.movers.control == nil)
 io.write(fails == 0 and "ALL PASSED\n" or (fails .. " FAILED\n"))

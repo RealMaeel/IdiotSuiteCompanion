@@ -43,6 +43,9 @@ local CLASS = {
 local PLATES = 40
 local OTHERS = 3            -- bars for more mobs under the same spell (time only)
 local ROW, GAP, ICON = 34, 4, 28
+local GRIP = 16
+local LINGER = 20       -- seconds the bars stay after a fight, until they have been moved once: in a fight they can't be
+local lingering
 local SETTLE = 0.7          -- after a cast lands, before an empty bar means it isn't controlled
 local LINGER = 8            -- a mob that isn't your focus is forgotten this long after its time is up
 local MACRO_MAX = 255       -- the game cuts longer ones
@@ -471,6 +474,46 @@ local function MakeRow(i, def)
     return row
 end
 
+-- A grip above the bars to drag them by, there whenever they can be moved: the game keeps clickable windows in place during
+-- a fight. Not the bars themselves, or a click with a small mouse movement would drag instead of cast.
+local function MakeGrip()
+    local S = IdiotSuiteStyle
+    local g = CreateFrame("Frame", nil, holder)
+    g:SetPoint("BOTTOMLEFT", holder, "TOPLEFT", 0, 0)
+    g:SetPoint("BOTTOMRIGHT", holder, "TOPRIGHT", 0, 0)
+    g:SetHeight(GRIP)
+    S.Box(g, S.color.title, S.color.border)
+    local text = S.Text(g, "small", S.color.dim)
+    text:SetPoint("CENTER")
+    text:SetText("Crowd control: drag to move")
+    g:EnableMouse(true)
+    g:RegisterForDrag("LeftButton")
+    g:SetScript("OnDragStart", function()
+        if InCombatLockdown() then return end
+        g.moving = true
+        holder:StartMoving()
+    end)
+    g:SetScript("OnDragStop", M.Drop)
+    g:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then ns.modules.options:Open() end end)
+    g:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(g, "ANCHOR_TOP")
+        GameTooltip:AddLine("Crowd control bars", 1, 1, 1)
+        GameTooltip:AddLine("Drag to move them. Right-click: settings. Hidden in a fight.", 0.87, 0.89, 0.91, true)
+        GameTooltip:Show()
+    end)
+    g:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    holder:SetClampRectInsets(0, 0, GRIP, 0)
+    M.grip = g
+end
+
+-- let go, and remember the place
+function M.Drop()
+    if not (M.grip and M.grip.moving) then return end
+    M.grip.moving = nil
+    holder:GetScript("OnDragStop")(holder)
+    M:Refresh()
+end
+
 -- which spells you know, where the bars go, and when they show. Only out of combat.
 local function Build()
     if InCombatLockdown() then return end       -- runs again when the fight ends
@@ -483,7 +526,9 @@ local function Build()
         ns.MakeMovable(holder, "control", "Crowd control", "CENTER", 260, -60)
         ns.movers.control.secure = true
         holder:EnableMouse(not ns.db.locked)
+        MakeGrip()
     end
+    M.grip:Show()
     local y = 0
     for i, def in ipairs(defs) do
         local row = rows[i] or MakeRow(i, def)
@@ -509,7 +554,7 @@ local function Build()
     end
     local show = db.enabled and y > 0
     UnregisterStateDriver(holder, "visibility")
-    RegisterStateDriver(holder, "visibility", not show and "hide" or (M.testing or not ns.db.locked) and "show" or VISIBLE)
+    RegisterStateDriver(holder, "visibility", not show and "hide" or (M.testing or lingering or not ns.db.locked) and "show" or VISIBLE)
     DrawAll()
 end
 
@@ -527,10 +572,24 @@ function M:Init()
             DrawAll()
         end)
     end
-    ns.On("PLAYER_REGEN_DISABLED", function() if holder and not ns.db.locked then holder:GetScript("OnDragStop")(holder) end end)
+    ns.On("PLAYER_REGEN_DISABLED", function()      -- the last moment a drag can end
+        if not holder then return end
+        M.Drop()
+        if not ns.db.locked then holder:GetScript("OnDragStop")(holder) end
+        M.grip:Hide()
+    end)
     ns.On("PLAYER_REGEN_ENABLED", function()
         wipe(casts)
         for _, row in ipairs(rows) do row.pending = nil end
+        if not ns.db.pos.control then
+            local this = {}
+            lingering = this
+            C_Timer.After(LINGER, function()
+                if lingering ~= this then return end      -- another fight since
+                lingering = nil
+                if not M.grip or not M.grip.moving then Build() end
+            end)
+        end
         Build()
     end)
 end
