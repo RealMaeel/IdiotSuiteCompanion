@@ -310,6 +310,9 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Craft times come from the game (`C_Spell.GetSpellInfo`); "Fastest" weighs a minute at 10 gold at skill 300, less below. Known recipes are saved per character
   (`chars[GUID].known`) while the profession window is open, because the game doesn't tell them before. The shopping list (`ns.RouteList`) adds up what the steps still need, to the current
   cap or to 300, and buys again what shopping plans for other things have set aside. Tooltips show at a step's icon only, beside the window, so they don't cover the steps.
+  Recipes that need a camp object (loom, tanning rack...; `STATIONS` in `Route.lua`) are recognised by asking the game what a recipe requires and comparing the names; kept in
+  `IdiotStashDB.stations`. The route counts one such item per 15 minutes of crafting, as that is how long it stands, and the step says so, also when the player's skill is too low to
+  place it. "Avoid campfire items" (`IdiotStashDB.avoidCamp`, off by default) leaves those recipes out. Anvils don't count: towns have them.
   What the current step still needs from the auction house or a vendor is in a box above the steps, with a button for an Auctionator list.
   People and places are read from the installed What's Training? at run time. `ns.Route` can also be given choices made elsewhere, such as by the companion's
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.

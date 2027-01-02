@@ -20,6 +20,17 @@ local GUESS = 1000       -- copper, for something the game hasn't told anything 
 -- Mooncloth and the transmutes: days between two crafts. The game only says so for recipes you know
 local DAYS = { [18560] = true, [11479] = true, [11480] = true, [17187] = true, [17559] = true, [17560] = true, [17561] = true,
                [17562] = true, [17563] = true, [17564] = true, [17565] = true, [17566] = true, [25146] = true }
+-- What some recipes need beside a campfire: { profession, skill it takes to place one }. Anyone at the camp can use it, and it's gone
+-- after a quarter of an hour. An anvil can be placed too, but those stand in every town.
+local STATIONS = {
+    [279970] = { 171, 140 }, [279990] = { 171, 300 },    -- Fermenter, Alchemy Laboratory
+    [279955] = { 164, 300 }, [279987] = { 333, 300 },    -- Master Forge, Arcane Forge
+    [279989] = { 202, 300 }, [279952] = { 186, 300 },    -- Anarchist's Workbench, Molten Foundry
+    [279941] = { 165, 125 }, [279945] = { 165, 300 },    -- Tanning Rack, Sewing Machine
+    [279943] = { 197, 140 }, [279959] = { 197, 300 },    -- Spinning Wheel, Loom
+    [279982] = { 185, 300 },                             -- Iron Oven
+}
+local STANDS = 900       -- seconds
 local parsed, asked = {}, {}
 
 ---------------------------------------------------------------------------------------------- recipes
@@ -88,7 +99,14 @@ function ns.RecordRecipes()
     if T.IsTradeSkillLinked and T.IsTradeSkillLinked() or T.IsTradeSkillGuild and T.IsTradeSkillGuild() then return end
     local me, known = IdiotStashDB.chars[UnitGUID("player")], {}
     if not me then return end
-    for _, r in ipairs((Recipes(line))) do if Learned(r.id) then known[r.id] = true end end
+    for _, r in ipairs((Recipes(line))) do
+        if Learned(r.id) then known[r.id] = true end
+        local item = ns.StationOf(r.id)
+        if item then
+            IdiotStashDB.stations = IdiotStashDB.stations or {}
+            IdiotStashDB.stations[r.id] = item
+        end
+    end
     if not next(known) then return end                    -- not loaded yet
     me.known = me.known or {}
     me.known[line] = known
@@ -115,6 +133,13 @@ end
 
 ---------------------------------------------------------------------------------------------- what it costs, and how long it takes
 
+-- Asks the game for an item it hasn't loaded, once; the route is worked out again when it answers
+local function Ask(item)
+    if asked[item] or not C_Item.RequestLoadItemDataByID then return end
+    asked[item] = true
+    C_Item.RequestLoadItemDataByID(item)
+end
+
 -- Seconds one craft takes, nil if the game doesn't say
 local function Seconds(id)
     local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(id)
@@ -128,15 +153,35 @@ function ns.KnowsTimes(line)
     return false
 end
 
+function ns.HasStations(line)
+    for _, s in pairs(STATIONS) do if s[1] == line then return true end end
+    return false
+end
+function ns.StationSkill(item) return STATIONS[item][2] end
+
+-- The campfire item a recipe needs, nil if none. The game says what a recipe needs by name, so names are compared; kept in
+-- IdiotStashDB.stations = { [recipe] = item } for when the profession wasn't opened yet
+local function Station(id)
+    local kept = IdiotStashDB and IdiotStashDB.stations
+    if kept and kept[id] then return kept[id] end
+    if not C_TradeSkillUI.GetRecipeRequirements then return nil end
+    local ok, needs = pcall(C_TradeSkillUI.GetRecipeRequirements, id)
+    for _, need in ipairs(ok and needs or {}) do
+        for item in pairs(STATIONS) do
+            local name = C_Item.GetItemNameByID(item)
+            if not name then Ask(item) end
+            if name and need.name and need.name:find(name, 1, true) then return item end
+        end
+    end
+end
+
+ns.StationOf = Station
+
+-- Whether the route keeps to recipes that need none
+function ns.AvoidsCamp() return IdiotStashDB and IdiotStashDB.avoidCamp or false end
+
 -- "cheap" or "fast": what the player wants the route to save
 function ns.LevelFor() return IdiotStashDB and IdiotStashDB.levelFor == "fast" and "fast" or "cheap" end
-
--- Asks the game for an item it hasn't loaded, once; the route is worked out again when it answers
-local function Ask(item)
-    if asked[item] or not C_Item.RequestLoadItemDataByID then return end
-    asked[item] = true
-    C_Item.RequestLoadItemDataByID(item)
-end
 
 -- Without a price: from what vendors pay for it, on the high side, so that a similar recipe with known prices wins.
 -- What binds when picked up can't be bought at all.
@@ -153,7 +198,7 @@ end
 -- from: another world of the same moment, whose answers from the game are used again
 local function World(makers, from)
     local w = { makers = makers, taken = {}, made = {}, known = {}, gone = {} }
-    for _, k in ipairs({ "stock", "own", "others", "price", "learned", "waits", "sells", "secs", "facts", "crafts" }) do w[k] = from and from[k] or {} end
+    for _, k in ipairs({ "stock", "own", "others", "price", "learned", "waits", "sells", "secs", "facts", "crafts", "stations" }) do w[k] = from and from[k] or {} end
     function w.Left(item, d)
         if not w.stock[item] then
             local bags, bank = ns.Mine(item)
@@ -206,6 +251,10 @@ local function World(makers, from)
             w.sells[item] = sell or 0
         end
         return w.sells[item]
+    end
+    function w.Station(id)
+        if w.stations[id] == nil then w.stations[id] = Station(id) or false end
+        return w.stations[id]
     end
     function w.Known(id)
         if w.known[id] then return true end
@@ -351,6 +400,7 @@ local function Trip(learn, skill) return learn and (learn.how == "buy" or learn.
 -- One route, always taking what looks cheapest for the next points. How it looks at that, in o:
 --   spread: the price of learning a recipe is weighed over at most this many points
 --   own: how much of its price something you own counts for (0: none, 1: all)
+--   avoid: no recipes that need something at a campfire
 --   paid = { [recipe] = true }: learned on this route anyway, so its price doesn't count; banned: not to be learned
 local function Run(line, rank, cap, choices, pause, facts, o)
     local list, makers = Recipes(line)
@@ -369,7 +419,7 @@ local function Run(line, rank, cap, choices, pause, facts, o)
         for _, c in ipairs(choices or {}) do if s >= c.from and s < c.to then wanted = c.id; break end end
         for _, r in ipairs(list) do
             if pause then pause() end
-            if r.skill <= s and r.gray > s and not w.Waits(r.id) and not o.banned[r.id] then
+            if r.skill <= s and r.gray > s and not w.Waits(r.id) and not o.banned[r.id] and not (o.avoid and w.Station(r.id)) then
                 local fee, learn, guessed = Learning(w, r)
                 if fee then
                     local to = math.min(s + BLOCK, cap, r.gray)
@@ -377,6 +427,14 @@ local function Run(line, rank, cap, choices, pause, facts, o)
                     local d, cost, secs = New(), 0, w.Seconds(r.id) * crafts
                     local pay = o.paid[r.id] and 0 or (fee + Trip(learn, s)) / math.max(math.min(r.gray - s, o.spread), points)
                     local sells = r.item and not reagent[r.item] and crafts * r.makes * w.Sells(r.item) or 0
+                    -- what has to stand at the camp: one for every quarter of an hour
+                    local station, camp, camps = w.Station(r.id), 0, 0
+                    if station then
+                        local left = w.camp and w.camp.item == station and w.camp.left or 0
+                        camps = math.max(math.ceil((secs - left) / STANDS), 0)
+                        if camps > 0 then camp = Obtain(w, station, camps, d, DEEP, s) end
+                        pay = pay + camp / math.max(math.min(TOP - s, o.spread), points)
+                    end
                     -- worked out only as far as it can still be the best
                     local most = best and r.id ~= wanted and (best.score * STAY - pay) * points + sells
                     for _, m in ipairs(r.mats) do
@@ -390,9 +448,10 @@ local function Run(line, rank, cap, choices, pause, facts, o)
                     -- a vendor takes what isn't needed for something else. Never more than it cost: crafting isn't a way to earn here
                     local back = math.min(sells, cost)
                     local e = { r = r, d = d, to = to, crafts = crafts, cost = cost, fee = fee, learn = learn, back = back, secs = secs,
+                                station = station, camps = camps, camp = camp, bench = w.Seconds(r.id) * crafts,
                                 score = (cost - back + o.own * worth + secs * w.rate) / points + pay }
                     if current and current.id == r.id then e.score = e.score / STAY end
-                    if cost < NEVER then
+                    if cost < NEVER and camp < NEVER then
                         if not best or e.score < best.score then best = e end
                         if r.id == wanted then picked = e end
                     end
@@ -409,14 +468,18 @@ local function Run(line, rank, cap, choices, pause, facts, o)
         else
             local r = best.r
             if not current or current.id ~= r.id then
-                current = { id = r.id, recipe = r, from = s, crafts = 0, cost = 0, guess = 0, value = 0, back = 0, secs = 0, haste = 0, learn = best.learn, fee = best.fee,
+                current = { id = r.id, recipe = r, from = s, crafts = 0, cost = 0, station = best.station or nil, guess = 0, value = 0, back = 0, secs = 0, haste = 0, learn = best.learn, fee = best.fee,
                             own = {}, buy = {}, make = {}, mail = {}, parts = {} }
                 steps[#steps + 1] = current
             end
             Commit(w, current, best.d)
             if best.learn and best.learn.how == "have" then Add(w.taken, best.learn.item, 1) end
             w.known[r.id] = true
-            current.crafts, current.cost = current.crafts + best.crafts, current.cost + best.cost + best.fee
+            if best.station then
+                local left = w.camp and w.camp.item == best.station and w.camp.left or 0
+                w.camp = { item = best.station, left = left + best.camps * STANDS - best.bench }
+            end
+            current.crafts, current.cost = current.crafts + best.crafts, current.cost + best.cost + best.camp + best.fee
             for _, n in pairs(best.d.guess) do current.guess = current.guess + n end
             current.secs, current.haste = current.secs + best.secs, current.haste + best.secs * w.rate
             current.to, current.back = best.to, current.back + best.back
@@ -439,7 +502,7 @@ end
 
 -- The steps from `rank` (with the tier you have ending at `cap`) to 300:
 --   { id, recipe, from, to, crafts, cost, guess (the part of cost without a known price), value (of what you own and it uses), back (from a vendor for what was made),
---     secs (of crafting, parts included), learn, fee, own, buy, make = { [item] = n }, mail = { [name] = { [item] = n } },
+--     station (the campfire item it needs), secs (of crafting, parts included), learn, fee, own, buy, make = { [item] = n }, mail = { [name] = { [item] = n } },
 --     parts = recipes for parts to learn at a trainer, { { id, fee }, ... } }
 --   { tier = the tier to learn there, at = skill }
 --   { gap = true, from, to } where nothing known gives skill
@@ -448,7 +511,7 @@ end
 -- pause, if given, is called along the way, so the work can be spread over frames.
 function ns.Route(line, rank, cap, choices, pause)
     Recipes(line)
-    local facts, runs, goal = World({}), 0, ns.LevelFor()
+    local facts, runs, goal, avoid = World({}), 0, ns.LevelFor(), ns.AvoidsCamp()
     local best, weight, how
     local function Try(o)
         if runs >= RUNS then return false end
@@ -460,8 +523,9 @@ function ns.Route(line, rank, cap, choices, pause)
         return true
     end
     for _, own in ipairs({ 0, 1 }) do
-        for _, spread in ipairs({ BLOCK, 15, 30, 60 }) do Try({ goal = goal, spread = spread, own = own, paid = {}, banned = {} }) end
+        for _, spread in ipairs({ BLOCK, 15, 30, 60 }) do Try({ goal = goal, avoid = avoid, spread = spread, own = own, paid = {}, banned = {} }) end
     end
+    if not avoid then Try({ goal = goal, avoid = true, spread = how.spread, own = how.own, paid = {}, banned = {} }) end
     -- what it pays to learn: would it be cheaper without it, and is it used wherever it pays once it's learned?
     local better = true
     while better and runs < RUNS do
@@ -469,12 +533,12 @@ function ns.Route(line, rank, cap, choices, pause)
         local paid, all = {}, {}
         for _, s in ipairs(best) do if s.id and s.learn and s.fee > 0 then paid[#paid + 1], all[s.id] = s, true end end
         table.sort(paid, function(a, b) return a.fee > b.fee end)
-        if #paid > 0 and Try({ goal = goal, spread = how.spread, own = how.own, paid = all, banned = how.banned }) then better = true end
+        if #paid > 0 and Try({ goal = goal, avoid = how.avoid, spread = how.spread, own = how.own, paid = all, banned = how.banned }) then better = true end
         for _, s in ipairs(paid) do
             local banned, rest = { [s.id] = true }, {}
             for id in pairs(how.banned) do banned[id] = true end
             for id in pairs(all) do if not banned[id] then rest[id] = true end end
-            if Try({ goal = goal, spread = how.spread, own = how.own, paid = rest, banned = banned }) then better = true; break end
+            if Try({ goal = goal, avoid = how.avoid, spread = how.spread, own = how.own, paid = rest, banned = banned }) then better = true; break end
         end
     end
     return best
@@ -486,12 +550,14 @@ local SLICE = 4          -- milliseconds of work per frame
 local stamp, kept = 0, {}   -- kept[line] = { steps, rank, cap, stamp }
 ns.OnUpdate(function() ns.RecordRecipes(); stamp = stamp + 1 end)
 
-function ns.SetLevelFor(goal)
-    IdiotStashDB.levelFor = goal == "fast" and "fast" or nil
+local function Wanted() return ns.LevelFor() .. tostring(ns.AvoidsCamp()) end
+local function Again()
     stamp, kept = stamp + 1, {}
     ns.RefreshGuide()
     ns.RefreshStrip()
 end
+function ns.SetLevelFor(goal) IdiotStashDB.levelFor = goal == "fast" and "fast" or nil; Again() end
+function ns.SetAvoidCamp(on) IdiotStashDB.avoidCamp = on or nil; Again() end
 
 local function Fresh(line, rank, cap)
     local k = kept[line]
@@ -502,9 +568,9 @@ end
 function ns.KeptRoute(line, rank, cap, pause)
     local steps = Fresh(line, rank, cap)
     if steps then return steps end
-    local at, goal = stamp, ns.LevelFor()
+    local at, wanted = stamp, Wanted()
     steps = ns.Route(line, rank, cap, ns.choices and ns.choices[line], pause)
-    if goal == ns.LevelFor() then kept[line] = { steps = steps, rank = rank, cap = cap, stamp = at } end
+    if wanted == Wanted() then kept[line] = { steps = steps, rank = rank, cap = cap, stamp = at } end
     return steps
 end
 

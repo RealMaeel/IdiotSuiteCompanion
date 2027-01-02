@@ -225,6 +225,8 @@ If the step you're on needs things you don't have, **Buy first** above the steps
 
 The button beside it chooses what the route saves. **Cheapest** spends the least gold. **Fastest** spends the least time crafting, as long as a minute saved costs no more than about 10 gold (less at low skill). The shopping list follows your choice.
 
+Some recipes can only be made beside a campfire with something special set up, such as a loom or a tanning rack. The guide may use them, says so at the step, and puts the item on the shopping list if you don't have one. Tick **Avoid campfire items like looms** to leave those recipes out. That can cost more, or leave a few points without a recipe.
+
 The guide compares whole routes with every recipe you know or can get from a trainer, a vendor or the auction house. A pattern only comes up if it saves clearly more than it costs by the time you reach 300. Open the profession's window once per character, because the game only tells the addon which recipes you know then.
 
 Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. The guide counts your own crafts, on all your characters, and corrects its numbers as you go: a few lucky ones change little, many change more. Open a step to see your results for that recipe. **Shopping plan** opens your plan, or makes one of the first step.

@@ -71,6 +71,11 @@ local function StepEntry(s, first)
     for _, p in ipairs(s.parts) do
         Line("need", "Learn too", ns.RecipeName(p.id) .. ", " .. LearnText({ id = p.id, learn = { how = "trainer", fee = p.fee } }))
     end
+    if s.station then
+        local skill = ns.StationSkill(s.station)
+        Line("need", "At a campfire", ns.ItemName(s.station) .. ", stands for 15 min"
+            .. (s.from < skill and (". Placing one takes skill %d, so someone else has to"):format(skill) or ""))
+    end
     local names = {}
     for name in pairs(s.mail) do names[#names + 1] = name end
     table.sort(names)
@@ -134,12 +139,14 @@ function ns.Guide(line)
         end
     end
     local cost, crafts, guess, gap, back, secs = ns.RouteTotal(steps)
+    g.camp = ns.HasStations(line)
     g.steps, g.timed = steps, ns.KnowsTimes(line)
     g.summary = ("To 300: %s, about %d crafts%s."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts,
         g.timed and ", " .. Time(secs) or "")
     if back >= 1 then g.summary = g.summary .. (" Vendors give back about %s."):format(Money(back)) end
     if guess > 0 then g.summary = g.summary .. " ~ is a guess: no price seen yet." end
-    if gap > 0 then g.summary = g.summary .. (" %d points have no recipe."):format(gap) end
+    if gap > 0 then g.summary = g.summary .. (" %d points have no recipe."):format(gap)
+        .. (g.camp and ns.AvoidsCamp() and " Allowing campfire items may help." or "") end
     local learned = ns.CraftsSeen()
     if learned > 0 then
         g.summary = g.summary .. (" Learned from %d of your crafts."):format(learned)
@@ -372,6 +379,7 @@ function Draw(win)
     local listing = g and g.steps and win.view == "list" or false
     win.tabs:SetShown(g and g.steps ~= nil or false)
     win.tabs:Select(listing and "list" or "steps")
+    win.camp:SetShown(g and g.steps and g.camp or false)
     win.goal:SetShown(g and g.timed or false)
     win.goal:SetText(ns.LevelFor() == "fast" and "Fastest" or "Cheapest")
     if g and g.steps then
@@ -380,6 +388,12 @@ function Draw(win)
         win.goal:ClearAllPoints()
         win.goal:SetPoint("TOPRIGHT", -PAD, -top - 3)
         top = top + 28 + 6
+        if g.camp then
+            win.camp:ClearAllPoints()
+            win.camp:SetPoint("TOPLEFT", PAD, -top)
+            win.camp:SetChecked(ns.AvoidsCamp())
+            top = top + 16 + 8
+        end
     end
     local entries, y = g and g.entries or {}, 0
     win.now = nil
@@ -485,6 +499,9 @@ local function Build(parent)
     win.goal.arrow:SetPoint("RIGHT", -6, -3)
     win.goal:SetScript("OnClick", GoalMenu)
     S.Tip(win.goal, "What the route saves", "Cheapest: the least gold.\nFastest: the least time at the crafting bar, as long as a minute saved costs no more than about 10 gold (less at low skill). The shopping list follows.")
+    win.camp = S.Check(win.body, "Avoid campfire items like looms")
+    win.camp:SetScript("OnClick", function(self) ns.SetAvoidCamp(self:GetChecked() and true or false) end)
+    S.Tip(win.camp, "Avoid campfire items", "Some recipes need a loom, a tanning rack or the like beside a campfire.\nTicked: the route leaves those recipes out.\nUnticked: it may use them, and the shopping list has the item if you don't own one.")
     win.shop = S.Notice(win.body)
     win.shop:SetBox(S.color.group, S.color.tick)
     win.shop.body:SetSpacing(2)

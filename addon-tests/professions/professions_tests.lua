@@ -578,6 +578,28 @@ do                                                         -- the first step nee
   win.goal:_OnClick(); Settle()
   check("goal: and back", ns.LevelFor() == "cheap" and IdiotStashDB.levelFor == nil)
   C_Spell.GetSpellInfo = info
+
+  -- a shirt needs a loom at the camp
+  NAMES[279959], AH[279959], AH[1] = "Loom", 500, 2000
+  C_TradeSkillUI.GetRecipeRequirements = function(id) return { { name = id == 902 and "Loom" or "Anvil", type = 0, met = false } } end
+  ns.HasStations = function(line) return line == 999 end
+  ns.NotifySoon(); Settle()
+  check("camp: the checkbox, not ticked at first", win.camp:IsShown() and not ns.AvoidsCamp())
+  check("camp: one loom on the shopping list", List() == "To buy for 280 to 300\n40 Linen, Auction house\nLoom, Auction house\n20 Fine Thread, Vendor: Bob, Elwynn Forest (43, 73) +2 more", List())
+  win.tabs.buttons[1]:_OnClick()
+  check("camp: the step says so, and who can place it", win.now.step.station == 279959
+    and table.concat(win.now.details, "\n"):find("Loom, stands for 15 min. Placing one takes skill 300, so someone else has to", 1, true) ~= nil,
+    table.concat(win.now.details, "\n"))
+  check("camp: kept for when the window wasn't open", IdiotStashDB.stations[902] == 279959 and not IdiotStashDB.stations[903])
+  BAGS = { [0] = { { 279959, 1 } } }
+  ns.NotifySoon(); Settle()
+  check("camp: not bought if you have one", win.now.step.own[279959] == 1 and not win.now.step.buy[279959])
+  BAGS = { [0] = {} }
+  win.camp._checked = true
+  win.camp:_OnClick(); Settle()
+  check("camp: ticked, without the loom", ns.AvoidsCamp() and win.now.name == "Robe" and not win.now.step.station, win.now.name)
+  IdiotStashDB.avoidCamp, IdiotStashDB.stations, C_TradeSkillUI.GetRecipeRequirements = nil, nil, nil
+  ns.NotifySoon(); Settle()
   win.tabs.buttons[1]:_OnClick()
 
   -- which recipes you know is kept for when the profession wasn't opened yet
