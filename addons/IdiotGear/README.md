@@ -8,7 +8,7 @@ Stat weights simmed on **your own** gear and talents, shown in Pawn.
 
 4. It also looks for upgrades: gear WoWSims Forever currently recommends for your spec, and good items for your level, each simmed on your character. They get an "Idiot Gear upgrade" line in item tooltips, and `/igear next` lists them, in the order to get them.
 
-5. In your bags, small icons say what to sell, auction, keep or send to another character. See the [guide](../../docs/GUIDE.md#idiot-gear).
+5. In your bags and bank, small icons say what to sell, auction, keep or send to another character. See the [guide](../../docs/GUIDE.md#idiot-gear).
 
 In tooltips it also compares one-handed weapons, shields and off-hands with a two-hander, both hands together, which Pawn doesn't do.
 

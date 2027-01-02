@@ -149,7 +149,9 @@ Do this once per character on each computer. Healer and tank specs aren't simula
 
 ### Selling tips in your bags
 
-A small icon in the corner of an item says what to do with it, and the item's tooltip says why. The icons follow along as you loot. They work in the game's own bags and in Baganator.
+A small icon in the corner of an item says what to do with it, and the item's tooltip says why. The icons follow along as you loot. They work in the game's own bags and bank and in Baganator, its bank view included. In the bank they show while it is open.
+
+If you also use ItemTree, which puts its own icons in the corners, these sit at the middle of the right edge instead, always in the same place.
 
 | Icon | What it means |
 |---|---|
@@ -162,7 +164,7 @@ No icon means it can't tell, so decide yourself. That goes for trinkets, food an
 
 **Profession materials.** With Idiot Professions installed, the tips also know what your professions need: the leveling route of every character, and your shopping plans. The tooltip says what for, such as *Needed for leveling Blacksmithing (40, from skill 75)*. Your own needs come first, then your other characters'. It counts what you have in bags and bank. Materials for recipes further on are kept as well, all of them, even if you haven't learned those recipes or the route doesn't use them; the tooltip names one. Only when every recipe that takes them is gray for your characters do they get a coin or **AH**. The auction limit goes by everything you have left over. Things a vendor sells are never sent. Ore counts when one of your characters can smelt it into bars somebody needs. Each character has to log in once before the others know its professions, and until all of them have, materials get no coin or **AH**.
 
-When your bags are full, a window offers to delete the least valuable thing that has a coin. Nothing is deleted until you press **Delete it**, and rare items are never offered. If Scrap already does this for you, the window stays away.
+When your bags are full, a window offers to delete the least valuable thing in them that has a coin. Nothing is deleted until you press **Delete it**, and rare items are never offered. If Scrap already does this for you, the window stays away.
 
 The auction limit (10 silver at first) and that window are in Options > AddOns > Idiot Gear. Log in once with each character so the others know what it wears. The tips use Pawn for upgrades, Auctionator for prices (scan the auction house now and then) and QuestieDB for quests. New secrets are found all the time, so a missing key icon is no promise that nothing needs an item.
 

@@ -299,10 +299,13 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   same realm and faction. The auction limit is compared with what auctioning pays on top of the vendor price, after the 5% cut. Before
   something is called sellable it is checked against QuestieDB's quests (read at run time), item and equipment sets, "Use:" effects and
   a short list of known secrets; rare soulbound gear new in Forever is kept. In doubt it shows nothing. It never sells or mails.
-  Full bags offer to delete the cheapest item marked for the vendor, below rare quality and only on a click.
+  The character's bank shows the same icons while it is open. With ItemTree loaded, which can use all four corners, the icon sits at the
+  middle of the right edge; a corner the player picked in Baganator is left alone.
+  Full bags offer to delete the cheapest item in the bags marked for the vendor, below rare quality and only on a click.
   Profession materials go by what Idiot Professions knows (`IdiotProfessions/Needs.lua`, asked through `IdiotSuiteButton.materials`):
   each character saves what its leveling routes take, and shopping plans count too. Stacks are handed out in order: this character,
-  the others (by mail, unless a vendor sells it). What is left is kept too while any recipe that still gives skill takes it, learned or
+  the others (by mail, unless a vendor sells it). This character's share comes from the bank first and the others' from the bags
+  first, so opening the bank doesn't change what the bags say. What is left is kept too while any recipe that still gives skill takes it, learned or
   not and on the route or not: nobody can say how many, and the route changes. Only what no such recipe takes is sold, with the auction
   limit on the whole rest. Ore counts for bars, cloth for bolts and so on. While a known character hasn't saved its professions, or the guide is off, nothing is called spare.
 - **Idiot Professions**: where to get what a recipe still needs. A panel beside the profession window

@@ -1,4 +1,4 @@
--- What to do with the things in your bags: sell to a vendor, auction, mail to another character, or keep because a quest
+-- What to do with the things in your bags and bank: sell to a vendor, auction, mail to another character, or keep because a quest
 -- or a secret needs it. Shown as a small icon on the item and two lines in its tooltip. It only suggests: nothing is
 -- ever sold or mailed, and something is only deleted when you press Delete in the "bags are full" window.
 --
@@ -44,7 +44,15 @@ local db, me                    -- the saved table, and this character in it
 local cache, waiting = {}, false
 local uses, shares, stacks = {}, {}, {}                 -- for materials: who needs them, how the stacks are shared out, verdicts
 local before = {}               -- the last verdict per bag slot, shown until the new one is there: { link, verdict }
-local function CountAgain() wipe(uses); wipe(shares); wipe(stacks) end
+local held                      -- what lies where: [itemID] = { { at, n, bound, bank }, ... }, read when first needed
+local function CountAgain() wipe(uses); wipe(shares); wipe(stacks); held = nil end
+
+-- the character's own bags and bank tabs; the game tells what is in the bank only while it is open
+local bagLast = (NUM_BAG_SLOTS or 4) + (NUM_REAGENTBAG_SLOTS or 0)
+local bankFirst = Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_1 or 6
+local bankLast = Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_9 or bankFirst + 8
+local function InBank(bag) return bag >= bankFirst and bag <= bankLast end
+local function Ours(bag) return bag >= 0 and bag <= bagLast or InBank(bag) end
 
 ---------------------------------------------------------------------------------------------- small things
 
@@ -407,8 +415,6 @@ end
 
 ---------------------------------------------------------------------------------------------- profession materials
 
-local bagLast = (NUM_BAG_SLOTS or 4) + (NUM_REAGENTBAG_SLOTS or 0)
-
 -- Who needs it, from Idiot Professions; false if it's no material or the addon isn't there
 local function Use(id)
     if uses[id] == nil then
@@ -419,31 +425,50 @@ local function Use(id)
     return uses[id]
 end
 
--- Hands out the stacks of an item: first what you need yourself (the bank counts), then the others, the rest can go.
--- { [bag * 100 + slot] = "keep", one of use.others, or "spare"; spare = how many }
-local function Share(id, use)
-    if shares[id] then return shares[id] end
-    local list, out, held = {}, { spare = 0 }, 0
-    for bag = 0, bagLast do
-        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-            local c = C_Container.GetContainerItemInfo(bag, slot)
-            if c and not issecret(c) and not issecret(c.itemID) and c.itemID == id then
-                list[#list + 1] = { at = bag * 100 + slot, n = c.stackCount or 1, bound = c.isBound }
-                held = held + (c.stackCount or 1)
+local function Held(id)
+    if not held then
+        held = {}
+        for bag = 0, bankLast do
+            for slot = 1, Ours(bag) and C_Container.GetContainerNumSlots(bag) or 0 do
+                local c = C_Container.GetContainerItemInfo(bag, slot)
+                if c and not issecret(c) and not issecret(c.itemID) and c.itemID then
+                    held[c.itemID] = held[c.itemID] or {}
+                    table.insert(held[c.itemID], { at = bag * 100 + slot, n = c.stackCount or 1, bound = c.isBound, bank = InBank(bag) })
+                end
             end
         end
     end
-    table.sort(list, function(a, b)                        -- soulbound ones are only good for you; then full stacks
-        if a.bound ~= b.bound then return a.bound or false end
-        if a.n ~= b.n then return a.n > b.n end
-        return a.at < b.at
-    end)
-    out.all = C_Item.GetItemCount(id, true) or held
-    local mine, i, short = use.mine - math.max(out.all - held, 0), 1, nil
+    return held[id] or {}
+end
+
+-- Hands out the stacks of an item: first what you need yourself, then the others, the rest can go. Your own share comes from
+-- the bank first, the others' from the bags first, so opening the bank doesn't change what the bags say.
+-- { [bag * 100 + slot] = "keep", one of use.others, or "spare"; spare = how many }
+local function Share(id, use)
+    if shares[id] then return shares[id] end
+    local list, out, seen = {}, { spare = 0 }, 0
+    for _, s in ipairs(Held(id)) do
+        list[#list + 1] = s
+        seen = seen + s.n
+    end
+    local function Sort(bank)
+        table.sort(list, function(a, b)                    -- soulbound ones are only good for you; then full stacks
+            if a.bank ~= b.bank then return a.bank == bank end
+            if a.bound ~= b.bound then return a.bound or false end
+            if a.n ~= b.n then return a.n > b.n end
+            return a.at < b.at
+        end)
+    end
+    out.all = C_Item.GetItemCount(id, true) or seen
+    local mine, i, short = use.mine - math.max(out.all - seen, 0), 1, nil
+    out.spare = math.max(-mine, 0)                         -- in the bank, which is closed
+    Sort(true)
     for _, s in ipairs(list) do
-        if mine > 0 then
-            out[s.at], mine = "keep", mine - s.n
-        else
+        if mine > 0 then out[s.at], mine = "keep", mine - s.n end
+    end
+    Sort(false)
+    for _, s in ipairs(list) do
+        if not out[s.at] then
             local to = not s.bound and not use.vendor and use.others[i]
             if to then
                 out[s.at], short = to, (short or to.n) - s.n
@@ -467,8 +492,10 @@ end
 
 -- The verdict for a material. nil: nobody needs it and it isn't plain trade goods, so the other rules decide.
 local function Material(it, use)
+    local at = it.bag * 100 + it.slot
+    if not Share(it.id, use)[at] then held, shares[it.id] = nil, nil end     -- it came after the last count
     local share = Share(it.id, use)
-    local to = share[it.bag * 100 + it.slot]
+    local to = share[at]
     if to == "keep" then
         return Say("keep", ("Needed for %s. You have %d."):format(use.why, share.all), Others(use))
     end
@@ -631,6 +658,10 @@ function B.NewIcon(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(16, 16)
     f.button = parent
+    f.rim = f:CreateTexture(nil, "BACKGROUND", nil, -1)    -- dark, so it stands out from the item's picture
+    f.rim:SetPoint("TOPLEFT", -1, 1)
+    f.rim:SetPoint("BOTTOMRIGHT", 1, -1)
+    f.rim:SetColorTexture(0, 0, 0, 0.9)
     f.edge = f:CreateTexture(nil, "BACKGROUND")
     f.edge:SetAllPoints()
     f.picture = f:CreateTexture(nil, "ARTWORK")
@@ -666,19 +697,38 @@ function B.Paint(icon, bag, slot)
     return true
 end
 
--- the game's own bags
-local own, frames = {}, {}
-local function PaintFrame(frame)
-    for _, button in frame:EnumerateValidItems() do
-        local icon = own[button]
-        if not icon then
-            icon = B.NewIcon(button)
-            icon:SetPoint("BOTTOMLEFT", 1, 1)
-            icon:SetFrameLevel(button:GetFrameLevel() + 3)
-            own[button] = icon
-        end
-        icon:SetShown(B.Paint(icon, button:GetBagID(), button:GetID()))
+-- ItemTree draws on the same items and can use all four corners, the bottom left one for professions. With it on, ours goes to
+-- the middle of the right edge, always, so you know where to look. Only from our usual corner: another one is the player's choice.
+local function Crowded() return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("ItemTree") and true or false end
+local function Place(icon)
+    if not Crowded() then return false end
+    if icon:GetPoint() == "BOTTOMLEFT" then
+        icon:ClearAllPoints()
+        icon:SetPoint("RIGHT", icon.button, "RIGHT", -1, 1)
+        icon:SetFrameLevel(icon.button:GetFrameLevel() + 12)
     end
+    return icon:GetPoint() == "RIGHT"
+end
+
+-- the game's own bags and bank
+local own, frames = {}, {}
+local function PaintButton(button, bag, slot)
+    local icon = own[button]
+    if not icon then
+        icon = B.NewIcon(button)
+        icon:SetPoint("BOTTOMLEFT", 1, 1)
+        icon:SetFrameLevel(button:GetFrameLevel() + 3)
+        own[button] = icon
+    end
+    Place(icon)
+    icon:SetShown(Ours(bag) and B.Paint(icon, bag, slot))
+end
+local function PaintFrame(frame)
+    if frame == BankPanel then                             -- its list has the button first, and other names for the place
+        for button in frame:EnumerateValidItems() do PaintButton(button, button:GetBankTabID(), button:GetContainerSlotID()) end
+        return
+    end
+    for _, button in frame:EnumerateValidItems() do PaintButton(button, button:GetBagID(), button:GetID()) end
 end
 
 local function HookOwnBags()
@@ -688,6 +738,13 @@ local function HookOwnBags()
         if frame.UpdateItems and frame.EnumerateValidItems then
             frames[#frames + 1] = frame
             hooksecurefunc(frame, "UpdateItems", function(self) pcall(PaintFrame, self) end)
+        end
+    end
+    local bank = BankPanel
+    if bank and bank.EnumerateValidItems then
+        frames[#frames + 1] = bank
+        for _, name in ipairs({ "GenerateItemSlotsForSelectedTab", "RefreshAllItemsForSelectedTab" }) do
+            if bank[name] then hooksecurefunc(bank, name, function(self) pcall(PaintFrame, self) end) end
         end
     end
 end
@@ -726,14 +783,19 @@ local function HookBaganator()
     inBaganator = pcall(api.RegisterCornerWidget, "Idiot Gear: sell, auction, send, keep", "idiot_gear_bags", function(icon, details)
         drawn[icon], icon.covers = nil, nil
         local at = details and details.itemLocation       -- none when you look at another character's bags
-        if not (at and at.bagID and at.slotIndex) or at.bagID < 0 or at.bagID > bagLast then return false end
+        if not (at and at.bagID and at.slotIndex) or not Ours(at.bagID) then return false end
         drawn[icon] = details
-        return B.Paint(icon, at.bagID, at.slotIndex)       -- never nil: Baganator would hide its other icons and ask every frame
+        local show = B.Paint(icon, at.bagID, at.slotIndex) -- never nil: Baganator would hide its other icons and ask every frame
+        if Place(icon) then                                -- out of the corner, so that one is free for Baganator's next icon
+            icon:SetShown(show)
+            return false
+        end
+        return show
     end, B.NewIcon, { corner = "bottom_left", priority = 1 })
 end
 
 function B.Refresh()
-    for _, frame in ipairs(frames) do if frame:IsShown() then pcall(PaintFrame, frame) end end
+    for _, frame in ipairs(frames) do if frame:IsVisible() then pcall(PaintFrame, frame) end end
     pcall(PaintDrawn)
 end
 
@@ -817,7 +879,7 @@ local function Cover()
 end
 
 local function OnBagItem(tooltip, bag, slot)
-    if not db or not db.on or type(bag) ~= "number" or bag < 0 or bag > bagLast then return end
+    if not db or not db.on or type(bag) ~= "number" or not Ours(bag) then return end
     local owner = tooltip:GetOwner()
     if owner and owner ~= catcher then
         over.owner, over.bag, over.slot = owner, bag, slot
@@ -966,7 +1028,8 @@ f:SetScript("OnEvent", function(self, event, a)
         db.limit, db.marks, db.chars = db.limit or DEFAULT_LIMIT, db.marks or {}, db.chars or {}
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP",
                              "ITEM_DATA_LOAD_RESULT", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "AUCTION_HOUSE_CLOSED",
-                             "MERCHANT_CLOSED", "PLAYER_REGEN_ENABLED", "EQUIPMENT_SETS_CHANGED", "MODIFIER_STATE_CHANGED" }) do
+                             "MERCHANT_CLOSED", "PLAYER_REGEN_ENABLED", "EQUIPMENT_SETS_CHANGED", "MODIFIER_STATE_CHANGED",
+                             "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do
             pcall(self.RegisterEvent, self, e)
         end
         BuildCatcher()
@@ -988,6 +1051,8 @@ f:SetScript("OnEvent", function(self, event, a)
         if asked[a] then asked[a] = "answered"; Soon() end   -- only the ones asked for here
     elseif event == "BAG_UPDATE_DELAYED" then
         if ns.Hands.BagsChanged() then B.Reset() end
+        B.MaterialsChanged()
+    elseif event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" or event == "PLAYERBANKSLOTS_CHANGED" then
         B.MaterialsChanged()
     elseif event == "MERCHANT_CLOSED" or event == "PLAYER_REGEN_ENABLED" then
         Soon()
