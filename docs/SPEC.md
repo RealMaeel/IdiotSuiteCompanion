@@ -316,7 +316,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   It can fill in the mail, but the player always presses Send. What each computer saw stays on that computer; it isn't part of sharing yet. Forever has
   no account bank yet, so none is read. The recipe panel says how to learn a recipe the player doesn't
   know, with its auction price from Auctionator. The next leveling step is always on the profession window (`Strip.lua`): above it, below it or on its title bar, so it needs
-  no room beside the window and doesn't depend on the recipe panel. The leveling guide (one click on that line, or `/iprof level`) is a profession's whole route to
+  no room beside the window and doesn't depend on the recipe panel. The leveling guide (the button on that line, or `/iprof level`) is a profession's whole route to
   300 at the lowest cost or in the least crafting time (the player picks; kept as `IdiotStashDB.levelFor`), with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is
@@ -329,6 +329,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Craft times come from the game (`C_Spell.GetSpellInfo`); "Fastest" weighs a minute at 10 gold at skill 300, less below. Known recipes are saved per character
   (`chars[GUID].known`) while the profession window is open, because the game doesn't tell them before. The shopping list (`ns.RouteList`) adds up what the steps still need, to the current
   cap or to 300, and buys again what shopping plans for other things have set aside. Tooltips show at a step's icon only, beside the window, so they don't cover the steps.
+  A click on a step, or on the line, goes to that recipe in the game's own window (`ns.ShowRecipe`); a recipe still to be learned opens the step instead, with where to learn it.
   Both data files are made by `tools/gen_skill_data.py` and `tools/gen_recipe_data.py`; the first corrects where a quarter of the recipes turn yellow and green in the library. While the
   profession window is open, the colors the game shows for known recipes beat the bundled numbers (`IdiotStashDB.colors`, only where they differ). A recipe only counts as
   within reach if the character meets what it asks for (`ns.RecipeNeeds`): faction, specialization, the vendor's reputation. What a vendor sells for another currency is left out.

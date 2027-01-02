@@ -297,7 +297,7 @@ Open each profession window, Smelting included, once on every character: that's 
 
 ### Leveling a profession
 
-A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. Point at a recipe's icon for its tooltip. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
+A line on the profession window always says what to craft next, how many, and what is missing. Click it to show that recipe, ready to craft. **Leveling guide** beside it opens the whole route (`/iprof level` does too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step to go to its recipe, in the profession window; that opens if it was closed. The step opens too, with the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. Point at a recipe's icon for its tooltip. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
 If the step you're on needs things you don't have, **Buy first** above the steps lists them and says which ones a vendor sells. **Auctionator list** makes a shopping list of them.
 

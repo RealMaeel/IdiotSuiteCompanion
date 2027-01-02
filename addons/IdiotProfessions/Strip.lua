@@ -6,6 +6,7 @@ local _, ns = ...
 local H, INSIDE = 28, 20
 local strip
 local line                -- the profession it shows
+local recipe              -- the next step's recipe, if you know it
 
 -- Above the window, else below it, else on its title bar: never over the recipes
 local function Place()
@@ -49,10 +50,13 @@ local function Build()
     strip.text = S.Text(strip, "small", S.color.white)
     strip.text:SetPoint("LEFT", 10, 0)
     strip.text:SetWordWrap(false)
-    for _, b in ipairs({ strip, strip.button }) do
-        b:SetScript("OnClick", function() if ns.GuideOn() then ns.OpenGuide(line) end end)
-        S.Tip(b, "Profession leveling guide", function() return strip.tip end)
-    end
+    strip:SetScript("OnClick", function()
+        if not ns.GuideOn() or recipe and ns.ShowRecipe(recipe) or ns.GuideShown() then return end
+        ns.OpenGuide(line)
+    end)
+    strip.button:SetScript("OnClick", function() if ns.GuideOn() then ns.OpenGuide(line) end end)
+    S.Tip(strip, "Profession leveling guide", function() return strip.tip end)
+    S.Tip(strip.button, "Profession leveling guide", "The whole route, step by step, and what to buy for it.")
     strip:SetScript("OnUpdate", function(self, elapsed)   -- the window can be dragged
         self.wait = (self.wait or 0) + elapsed
         if self.wait < 0.2 then return end
@@ -91,10 +95,10 @@ function ns.RefreshStrip(only)
         now = now or mine[1] and mine[1].line
     end
     if only and strip and strip:IsShown() and now == line then return end
-    line = now
+    line, recipe = now, nil
     local text, tip
     if line and ns.GuideOn() then
-        text, tip = ns.NextStep(line)
+        text, tip, recipe = ns.NextStep(line)
     elseif line then
         text, tip = (ns.Skill(line)), "Gear upgrades you can craft."
     end

@@ -191,7 +191,15 @@ function ns.Guide(line)
     return g
 end
 
--- The next thing to do for a profession in one line, and the details for a tooltip; nil if you don't have it
+-- Shows a recipe in the game's profession window, opening that first if it's closed. False while fighting
+function ns.ShowRecipe(id)
+    if InCombatLockdown and InCombatLockdown() or not C_TradeSkillUI.OpenRecipe then return false end
+    C_TradeSkillUI.OpenRecipe(id)
+    return true
+end
+
+-- The next thing to do for a profession in one line, the details for a tooltip, and the recipe to show for it if you know
+-- it; nil if you don't have the profession
 function ns.NextStep(line)
     local g = ns.Guide(line)
     if not g then return nil end
@@ -216,7 +224,8 @@ function ns.NextStep(line)
     if #names > 0 then todo[#todo + 1] = Say("accent", "mail from ") .. table.concat(names, ", ") end
     if #todo == 0 then todo[1] = Say("good", "you have everything") end
     return Say("gold", "Next: ") .. ("%d x %s, %d to %d.  "):format(e.crafts, e.name, s.from, s.to) .. table.concat(todo, ", "),
-        ("%s\n%s\n%s\n\nClick for the whole route."):format(e.name, e.range, table.concat(e.details, "\n"))
+        ("%s\n%s\n%s\n\n%s"):format(e.name, e.range, table.concat(e.details, "\n"),
+            s.learn and "Click for where to learn it." or "Click to show this recipe."), not s.learn and s.id or nil
 end
 
 -- Your professions that can be shown, by name: { { line, name }, ... }
@@ -355,23 +364,32 @@ local function Row(win, i)
     r:SetScript("OnClick", function(self)
         local e = self.entry
         if e.kind ~= "step" then return end
-        open[e.key] = not self.isOpen
+        -- a recipe you know: to that recipe, and the step opens. Clicked again, or one to learn: opens or closes the step
+        local there = ns.recipe == e.step.id and ProfessionsFrame and ProfessionsFrame:IsVisible()
+        if not e.step.learn and not there and ns.ShowRecipe(e.step.id) then open[e.key] = true else open[e.key] = not self.isOpen end
         Draw(win)
     end)
-    r:SetScript("OnEnter", function(self) self:Hover(self.entry.kind == "step") end)
-    r:SetScript("OnLeave", function(self) self:Hover(false) end)
+    r.go = S.Text(r, "small", S.color.accent)
+    r.go:SetPoint("TOPRIGHT", -8, -25)
+    function r:Over(on)
+        local step = self.entry.kind == "step"
+        self:Hover(on and step)
+        self.go:SetShown(step and (on or self.entry.first) or false)
+    end
+    r:SetScript("OnEnter", function(self) self:Over(true) end)
+    r:SetScript("OnLeave", function(self) self:Over(false) end)
     -- the tooltip only comes up at the icon, and beside the window, so it never covers the steps
     r.icon:EnableMouse(true)
     r.icon:SetScript("OnMouseUp", function() r:GetScript("OnClick")(r) end)
     r.icon:SetScript("OnEnter", function()
         local self, e = r, r.entry
-        self:Hover(true)
+        self:Over(true)
         Beside(win, self)
         if e.item then GameTooltip:SetItemByID(e.item) else GameTooltip:SetSpellByID(e.step.id) end
-        if e.kind == "step" then GameTooltip:AddLine(self.isOpen and "Click to close this step" or "Click for what this step needs", 0.6, 0.6, 0.6) end
+        if e.kind == "step" then GameTooltip:AddLine(e.step.learn and "Click for where to learn it" or "Click to show this recipe", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
     end)
-    r.icon:SetScript("OnLeave", function() r:Hover(false); GameTooltip:Hide() end)
+    r.icon:SetScript("OnLeave", function() r:Over(false); GameTooltip:Hide() end)
     win.rows[i] = r
     return r
 end
@@ -394,7 +412,9 @@ local function DrawRow(r, e, i, full)
     r.name:SetText(e.short and Say("need", e.name) or e.name)
     r.range:ClearAllPoints()
     r.range:SetPoint("TOPLEFT", left + (step and 16 or 0), -25)
-    r.range:SetWidth(wide - (step and 16 or 0))
+    r.go:SetText(step and (e.step.learn and "Where to learn" or "Show recipe") or "")
+    r.go:SetShown(step and e.first or false)
+    r.range:SetWidth(wide - (step and 16 + 76 or 0))
     r.range:SetText(e.range)
     if icon then
         if e.item then r.icon:SetItem(e.item)

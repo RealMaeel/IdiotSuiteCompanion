@@ -716,7 +716,7 @@ do
   pim.bags, BAGS = {}, { [0] = {} }
   ns.NotifySoon(); Settle()
   check("strip: what's missing", Strip() == "Next: 20 x Shirt, 280 to 300.  missing 40 Linen, 20 Fine Thread", Strip())
-  check("strip: the tooltip has the details", ns.strip.tip:find("Make:", 1, true) and ns.strip.tip:find("Click for the whole route", 1, true))
+  check("strip: the tooltip has the details", ns.strip.tip:find("Make:", 1, true) and ns.strip.tip:find("Click to show this recipe", 1, true))
   IdiotStashDB.panel = false                                -- the recipe panel closed for good
   ns.strip:_OnClick()
   check("strip: opens the guide, also without the recipe panel", ns.guidePanel:IsShown() and ns.strip.button:GetText() == "Close guide")
@@ -727,9 +727,46 @@ do
   WIN.left = 270                                            -- no room beside the window
   ns.strip:_OnClick()
   check("strip: no room, a window of its own", ns.guide:IsShown() and not ns.guidePanel:IsShown() and not ns.planning and ns.guide.line == 999)
-  ns.strip:_OnClick()
+  ns.strip.button:_OnClick()
   check("strip: which closes too", not ns.guide:IsShown())
   WIN.left, IdiotStashDB.panel = 16, true
+
+  -- a click takes you to the recipe
+  local shown
+  C_TradeSkillUI.OpenRecipe = function(id) shown = id; form:Init({ recipeID = id, learned = true }) end
+  ns.strip:_OnClick()
+  check("click: the line shows the next step's recipe", shown == 902 and not ns.GuideShown())
+  form:Init({ recipeID = 100, learned = true })
+  ns.strip.button:_OnClick()
+  local row = ns.guidePanel.rows[1]
+  check("click: the first step says so", row.go:IsShown() and row.go:GetText() == "Show recipe")
+  shown = nil
+  row:_OnClick()
+  check("click: a step shows its recipe and stays open", shown == 902 and row.isOpen)
+  shown = nil
+  row:_OnClick()
+  check("click: once it's there, a click closes the step", not shown and not row.isOpen)
+  local calm = InCombatLockdown
+  form:Init({ recipeID = 100, learned = true })
+  InCombatLockdown = function() return true end
+  row:_OnClick()
+  check("click: not in a fight, it only opens the step", not shown and row.isOpen)
+  InCombatLockdown = calm
+  -- one that has to be learned first: the hat, from a pattern another character has
+  LEARNED[902], LEARNED[903], IdiotStashDB.chars["P-1"].known, pim.bags = nil, nil, nil, { [HATBOOK] = 1 }
+  ns.NotifySoon(); Settle()
+  row = ns.guidePanel.rows[1]
+  check("click: a recipe to learn says where", row.entry.step.learn ~= nil and row.go:GetText() == "Where to learn" and ns.strip.tip:find("Click for where to learn it", 1, true) ~= nil)
+  if row.isOpen then row:_OnClick() end
+  row:_OnClick()
+  check("click: and opens the step, not the recipe", not shown and row.isOpen and row.detail:GetText():find("Learn first", 1, true) ~= nil)
+  ns.guidePanel.close:_OnClick()
+  ns.strip:_OnClick()
+  check("click: the line opens the guide for it", not shown and ns.guidePanel:IsShown())
+  ns.strip.button:_OnClick()
+  LEARNED[902], LEARNED[903], pim.bags, C_TradeSkillUI.OpenRecipe = true, true, {}, nil
+  ns.NotifySoon(); Settle()
+
   local base = C_TradeSkillUI.GetBaseProfessionInfo
   C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 182 } end
   SKILLS[182] = { name = "Herbalism", rank = 10, maxRank = 75 }
