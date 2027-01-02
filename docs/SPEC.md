@@ -339,7 +339,10 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   If two PCs changed it, nothing is overwritten and the player picks one. Written only while WoW is closed, with a backup (5
   per addon). It and **Fix for me** never write at the same time: settings that wait to come in go first, then the fix, which
   then reaches the other PCs like any other change. Settings that hold chat lines are never shared, whichever addon saved them. The Idiot Suite's own addons keep their own,
-  finer sharing.
+  finer sharing. Where windows are, their size and their scale stay with each PC (`core/placement.py`), because screens differ. Every addon saves
+  them its own way, so they are recognized by how they look: numbers called x, y, width, height or scale, and anchor lists. A file that
+  differs in nothing else counts as the same, and one that's taken over keeps this PC's places. An addon new to a PC brings its places along. What this can't see are layouts packed
+  into one coded text. Versions 0.20 to 0.22 copied the places too; from their oldest backup the Addons tab offers once to put them back.
 - **Same addons on all PCs** (`core/samefiles.py`, a button under All addons): one switch instead of a choice per addon, turned on on each PC.
   Every addon's settings are shared (a choice made for one addon still counts), and so is each character's list of addons that are
   turned on. A PC that has an addon another one lacks, or a newer version, packs it into the shared folder; the other puts it in

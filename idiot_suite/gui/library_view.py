@@ -25,7 +25,8 @@ COMPARE_ASK = (
     "ones are backed up first. Go ahead?")
 SAME_ASK = (
     "{name} will use the same settings on all your computers that compare addons. What you change on one shows on the "
-    "others once WoW has closed on both and your sync app has caught up.\n\nIf the settings differ now, you'll be asked "
+    "others once WoW has closed on both and your sync app has caught up. Where its windows are, their size and their scale "
+    "stay as they are on each PC.\n\nIf the settings differ now, you'll be asked "
     "which ones to keep. Go ahead?")
 SAME_ALL_ASK = (
     "Every addon will have the same version and the same settings on all your computers that have this on. The companion "
@@ -34,6 +35,7 @@ SAME_ALL_ASK = (
     "- The settings of all addons, which can hold what an addon recorded, such as character names, gold or other players' "
     "names. Addons that save your chat keep their settings to themselves\n"
     "- Which addons are turned on for each character\n\n"
+    "Where your windows are, their size and their scale stay as they are on each PC.\n\n"
     "It all happens while WoW is closed, and what gets replaced is backed up first. If you remove an addon on one PC, the others "
     "ask before they do the same.\n\n"
     "Turn this on on your other PC too. If settings differ then, you pick once which PC's to keep. Go ahead?")
@@ -143,7 +145,7 @@ class LibraryView(QWidget):
         ctx, st = self.eng.ctx, self.mod.state(self.eng.ctx)
         on = self.comparing()
         key = repr([self.wow, L.stamp(self.wow) if self.wow else 0, on, ctx.sharing.version("addons"),
-                    ctx.sharing.version("settings"), [st.get(k) for k in ("clashes", "waiting", "problems", "picks", "gone", "want", "coming", "bad", "cant")],
+                    ctx.sharing.version("settings"), [st.get(k) for k in ("clashes", "waiting", "problems", "picks", "gone", "want", "coming", "bad", "cant", "moved")],
                     self.mod.same_on(ctx), ctx.sharing.reachable(),
                     self.cfg.get("github"), sorted((a, r["tag"]) for a, r in self.found.items()), sorted(self.bad)])
         if key == self._drawn and not force:
@@ -153,7 +155,8 @@ class LibraryView(QWidget):
         self.pcs = self.mod.computers(ctx)[:3] if on else []
         self.rows = self._rows()
         self._fill()
-        self._clashes(st.get("clashes") or {} if on else {}, samefiles.asked(ctx, st, self.lib) if self.mod.same_on(ctx) else {})
+        self._clashes(st.get("clashes") or {} if on else {}, samefiles.asked(ctx, st, self.lib) if self.mod.same_on(ctx) else {},
+                      st.get("moved") if on else {})
         self._buttons()
 
     def _updates(self, aid, sources):
@@ -255,12 +258,17 @@ class LibraryView(QWidget):
         self.clash_box.addWidget(card)
         self.clash_cards.append(card)
 
-    def _clashes(self, clashes, removed=None):
+    def _clashes(self, clashes, removed=None, moved=None):
         for card in self.clash_cards:
             self.clash_box.removeWidget(card)
             card.hide()
             card.deleteLater()
         self.clash_cards = []
+        if moved:
+            names = ", ".join(m["name"] for _, m in sorted(moved.items()))
+            self._card("An earlier version of the companion also copied where your windows are, which doesn't fit when your screens "
+                       "differ. Put them back where they were on this PC before? All other settings stay as they are now.\n" + names,
+                       [("Put the windows back", lambda: self.windows_back(True)), ("Leave them as they are", lambda: self.windows_back(False))])
         for aid, r in sorted((removed or {}).items()):
             self._card(f"{r['name']} was removed on {r['computer']}. Remove it here too?",
                        [("Remove here too", lambda a=aid: self.remove(a)), ("Keep it on all PCs", lambda a=aid: self.keep(a))])
@@ -516,6 +524,17 @@ class LibraryView(QWidget):
         self.mod.pick(ctx, aid, on, addon)
         self.msg.setText(f"{addon['name']}: " + ("its settings will be the same on all your PCs." if on
                                                  else "each PC keeps its own settings from now on."))
+        self.eng.runner.sync_now()
+        self.refresh(force=True)
+        return True
+
+    def windows_back(self, yes):
+        try:
+            self.mod.put_back(self.eng.ctx, yes)
+        except L.LibraryError as e:
+            self.msg.setText(str(e))
+            return False
+        self.msg.setText("Done. Your windows are back where they were on this PC." if yes else "Your windows stay where they are.")
         self.eng.runner.sync_now()
         self.refresh(force=True)
         return True

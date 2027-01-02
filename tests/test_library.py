@@ -431,14 +431,14 @@ def test_chat_stays_home_and_bad_files_are_ignored(pcs):
     assert not b.file("TomTom.lua").exists() and "chat" in a.mod.state(a.ctx).get("problems")["TomTom"]
     # a shared file can only bring settings of that addon, inside the account's folder
     from idiot_suite.modules.othercomputers import _hash
-    e = {"hash": _hash(b"x = 1"), "id": "1", "old": [], "at": 1, "text": "x = 1"}
+    e = {"hash": _hash(b"x = 1"), "rest": "r", "id": "1", "old": [], "at": 1, "text": "x = 1"}
     evil = {r: e for r in ("account/../../../x.lua", "account/IdiotFilter.lua", "char/../../TomTom.lua",
                            "account/TomTom.exe", "account/C:TomTom.lua", "x")}
     evil["account/TomTom.lua"] = dict(e, hash="wrong")
     on = {"TomTom": {"on": True, "at": 9e9, "folders": ["TomTom", "../x", "IdiotFilter"], "name": "TomTom"},
           "IdiotGear": {"on": True, "at": 9e9, "folders": ["IdiotGear"]}, "..": {"on": True, "at": 9e9, "folders": []}}
     before = sorted(str(p) for p in b.wow.parent.rglob("*.lua"))
-    a.ctx.sharing.put("settings", {"on": on, "files": {"TomTom": evil}})
+    a.ctx.sharing.put("settings", {"on": on, "apart": {"TomTom": evil}})
     b.look()
     assert sorted(str(p) for p in b.wow.parent.rglob("*.lua")) == before
     assert set(b.mod.picks(b.ctx)) == {"TomTom"} and b.mod.picks(b.ctx)["TomTom"]["folders"] == ["TomTom"]

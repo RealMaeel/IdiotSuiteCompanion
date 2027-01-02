@@ -8,6 +8,9 @@ changed it, nothing is overwritten: the player picks one. Files are only written
 writes them all when it closes), and the old one is backed up first. The checkup's "Fix for me" writes the same files:
 both hold checkup_fix.LOCK from reading a file until it's written.
 
+Where windows are, how big and at what scale stays with each PC (core/placement.py): two versions of a file that differ
+in nothing else count as the same, and a file that's taken over keeps this PC's places.
+
 With "the same addons on all PCs" (core/samefiles.py) that goes for every addon, and the addons themselves follow too."""
 import hashlib
 import json
@@ -17,7 +20,7 @@ import shutil
 import time
 import uuid
 
-from ..core import atomic, checkup_fix, library, paths, samefiles, wowproc
+from ..core import atomic, checkup_fix, library, paths, placement, samefiles, wowproc
 from ..core.module import Module, RunResult
 
 MAX_FILE = 40 << 20
@@ -25,6 +28,8 @@ QUIET = 10        # seconds: a file saved more recently than this may still be b
 KEEP_BACKUPS = 5  # per addon
 MAX_ALL = 150 << 20  # all settings together: core/sharing.py reads files up to 200 MB
 ENABLED = "AddOns.txt"  # which addons a character has turned on: shared like one addon's settings
+FILES = "apart"   # where the settings are in the shared file
+UNREADABLE = "Its settings couldn't be read, so this PC keeps its own."
 HISTORY = 60      # earlier versions remembered per file
 CHAT = re.compile(rb"\|Hplayer:|\|HBNplayer:")  # chat lines the game made: an addon that saved the player's chat
 
@@ -33,11 +38,30 @@ def _hash(data):
     return hashlib.sha256(data).hexdigest()[:32]
 
 
+def _text(data):
+    return data.decode("utf-8", "surrogateescape")
+
+
+def _rest(rel, data):
+    """What the file says apart from where windows are: the same for two PCs with the same settings."""
+    if not rel.endswith("/" + ENABLED):
+        try:
+            return placement.rest_hash(_text(data))
+        except placement.Unreadable:
+            pass
+    return _hash(data)
+
+
 def _track(known, rel, data, at):
     """Notice a new version of a file. Versions have ids of their own: the same content can come back later."""
     e, h = known.get(rel), _hash(data)
-    if not e or e["hash"] != h:
-        known[rel] = {"hash": h, "id": uuid.uuid4().hex[:16], "old": _old(e["old"], [e["id"]]) if e else [], "at": at}
+    if e and e["hash"] == h and e.get("rest"):
+        return
+    rest = _rest(rel, data)
+    if e and rest == e.get("rest", rest if e["hash"] == h else None):  # only a window moved, or nothing at all
+        e.update(hash=h, rest=rest)
+    else:
+        known[rel] = {"hash": h, "rest": rest, "id": uuid.uuid4().hex[:16], "old": _old(e["old"], [e["id"]]) if e else [], "at": at}
 
 
 def _old(*lists):
@@ -54,7 +78,7 @@ def _path_ok(rel, folders):
 
 
 def _entry_ok(e):
-    return isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("hash", "id", "text")) \
+    return isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("hash", "rest", "id", "text")) \
         and isinstance(e.get("old"), list) and isinstance(e.get("at"), (int, float)) \
         and _hash(e["text"].encode("utf-8", "surrogateescape")) == e["hash"]
 
@@ -207,6 +231,7 @@ class OtherComputers(Module):
                                **samefiles.offer(st, self.same_on(ctx))})
         picks = self.picks(ctx, lib)
         st.set("picks", self._chosen(picks))
+        self._moved(ctx, st, lib)
         older = samefiles.older_here(ctx, lib) if self.same_on(ctx) else set()
         base = self._account(ctx)
         table = atomic.read_json(st.file("files.json"))
@@ -229,10 +254,13 @@ class OtherComputers(Module):
                 _track(known, rel, data, at)
             if aid in older:
                 problems[aid] = "Another computer has a newer version. The settings follow once that's here too."
-            took = "" if aid in older else self._take(ctx, aid, p, base, mine, known, docs, running, clashes, waiting)
+            try:
+                took = "" if aid in older else self._take(ctx, aid, p, base, mine, known, docs, running, clashes, waiting)
+            except placement.Unreadable:
+                took, problems[aid] = "", UNREADABLE
             if took:
                 say(f"{p['name']}: settings taken over from {took}.")
-            out[aid] = {rel: {**known[rel], "text": data.decode("utf-8", "surrogateescape")} for rel, (data, _) in mine.items()}
+            out[aid] = {rel: {**known[rel], "text": _text(data)} for rel, (data, _) in mine.items()}
         if out is not None:
             left = MAX_ALL
             for aid in sorted(out, key=lambda a: sum(len(e["text"]) for e in out[a].values())):
@@ -240,7 +268,8 @@ class OtherComputers(Module):
                 if left < 0:
                     problems[aid] = "All your addons' settings together are too big to share, so the biggest stay on this PC."
                     del out[aid]
-            sharing.put("settings", {"on": picks, "files": out})
+            # "files" is what companions up to 0.22 wrote and read: they'd copy the window places as well
+            sharing.put("settings", {"on": picks, FILES: out})
         atomic.write_json(st.file("files.json"), table)
         if not busy:  # else what was found last time still counts
             st.set("problems", problems)
@@ -277,12 +306,12 @@ class OtherComputers(Module):
         """Bring in what other computers changed. Returns the name of the computer it came from, or ''."""
         best = {}
         for doc in docs:
-            files = (doc["data"].get("files") or {}).get(aid) if isinstance(doc["data"].get("files"), dict) else None
+            files = doc["data"][FILES].get(aid) if isinstance(doc["data"].get(FILES), dict) else None
             for rel, e in files.items() if isinstance(files, dict) else ():
                 if not _path_ok(rel, p["folders"]) or not _entry_ok(e):
                     continue
                 own = known.get(rel) if rel in mine else None
-                if own and own["hash"] == e["hash"]:
+                if own and own["rest"] == e["rest"]:
                     if e["id"] < own["id"]:  # the same thing under two ids: both go on with the lower one
                         own["old"], own["id"] = _old(e["old"], own["old"], [own["id"]]), e["id"]
                 elif own and e["id"] in own["old"]:
@@ -304,18 +333,79 @@ class OtherComputers(Module):
         return next(iter(best.values()))[1]
 
     def _write(self, ctx, aid, base, mine, known, new):
+        files = {}
+        for rel, e in new.items():
+            text = e["text"]
+            if rel in mine and not rel.endswith("/" + ENABLED) and _rest(rel, mine[rel][0]) != e["rest"]:
+                text = placement.keep_places(text, _text(mine[rel][0]))
+            files[rel] = text.encode("utf-8", "surrogateescape")
+        for rel in [r for r in files if r in mine and known[r]["rest"] == new[r]["rest"]]:
+            del files[rel]  # nothing but windows differs
+        self._backup(ctx, aid, {rel: mine[rel][0] for rel in files if rel in mine})
+        for rel, data in files.items():
+            e = new[rel]
+            atomic.write_bytes(self._file(base, rel), data)
+            known[rel] = {"hash": _hash(data), **{k: e[k] for k in ("rest", "id", "old", "at")}}
+            mine[rel] = (data, e["at"])
+
+    def _backup(self, ctx, aid, files):
+        if not files:
+            return
         spot = os.path.join(ctx.data_dir, "backup", "settings", aid)
         folder = os.path.join(spot, time.strftime("%Y-%m-%d %H%M%S"))
-        for rel in new:
-            if rel in mine:
-                atomic.write_bytes(os.path.join(folder, *rel.split("/")), mine[rel][0])
+        for rel, data in files.items():
+            atomic.write_bytes(os.path.join(folder, *rel.split("/")), data)
+        keep = ((self.state(ctx).get("moved") or {}).get(aid) or {}).get("folder")
         for old in sorted(_dirs(spot))[:-KEEP_BACKUPS]:
-            shutil.rmtree(os.path.join(spot, old), ignore_errors=True)
-        for rel, e in new.items():
-            data = e["text"].encode("utf-8", "surrogateescape")
-            atomic.write_bytes(self._file(base, rel), data)
-            known[rel] = {k: e[k] for k in ("hash", "id", "old", "at")}
-            mine[rel] = (data, e["at"])
+            if old != keep:
+                shutil.rmtree(os.path.join(spot, old), ignore_errors=True)
+
+    # ------------------------------------------------------------ window places that came along up to 0.22
+    def _moved(self, ctx, st, lib):
+        """Once: which addons' windows aren't where they were before another computer's settings came in? The oldest
+        backup says so. {addon: {"name", "folder", "at"}}"""
+        if st.get("moved") is not None:
+            return
+        base, root, out = self._account(ctx), os.path.join(ctx.data_dir, "backup", "settings"), {}
+        for aid in _dirs(root) if base else ():
+            folder = next(iter(_dirs(os.path.join(root, aid))), None)
+            if folder and aid in lib and any(True for _ in self._put_back_files(base, os.path.join(root, aid, folder), lib[aid]["folders"])):
+                out[aid] = {"name": lib[aid]["name"], "folder": folder, "at": _when(folder)}
+        if base:
+            st.set("moved", out)
+
+    def _put_back_files(self, base, folder, folders):
+        """(rel, the file now, the same with the windows where they were) for each file in which that differs."""
+        for rel, path in _below(folder):
+            if not _path_ok(rel, folders) or rel.endswith("/" + ENABLED):
+                continue
+            try:
+                with open(path, "rb") as f, open(self._file(base, rel), "rb") as g:
+                    then, now = f.read(), g.read()
+                text = placement.keep_places(_text(now), _text(then), drop=False).encode("utf-8", "surrogateescape")
+            except (OSError, placement.Unreadable):
+                continue
+            if placement.places(_text(text)) != placement.places(_text(now)):
+                yield rel, now, text
+
+    def put_back(self, ctx, yes=True):
+        """The player's answer: the windows go back to where they were on this PC, or stay. Everything else stays as it is."""
+        with checkup_fix.LOCK:
+            st, base = self.state(ctx), self._account(ctx)
+            moved = st.get("moved") or {}
+            if yes and wowproc.forever_running(ctx.wow_dir):
+                raise library.LibraryError("Close WoW first. It would write its own settings over these when it closes.")
+            lib = library.installed(ctx.wow_dir)
+            for aid, m in sorted(moved.items()) if yes and base else ():
+                folder = os.path.join(ctx.data_dir, "backup", "settings", aid, m["folder"])
+                files = list(self._put_back_files(base, folder, lib[aid]["folders"])) if aid in lib else []
+                self._backup(ctx, aid, {rel: now for rel, now, _ in files})
+                for rel, _, data in files:
+                    atomic.write_bytes(self._file(base, rel), data)
+            st.set("moved", {})
+            st.set("signature", None)
+            st.save()
+            return len(moved)
 
     # ------------------------------------------------------------ for the window
     def settle(self, ctx, aid, computer=None):
@@ -345,15 +435,18 @@ class OtherComputers(Module):
         for rel, (data, at) in mine.items():
             _track(known, rel, data, at)
         for doc in ctx.sharing.docs("settings"):
-            for rel, e in ((doc["data"].get("files") or {}).get(aid) or {}).items():
+            for rel, e in ((doc["data"].get(FILES) or {}).get(aid) or {}).items():
                 if not _path_ok(rel, p["folders"]) or not _entry_ok(e):
                     continue
                 if doc["computer"] == computer:
                     new[rel] = e
-                elif not computer and rel in known and known[rel]["hash"] != e["hash"]:
+                elif not computer and rel in known and known[rel]["rest"] != e["rest"]:
                     known[rel]["old"] = _old(known[rel]["old"], e["old"], [e["id"]])
         if computer:
-            self._write(ctx, aid, base, mine, known, new)
+            try:
+                self._write(ctx, aid, base, mine, known, new)
+            except placement.Unreadable:
+                raise library.LibraryError(UNREADABLE)
         atomic.write_json(st.file("files.json"), table)
         clashes = dict(st.get("clashes") or {})
         clashes.pop(aid, None)
@@ -382,6 +475,19 @@ class OtherComputers(Module):
         st = self.state(ctx)
         st.set("signature", None)
         st.save()
+
+
+def _when(folder):
+    try:
+        return time.mktime(time.strptime(folder, "%Y-%m-%d %H%M%S"))
+    except ValueError:
+        return 0
+
+
+def _below(folder):
+    """[(its path from there with /, path)] of all files in a folder."""
+    return [(os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/"), os.path.join(d, f))
+            for d, _, files in os.walk(folder) for f in sorted(files)]
 
 
 def _stat(path):

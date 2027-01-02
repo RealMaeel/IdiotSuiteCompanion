@@ -627,8 +627,8 @@ def test_all_addons(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     from idiot_suite.core import samefiles
     monkeypatch.setattr(samefiles, "QUIET", 0)
     for n in ("Questie", "New"):
-        (sv.parent / f"{n}.lua").write_text("x = 1\n")
-        other.save(f"{n}.lua", "x = 2\n")
+        (sv.parent / f"{n}.lua").write_text("v = 1\n")
+        other.save(f"{n}.lua", "v = 2\n")
     assert view.toggle_all() and "other PC too" in view.msg.text() and "stay on this PC" not in view.info.text()
     other.mod.turn(other.ctx, True, same=True)
 
@@ -641,13 +641,17 @@ def test_all_addons(qt, data_dir, fake_wow, tmp_path, monkeypatch):
     assert row("Maps")[1:3] == ["5", "Same"] and row("Bags")[1:3] == ["1.1", "Same"] and row("Questie")[2] == "Same"
     assert len(view.clash_cards) == 3 and view.settle_all(None)
     both()
-    assert other.file("New.lua").read_text() == "x = 1\n" and view.clash_cards == []
+    assert other.file("New.lua").read_text() == "v = 1\n" and view.clash_cards == []
     assert "kept the same" in view.info.text()
     L.remove(str(other.wow), str(other.data), "Maps")
     both()
     assert len(view.clash_cards) == 1 and view.keep("Maps")
     both()
     assert view.clash_cards == [] and "Maps" in L.installed(str(other.wow))
+    st = eng.module("othercomputers").state(eng.ctx)
+    st.set("moved", {"Bags": {"name": "Bags", "folder": "2026-12-31 230000", "at": 1}})
+    view.refresh()
+    assert len(view.clash_cards) == 1 and view.windows_back(True) and view.clash_cards == []
     assert view.toggle_all() and not view.mod.same_on(eng.ctx)
     # updating by itself needs a yes
     view._ask = lambda title, text: False
