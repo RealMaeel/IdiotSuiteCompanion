@@ -65,6 +65,8 @@ companion version so installed copies update.
 - **Never overwrite what the companion learned** when updating addons: `IdiotChat/Filter/LearnedModel.lua`,
   `IdiotCombat/MobStats/MobStatsLearned.lua`, `IdiotGear/GearWeights.lua`, `IdiotLeveling/GuidePicks.lua`, `IdiotLeveling/GuideFixes.lua`, `IdiotLeveling/GuideTalents.lua` and the `Synced*.lua` files (see `core/addons.py`).
   The copies under `addons/` are empty placeholders: keep them that way.
+- **License**: our own code is PolyForm Noncommercial 1.0.0 (`LICENSE`), so don't call the project open source. Code taken from
+  others keeps its own license.
 - **Credit MIT code**: WoWSims Forever (sim engine; talent trees in `IdiotLeveling/TalentTrees.lua`, made by `tools/gen_talent_trees.py`) and WowSimsExporter (talent export in
   `IdiotGear/Talents.lua`), What's Training? and LibProfessionDB (recipe data in `IdiotProfessions/`), each with its license file.
 - No personal data in the repo (real names, account names, character names in fixtures: use made-up ones). The owner is

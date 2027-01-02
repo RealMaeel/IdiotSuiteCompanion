@@ -79,9 +79,11 @@ The companion looks for a new version each time it starts. Press **Update now** 
 
 ## License
 
-Idiot Suite is open source under the [MIT License](LICENSE). You can use, change and share the code, also in your own projects, as long as you keep the copyright notice and the license text with it.
+Idiot Suite is free to use, change and share for anything noncommercial, under the [PolyForm Noncommercial License 1.0.0](LICENSE). If you pass it on, changed or not, include the license and its "Required Notice" line.
 
-If you use it in an app, an addon or on a website, please also credit **RealMaeel** where people can see it, with a link to [this project](https://github.com/RealMaeel/IdiotSuiteCompanion). That's a request, not a condition of the license.
+Don't use it to make money. For any commercial use, ask **RealMaeel** first by opening [an issue](https://github.com/RealMaeel/IdiotSuiteCompanion/issues).
+
+If you use it in your own app, addon or website, please also credit **RealMaeel** where people can see it, with a link to [this project](https://github.com/RealMaeel/IdiotSuiteCompanion). That's a request, not a condition of the license.
 
 Parts taken from other projects stay under their own MIT licenses: [WoWSims Forever](addons/IdiotLeveling/LICENSE-WoWSims.txt) (also for the spell and item data in the companion), [WowSimsExporter](addons/IdiotGear/LICENSE-WowSimsExporter.txt), [What's Training?](addons/IdiotProfessions/LICENSE-WhatsTraining.txt) and [LibProfessionDB](addons/IdiotProfessions/LICENSE-LibProfessionDB.txt). Keep their notices too if you reuse those parts.
 
