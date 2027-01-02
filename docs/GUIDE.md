@@ -253,6 +253,8 @@ Press **Shopping list** in the leveling guide, or type `/ilevel`. Pick a zone on
 
 At first it lists only quests that are done as soon as you hand in the items, and leaves items a vendor sells off your shopping list. Untick **Instant turn-ins only** or **Skip vendor items** to change that. For vendor items it names a vendor and where they stand.
 
+With Idiot Professions on, an item one of your characters can make shows both ways below it with their cost: **buy it**, or have that character make it, down to the ore. The cheapest is filled in and a click changes it, the same as on the [shopping plan](#buy-it-or-make-it). Who makes what, and in which order, is at the end of the list.
+
 **Send Zone** makes an Auctionator shopping list for that zone, and **Send All Zones** makes one list for all of them. It never buys anything.
 
 The lists need the QuestieDB addon, and Auctionator for prices and lists.

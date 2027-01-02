@@ -1303,6 +1303,16 @@ do
   check("make: what it saves", l.saved == 30000 + 1200 - (2500 + 45 * 60) - 500, l.saved)
   check("make: a step in words", select(2, ns.MakeText(l.steps[3])) == "from 50 Copper Bar, 50 Tin Bar", select(2, ns.MakeText(l.steps[3])))
 
+  check("make: a part knows what it is for", l.choices[#l.choices].parent == BRONZE and l.choices[1].parent == nil)
+  if ns.ready == nil then ns.ready = true end
+  IdiotSuiteButton = { SayOff = function() end }
+  assert(loadfile(DIR .. "/Make.lua"))("IdiotProfessions", ns)
+  Login(Mira, { [0] = { { CUBAR, 20 } } })
+  local M = IdiotSuiteButton.buyOrMake
+  check("make: for quest lists, without what the quests take themselves", M.List({ { id = BRONZE, n = 100 } }, { [CUBAR] = 15 }).buy[CUORE] == 45,
+    M.List({ { id = BRONZE, n = 100 } }, { [CUBAR] = 15 }).buy[CUORE])
+  Login(Mira, { [0] = {} })
+
   -- in the shopping plan
   RECIPES[300] = { reagentSlotSchematics = { Slot(BRONZE, 100) } }
   ns.StartPlan(300, 1, "Bronze Statue"); Settle()

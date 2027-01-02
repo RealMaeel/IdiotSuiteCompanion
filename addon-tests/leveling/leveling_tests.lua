@@ -248,6 +248,66 @@ check("other zones aren't in it", not got:find("Fancy Sword"))
 check("says it was saved", ns.win.status:GetText():find("Saved") ~= nil, ns.win.status:GetText())
 ns.win.all:_OnClick()
 check("one list for all zones", table.concat(lists["Idiot Leveling: All zones"], " "):find("Fancy Sword") ~= nil)
+
+-- Idiot Professions says who can make it (its Make.lua): buy or make, and what is bought then
+do
+  local clicked, asked, pick = nil, nil, 2
+  local old = IdiotSuiteButton
+  local function OptionList(parent)
+    local list = { lines = {} }
+    function list:Set(c) self.choice = c; return c and 40 or 0 end
+    return list
+  end
+  IdiotSuiteButton = { buyOrMake = {
+    List = function(wants, keep)
+      local made, buy = nil, {}
+      for _, w in ipairs(wants) do if w.id == 4 then made = w else buy[w.id] = w.n end end
+      asked = keep
+      local maker = { guid = "P-2", name = "Pim Vale" }
+      if not made then return { buy = buy, choices = {}, steps = {} } end
+      if pick == 1 then buy[4] = made.n else buy[900] = made.n * 2 end
+      local c = { id = 4, n = made.n, depth = 0, options = {}, pick = pick == 2 and maker or { buy = true } }
+      return { buy = buy, choices = pick == 2 and { c, { id = 901, n = 3, depth = 1, parent = 4 } } or { c },
+               steps = pick == 2 and { { id = 4, n = made.n, guid = "P-2", name = "Pim Vale" } } or {} }
+    end,
+    IsVendor = function() return false end, Price = function() return 10 end, Name = function(id) return id == 900 and "Raw Silk" or "Item " .. id end,
+    OptionList = OptionList, MakerOf = function() return "pim" end, IsMine = function() return false end,
+    GoTo = function(to, what) clicked = what end, MakeText = function(m) return m.name .. " makes", "from 2 Raw Silk" end, listeners = {},
+  } }
+  ns.win:Hide(); ns.win:Show(); ns.Refresh()
+  local function Rows()
+    local t = {}
+    for _, row in ipairs(ns.win.list.rows) do if row:IsShown() then t[#t + 1] = row end end
+    return t
+  end
+  local at, silk, part, step
+  for i, row in ipairs(Rows()) do
+    local c = row.options and row.options.choice
+    if c and c.id == 4 then silk, at = row, i end
+    if c and c.id == 901 then part = i end
+    if row.left:GetText():find("Pim Vale makes 1 Item 4, from 2 Raw Silk", 1, true) then step = row end
+  end
+  check("make: the options are right below the item", silk and Rows()[at - 1].left:GetText():find("Silk Cloth", 1, true) ~= nil)
+  check("make: those for its parts below that", part == at + 1, part)
+  check("make: and who makes it at the end", step ~= nil and step == Rows()[#Rows()])
+  check("make: what quests take isn't used up for it", asked and asked[4] ~= nil)
+  silk:_OnMouseUp()
+  check("make: a click goes to who makes it", clicked == "Item 4", clicked)
+  check("make: the header counts the raw materials", ns.win.sub:GetText():find("about 20c", 1, true) ~= nil, ns.win.sub:GetText())
+  ns.win.send:_OnClick()
+  local terms = table.concat(lists["Idiot Leveling: Stranglethorn Vale"], " ")
+  check("make: and so does the list", terms:find('"Raw Silk";;2', 1, true) and not terms:find("Silk Cloth", 1, true), terms)
+  pick = 1
+  check("make: a click in Idiot Professions redraws it", #IdiotSuiteButton.buyOrMake.listeners == 1)
+  IdiotSuiteButton.buyOrMake.listeners[1]()
+  ns.win.send:_OnClick()
+  check("make: bought instead", table.concat(lists["Idiot Leveling: Stranglethorn Vale"], " "):find('"Silk Cloth";;1', 1, true) ~= nil)
+  IdiotSuiteButton.buyOrMake.List = function() return nil end
+  check("make: nothing known yet, all is bought", #ns.Shopping(ns.Zones()) == #ns.Missing(ns.Zones()))
+  IdiotSuiteButton = old
+  ns.Refresh()
+  for _, row in ipairs(Rows()) do check("make: gone without it", not (row.options and row.options.choice)) end
+end
 Auctionator.API.v1.CreateShoppingList = function() error("changed") end
 ns.win.send:_OnClick()
 check("Auctionator refusing doesn't break the window", ns.win.status:GetText():find("didn't take") ~= nil)

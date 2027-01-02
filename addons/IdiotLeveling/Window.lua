@@ -76,6 +76,9 @@ local function ZoneRow(parent)
     return b
 end
 
+-- Idiot Professions' part that says who can make what, and for how much (Make.lua there)
+local function Maker() return IdiotSuiteButton and IdiotSuiteButton.buyOrMake end
+
 local function QuestRow(parent)
     local S = IdiotSuiteStyle
     local r = S.Row(CreateFrame("Frame", nil, parent))
@@ -107,10 +110,57 @@ local function QuestRow(parent)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function(self) self:Hover(false); GameTooltip:Hide() end)
+    r:SetScript("OnMouseUp", function(self) if self.to then Maker().GoTo(self.to, self.what) end end)
     return r
 end
 
+local function Clear(r)
+    r.box:Hide()
+    r.icon:Hide()
+    r.tip, r.to = nil, nil
+    for _, t in ipairs({ r.left, r.count, r.source, r.right }) do t:SetText("") end
+    if r.options then r.options:Set() end
+end
+
+-- Buy it or make it, below the item; what is needed to make something else has its own line, further in
+local function FillChoice(r, c, wide)
+    Clear(r)
+    r.options = r.options or Maker().OptionList(r)
+    local x, top = 57 + 14 * c.depth, 0
+    if c.depth > 0 then
+        r.left:ClearAllPoints()
+        r.left:SetPoint("TOPLEFT", x + 3, -5)
+        r.left:SetText(("%d %s"):format(c.n, Maker().Name(c.id)))
+        top = 20
+    end
+    r.to, r.what = Maker().MakerOf(c), Maker().Name(c.id)
+    return top + r.options:Set(c, x, top, wide - x - 8) + 4
+end
+
+-- What one of your characters makes, in order. A click goes to the recipe, or says who makes it
+local function FillMake(r, m)
+    Clear(r)
+    local who, what = Maker().MakeText(m)
+    r.icon:Show()
+    r.icon:SetItem(m.id)
+    r.left:ClearAllPoints()
+    r.left:SetPoint("LEFT", 60, 0)
+    r.left:SetPoint("RIGHT", r.right, "LEFT", -8, 0)
+    r.to, r.what = m, Maker().Name(m.id)
+    r.left:SetText(("%s %d %s, %s"):format(who, m.n, r.what, what))
+    r.right:SetText(Maker().IsMine(m) and IdiotSuiteStyle.text.accent .. "Show recipe|r" or "")
+end
+
+local function FillGroup(r, text)
+    Clear(r)
+    r:LookGroup()
+    r.left:ClearAllPoints()
+    r.left:SetPoint("LEFT", 10, 0)
+    r.left:SetText("|cffffd100" .. text .. "|r")
+end
+
 local function FillQuest(r, e)
+    Clear(r)
     local q = e.quest
     r.quest = q.id
     r.box:Show()
@@ -143,6 +193,7 @@ local function FillQuest(r, e)
 end
 
 local function FillItem(r, it)
+    Clear(r)
     r.box:Hide()
     r.icon:Show()
     r.icon:SetItem(it.id)
@@ -175,6 +226,7 @@ end
 local VENDORS_SHOWN = 8
 
 local function FillVendor(r, it)
+    Clear(r)
     r.box:Hide()
     r.icon:Hide()
     r.left:ClearAllPoints()
@@ -197,7 +249,7 @@ local function FillVendor(r, it)
 end
 
 local function Send(name, zones)
-    local items, vendors = ns.Missing(zones)
+    local items, vendors = ns.Shopping(zones)
     local n = ns.SendList(name, items)
     if not n then
         win.message = "Auctionator didn't take the list."
@@ -303,6 +355,10 @@ local function Build()
     S.Tip(win.send, "This zone", "Makes an Auctionator shopping list, or replaces the one with the same name. Never buys anything.")
     win:SetScript("OnShow", function()
         win.message = nil
+        if Maker() and not win.heard then
+            win.heard = true
+            table.insert(Maker().listeners, ns.Refresh)
+        end
         if not ns.scanned or ns.stale then ns.Scan() end
         ns.Refresh()
     end)
@@ -323,7 +379,7 @@ end
 
 local function Button(b, label, zones, canSend)
     if not canSend then b:SetText("Auctionator Required") b:Disable() return end
-    local items, vendors = ns.Missing(zones)
+    local items, vendors = ns.Shopping(zones)
     b:SetText(#items > 0 and ("%s (%d)"):format(label, #items) or vendors > 0 and "Only Vendor Items Left"
         or "Nothing Left to Buy")
     b:SetEnabled(#items > 0)
@@ -370,11 +426,36 @@ function ns.Refresh()
         win.zones.rows[i]:Look(i, z == cur)
     end
 
+    local buy, _, made = ns.Shopping({ cur })
     win.head:SetText(cur.name)
     win.sub:SetText(("%d %s, %s%s"):format(#cur.quests, #cur.quests == 1 and "quest" or "quests",
-        canSend and ns.CostText((ns.Missing({ cur }))) or "no prices",
+        canSend and ns.CostText(buy) or "no prices",
         waiting > 0 and ("  (still checking %d items)"):format(waiting) or ""))
     local n, y = 0, 0
+    -- the options of an item go below the first quest that wants it, and those for its parts below that
+    local options, parts = {}, {}
+    for _, c in ipairs(made and made.choices or {}) do
+        if c.parent then
+            parts[c.parent] = parts[c.parent] or {}
+            table.insert(parts[c.parent], c)
+        else
+            options[c.id] = c
+        end
+    end
+    local wide = IdiotSuiteStyle.Wide(win.list, W - LEFT - 34)
+    local function Options(c, look)
+        if not c then return end
+        options[c.id] = nil
+        n = n + 1
+        local r = Row(win.list, n, QuestRow)
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:SetPoint("RIGHT")
+        r:Look(look)
+        local h = FillChoice(r, c, wide)
+        r:SetHeight(h)
+        y = y + h
+        for _, p in ipairs(parts[c.id] or {}) do Options(p, look) end
+    end
     local hide = IdiotPrepDB.hideCollected
     for _, e in ipairs(cur.quests) do
         if not (hide and e.collected) then
@@ -408,8 +489,21 @@ function ns.Refresh()
                         FillVendor(r, it)
                         y = y + 18
                     end
+                    if e.on and not it.enough then Options(options[it.id], n0) end
                 end
             end
+        end
+    end
+    if made and #made.steps > 0 then
+        for i = 0, #made.steps do
+            n = n + 1
+            local r = Row(win.list, n, QuestRow)
+            r:SetPoint("TOPLEFT", 0, -y)
+            r:SetPoint("RIGHT")
+            r:SetHeight(26)
+            r:Look(i)
+            if i == 0 then FillGroup(r, "Your characters make, in this order") else FillMake(r, made.steps[i]) end
+            y = y + 26
         end
     end
     HideFrom(win.list, n + 1)

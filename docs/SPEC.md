@@ -214,6 +214,7 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   Quests come from the player's own QuestieDB addon at run time, never bundled. "Instant" means bringing the items
   finishes the quest; only those show at first. A "Send All Zones" button makes one combined list,
   for shopping for many zones in one trip. Vendor items stay off the lists unless asked for.
+  With Idiot Professions on (`IdiotSuiteButton.buyOrMake`), its "Buy it or make it" choices show below each item, and the cost and the Auctionator lists count what is bought then.
   Each vendor item names a vendor of the player's faction and where they stand, the quest's zone first, so players don't overpay. An item only the other faction's vendors sell counts as an auction house item.
 - **Leveling guide** (Idiot Leveling, `/ilevel guide`): all of it in game, with one switch. `Route.lua` goes through each zone's open quests
   the way a player would (nearest stop with the most to do), adds up XP and time, and plans up to six zones ahead, a bit per frame.

@@ -196,16 +196,18 @@ function ns.Choose(item, option, auto)
     ns.RefreshPlan()
     ns.RefreshGuide()
     ns.RefreshRecipe()
+    for _, fn in ipairs(ns.choiceListeners) do pcall(fn) end
 end
+ns.choiceListeners = {}
 
 -- A whole list, { { id, n }, ... } that nobody has, down to what is really bought:
--- { buy = { [itemID] = n }, used = { [itemID] = n } of what you have, saved = copper less than buying it all, choices = { what MakeOrBuy gives, ... }, steps = { { id, n, guid, name, mats = { { id, n } } }, ... } }
+-- { buy = { [itemID] = n }, used = { [itemID] = n } of what you have, saved = copper less than buying it all, choices = { what MakeOrBuy gives, with depth and parent = the item it is for, ... }, steps = { { id, n, guid, name, mats = { { id, n } } }, ... } }
 -- The steps are in the order to do them.
 function ns.MakeList(wants, left)
     local used, chosen, steps = {}, {}, {}
     local out = { buy = {}, used = used, choices = {}, steps = {}, saved = 0 }
     local ctx = ns.MakeContext(function(item) return left(item) - (used[item] or 0) end, UnitGUID("player"))
-    local need, path = {}, {}
+    local need, path, parent = {}, {}, {}
     for _, w in ipairs(wants) do need[w.id] = (need[w.id] or 0) + w.n end
     for depth = 0, DEEP do
         local ids, after = {}, {}
@@ -225,7 +227,7 @@ function ns.MakeList(wants, left)
                 for k, v in pairs(c) do chosen[id][k] = v end
             elseif c then
                 chosen[id] = c
-                c.depth = depth
+                c.depth, c.parent = depth, depth > 0 and parent[id] or nil
                 if #c.options > 1 then out.choices[#out.choices + 1] = c end
                 local buy = depth == 0 and c.options[1].cost
                 if buy and c.pick.cost then out.saved = out.saved + buy - c.pick.cost end
@@ -238,7 +240,7 @@ function ns.MakeList(wants, left)
                 for _, x in ipairs(m.r.mats) do
                     local take = x.need * math.ceil(n / m.r.makes)
                     after[x.id] = (after[x.id] or 0) + take
-                    path[x.id] = path[x.id] or {}
+                    path[x.id], parent[x.id] = path[x.id] or {}, parent[x.id] or id
                     path[x.id][id] = true
                     for above in pairs(path[id] or {}) do path[x.id][above] = true end
                     if not s.by[x.id] then
@@ -368,4 +370,24 @@ function ns.OptionList(parent)
         return top - (y or 0)
     end
     return list
+end
+
+---------------------------------------------------------------------------------------------- for Idiot Leveling's lists
+
+-- List(wants, keep): as MakeList, keep = { [itemID] = n } of what you have that is spoken for; nil while it can't say
+if IdiotSuiteButton then
+    IdiotSuiteButton.buyOrMake = {
+        List = function(wants, keep)
+            if not ns.ready or not IdiotStashDB.chars[UnitGUID("player")] then return nil end
+            local world, taken = ns.NewWorld(), {}
+            for id, n in pairs(keep) do taken[id] = n end
+            for _, p in ipairs(IdiotStashDB.plans) do
+                for _, m in ipairs(p.mats) do taken[m.id] = (taken[m.id] or 0) + ns.PlanNeed(p, m) end
+            end
+            return ns.MakeList(wants, function(id) return world.Left(id) - (taken[id] or 0) end)
+        end,
+        IsVendor = function(id) return #ns.Sellers(id) > 0 end,
+        Price = ns.Price, Name = ns.ItemName, OptionList = ns.OptionList, MakerOf = ns.MakerOf, IsMine = ns.IsMine,
+        GoTo = ns.GoTo, MakeText = ns.MakeText, listeners = ns.choiceListeners,
+    }
 end

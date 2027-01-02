@@ -456,6 +456,34 @@ function ns.Missing(zones, all)
     return out, vendors
 end
 
+-- What to buy for these zones once your characters made what they can, as chosen in Idiot Professions: as ns.Missing, and
+-- third what it says: { choices, steps, ... } (Make.lua there), nil without that addon.
+function ns.Shopping(zones)
+    local make = IdiotSuiteButton and IdiotSuiteButton.buyOrMake
+    if not make then return ns.Missing(zones) end
+    local wants, keep, known = {}, {}, {}
+    for _, m in ipairs((ns.Missing(zones, true))) do
+        wants[#wants + 1], known[m.id] = { id = m.id, n = m.missing }, m
+    end
+    for _, z in ipairs(zones) do                          -- what the quests take isn't there to make other things from
+        for _, e in ipairs(z.quests) do
+            for _, it in ipairs(e.on and e.items or {}) do keep[it.id] = (keep[it.id] or 0) + (it.wanted or 1) end
+        end
+    end
+    local ok, list = pcall(make.List, wants, keep)
+    if not ok or not list then return ns.Missing(zones) end
+    local out, vendors = {}, 0
+    for id, n in pairs(list.buy) do
+        local m = known[id]
+        local vendor, price = m and m.vendor, m and m.price
+        if not m then vendor, price = make.IsVendor(id), make.Price(id) end
+        if vendor and IdiotPrepDB.skipVendor then vendors = vendors + 1
+        else out[#out + 1] = { id = id, name = m and m.name or make.Name(id), missing = n, vendor = vendor, price = price, unsure = m and m.unsure } end
+    end
+    table.sort(out, function(a, b) return a.name < b.name end)
+    return out, vendors, list
+end
+
 -- Makes (or replaces) an Auctionator shopping list. Returns how many items it has, or nil if Auctionator can't.
 function ns.SendList(name, items)
     local api = Auctionator and Auctionator.API and Auctionator.API.v1
