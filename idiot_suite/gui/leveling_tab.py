@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QListW
 
 from ..modules import guide_talents as T
 
-INTRO = ("Follow a guide you like: give its link, then click its talents in order, or paste or type them. The game marks those talents on your "
+INTRO = ("Follow a guide you like. Its link alone doesn't load the talents: you enter them here once. The game marks those talents on your "
          "talent window and shows where they're from. It stays on this PC.")
 HINT = "One talent per line, in order. For example:\nLevels 10-14: Name of a talent\nName of a talent 3/5\nName of a talent x2"
 
@@ -43,6 +43,8 @@ class LevelingTab(QWidget):
         self.open.clicked.connect(lambda: self._open())
         row.addWidget(self.open)
         lay.addLayout(row)
+        self.next = _wrap()
+        lay.addWidget(self.next)
         row = QHBoxLayout()
         self.trees = []
         for _ in range(3):
@@ -142,6 +144,10 @@ class LevelingTab(QWidget):
         self.open.setEnabled(bool(T.link(typed)))
         self.use.setEnabled(bool(self.steps) and (not typed or bool(T.link(typed))) and self._changed())
         self.back.setEnabled(bool(own))
+        self.next.setVisible(not self.steps)
+        self.next.setText("Next: " + ("press Open guide, then click" if T.link(typed) else "click") + " the talents below in the guide's order, one "
+                          "click per point. If the guide has its order as text, you can copy and paste that instead. The companion "
+                          "can't read the page for you: guide sites block programs.")
         self.undo.setEnabled(bool(self.text.toPlainText().strip()))
         say = self.told
         if not say and typed and not T.link(typed):

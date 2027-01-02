@@ -14,7 +14,8 @@ from ..core.choices import lua
 OUT = "GuideTalents.lua"
 FIRST, LAST = 10, 60             # the levels that bring a talent point
 TOTAL = LAST - FIRST + 1
-LONGEST = 20000                  # characters of pasted text that are read
+LONGEST = 200000                 # characters of pasted text that are read: a whole page fits
+PAGE = 15                        # this many lines without a talent: a pasted page, not an order typed by hand
 EMPTY = ("-- Written by the Idiot Suite companion when you gave it a guide to take a talent order from. Empty: the orders in "
          "Classes.lua are used.\n")
 
@@ -55,13 +56,14 @@ def read(cls, text):
     """The order in a pasted or typed text: (steps [[tree, talent, points]], remarks). One talent per line, or split by commas or arrows.
 
     Points: "5/5" means up to 5, "x5" or "5 points" 5 more, "10-14" the points of those levels, "level 10" one, and nothing at all
-    the whole talent, unless it is named more than once like that."""
+    the whole talent, unless it is named more than once like that. Sentences that mention a talent aren't part of an order, and in a whole
+    page only what comes with a number or a level counts."""
     known = {}
     for t, (_, talents) in enumerate(classes()[cls]["trees"], 1):
         for name, most in talents:
             known.setdefault(_plain(name), (t, name, most))
     names = re.compile(r"(?<![\w'])(" + "|".join(re.escape(n) for n in sorted(known, key=len, reverse=True)) + r")(?![\w'])")
-    found, remarks = [], []
+    found, remarks, other = [], [], 0
     for line in text[:LONGEST].splitlines():
         for part in re.split(r"[,;>|\u2192]", line):
             p = _plain(part)
@@ -69,11 +71,16 @@ def read(cls, text):
             if not hits:
                 if re.search(r"[a-z]{3}", re.sub(r"\b(levels?|points?|then|ranks?)\b", "", p)):
                     remarks.append(f"Skipped, no talent of this class in it: \"{part.strip()[:60]}\"")
+                    other += 1
                 continue
             if len(set(hits)) > 1:
                 remarks.append(f"Skipped, more than one talent in it: \"{part.strip()[:60]}\"")
                 continue
             rest = names.sub(" ", p)
+            if len(re.findall(r"[a-z]{2,}", re.sub(r"\b(levels?|points?|ranks?|then|in|into|put|take|at|from|to|of)\b", "", rest))) > 2:
+                remarks.append(f"Skipped, it reads like a sentence: \"{part.strip()[:60]}\"")
+                other += 1
+                continue
             if m := re.search(r"(\d+)\s*(?:/|of)\s*\d+", rest):
                 how = ("to", int(m[1]))
             elif m := re.search(r"\bx\s*(\d+)|(\d+)\s*(?:x\b|points?\b|ranks?\b)", rest):
@@ -85,6 +92,10 @@ def read(cls, text):
             else:
                 how = ("all", 0)
             found.append((hits[0], how))
+    if other >= PAGE:
+        found = [f for f in found if f[1][0] != "all"]
+        remarks = [] if found else ["There's no talent order in this text, only other words. Guides often show it as pictures, which can't be "
+                                    "copied: click the talents above in the guide's order instead."]
     bare = [n for n, how in found if how[0] == "all"]
     steps, have, total = [], {}, 0
     full = f"Stopped at {TOTAL} points: that's all you have at level {LAST}."

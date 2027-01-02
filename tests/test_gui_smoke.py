@@ -678,12 +678,17 @@ def test_leveling_tab(qt, data_dir, fake_wow):
     if qt != "real":
         return
     assert tab.key == "PALADIN/retribution" and not tab.use.isEnabled() and not tab.back.isEnabled()
+    assert not tab.next.isHidden() and "Open guide" not in tab.next.text()
+    tab.url.setText("guide.test/x")
+    assert "Open guide" in tab.next.text()
+    tab.url.setText("")
     first = tab.trees[2][1].item(0)
     name = first.data(256)     # Qt.UserRole
     for _ in range(9):     # no more than it takes
         tab.trees[2][1].itemClicked.emit(first)
     most = int(first.text().split()[0].split("/")[1])
     assert tab.text.toPlainText() == f"{name} x{most}" and first.text().startswith(f"{most}/{most}")
+    assert tab.next.isHidden()
     tab.undo.click()
     assert first.text().startswith(f"{most - 1}/{most}")
     tab.text.setPlainText("Levels 10-14: Benediction")

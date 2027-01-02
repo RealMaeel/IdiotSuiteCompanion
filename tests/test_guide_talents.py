@@ -52,6 +52,19 @@ def test_clicking_an_order_in():
     assert T.take_back("Benediction x2") == "Benediction x1" and T.take_back("Benediction x1") == T.take_back("") == ""
 
 
+def test_a_whole_pasted_page():
+    prose = "\n".join(f"Paragraph {i} tells why Conviction is a strong talent for you" for i in range(20))
+    steps, said = T.read("PALADIN", "Benediction\n" + prose)
+    assert steps == [] and len(said) == 1 and "click the talents" in said[0]
+    steps, said = T.read("PALADIN", prose + "\nConviction\nLevels 10-14: Benediction\n" + prose)
+    assert steps == [[3, "Benediction", 5]] and said == []
+
+
+def test_a_sentence_is_no_order():
+    steps, said = T.read("PALADIN", "Benediction makes your seals cheaper\nthen put 2 points into Benediction")
+    assert steps == [[3, "Benediction", 2]] and "sentence" in said[0]
+
+
 def test_links():
     assert T.link("www.guide.test/a") == "https://www.guide.test/a" and T.title("https://www.guide.test/a") == "guide.test"
     assert not any(T.link(x) for x in ("", "file:///c:/x", "javascript:alert(1)", "https://a b.test", "https://me:pw@guide.test", "hello", "https://a.test/|cff"))
