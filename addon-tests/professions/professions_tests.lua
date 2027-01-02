@@ -50,7 +50,7 @@ IsShiftKeyDown = function() return false end
 hooksecurefunc = function(t, k, f) if type(t) == "string" then t, k, f = _G, t, k end; local old = t[k]; t[k] = function(...) old(...); f(...) end end
 local later = {}
 C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
-local function Settle() local n = 0; while #later > 0 do n = n + 1; assert(n < 200, "never settles"); table.remove(later, 1)() end end
+local function Settle() local n = 0; while #later > 0 do n = n + 1; assert(n < 5000, "never settles"); table.remove(later, 1)() end end
 local NOW = 1800000000
 time = function() return NOW end
 local SECRET = {}
@@ -448,7 +448,14 @@ check("route: but not one that can't be made", got == "Robe 280-290 x10 0, Shirt
 pim.bags, BAGS = {}, { [0] = {} }
 AH[HATBOOK] = 200
 got = Route(280, 300)
+check("route: no trip for a recipe that hardly saves anything", got == "Shirt 280-300 x20 1400", got)
+AH[1], AH[50], AH[51] = 10000, 3000, 9000
+got = Route(280, 300)
 check("route: a recipe worth buying, with its price", got == "Hat 280-300 x20 400", got)
+Auctionator.API.v1.GetAuctionAgeByItemID = function(_, id) return id ~= HATBOOK and 1 or nil end
+check("route: not one that was last seen at auction over three weeks ago", Route(280, 300) == "Shirt 280-300 x20 120200", Route(280, 300))
+Auctionator.API.v1.GetAuctionAgeByItemID = nil
+AH[1], AH[50], AH[51] = 100, 30, 90
 AH[HATBOOK] = 5000
 check("route: not one that costs more than it saves", Route(280, 300) == "Shirt 280-300 x20 1400", Route(280, 300))
 pim.bags[HATBOOK] = 1
@@ -500,6 +507,7 @@ check("guide: back to the recipe", ns.panel:IsShown() and not ns.guidePanel:IsSh
 do                                                         -- the first step needs things that must be bought
   local bags, sent = BAGS, nil
   BAGS, pim.bags = { [0] = {} }, {}
+  ns.NotifySoon(); Settle()
   local v1 = Auctionator.API.v1
   v1.ConvertToSearchString = function(_, t) return t.searchString .. " x" .. t.quantity end
   v1.CreateShoppingList = function(_, name, list) sent = name .. ": " .. table.concat(list, ", ") end
@@ -508,10 +516,91 @@ do                                                         -- the first step nee
   check("guide: says first what to buy", shop:IsShown() and shop.title:GetText():find("^Buy first, for ") ~= nil, shop.title:GetText() .. "\n" .. Plain(shop.body:GetText()))
   if shop.send:IsShown() then shop.send:_OnClick() end
   check("guide: and can make an Auctionator list of it", sent ~= nil and sent:find("^Idiot Professions: Weaving: ") ~= nil and shop.send:GetText() == "List made", sent)
+  BAGS, pim.bags = bags, { [1] = 6 }
+  ns.NotifySoon(); Settle()
+  check("guide: nothing to buy, no box", not shop:IsShown())
+
+  -- the whole shopping list
+  BAGS, pim.bags = { [0] = { { 1, 4 } } }, {}
+  IdiotStashDB.plans = {}
+  SKILLS[999] = { name = "Weaving", rank = 270, maxRank = 280 }
+  ns.lib = lib                                             -- thread is sold by vendors
+  ns.NotifySoon(); Settle()
+  local win = ns.guidePanel
+  check("list: steps first, the route for the least gold", win.tabs:IsShown() and win.tabs.selected == "steps" and ns.LevelFor() == "cheap"
+    and not win.goal:IsShown())
+  win.tabs.buttons[2]:_OnClick()
+  local function List()
+    local out = { win.shop.title:GetText() }
+    for _, r in ipairs(win.rows) do if r:IsShown() then out[#out + 1] = r.name:GetText() .. ", " .. r.range:GetText() end end
+    return table.concat(out, "\n")
+  end
+  got = List()
+  check("list: up to the skill you can reach now", win.shop:IsShown() and win.reach:IsShown() and got:find("^To buy for 270 to 280\n%d+ Linen, Auction house$") ~= nil, got)
+  check("list: the switch says both", win.reach.buttons[1].label:GetText() == "To 280" and win.reach.selected == "cap")
+  win.reach.buttons[2]:_OnClick()
+  got = List()
+  check("list: or all the way to 300", got:find("^To buy for 270 to 300\n") ~= nil and got:find("Fine Thread, Vendor: ", 1, true) ~= nil, got)
+  local sum, rows = 0, ns.RouteList(win.data.steps, 300)
+  for _, s in ipairs(win.data.steps) do sum = sum + (s.buy and s.buy[50] or 0) end
+  check("list: one row per thing, for all steps together", rows[1].id == 50 and rows[1].n == math.ceil(sum - 0.001), rows[1].n .. " " .. sum)
+  win.shop.send:_OnClick()
+  check("list: to Auctionator, without what vendors sell", sent and sent:find("^Idiot Professions: Weaving to 300: %d+ Linen x?%d*") == nil
+    and sent:find("^Idiot Professions: Weaving to 300: Linen x%d+$") ~= nil, sent)
+
+  -- what a shopping plan for something else set aside is bought again
+  local steps = { { id = 902, from = 220, to = 230, buy = { [50] = 3 }, own = { [1] = 4 }, mail = {}, parts = {} } }
+  IdiotStashDB.plans = { { guid = "P-1", recipe = 200, name = "Widget", want = 1, made = 0, mats = { { id = 1, need = 3 } } } }
+  rows = ns.RouteList(steps, 300)
+  check("list: not what a plan needs", #rows == 2 and rows[2].id == 1 and rows[2].n == 3, #rows)
+  IdiotStashDB.plans[1].recipe = 902
+  check("list: a plan for a step of the route is the same thing", #ns.RouteList(steps, 300) == 1)
+  IdiotStashDB.plans = {}
+  steps[1].learn, steps[1].fee = { how = "buy", fee = 200, item = HATBOOK }, 200
+  rows = ns.RouteList(steps, 300)
+  check("list: patterns too, first", rows[1].id == HATBOOK and rows[1].n == 1 and rows[1].recipe and #rows == 2)
+  check("list: only as far as asked", #ns.RouteList(steps, 220) == 0)
+
+  -- the fastest route: bolts are bought, not made
+  local info = C_Spell.GetSpellInfo
+  C_Spell.GetSpellInfo = function(id) local i = info(id); if i then i.castTime = id == 903 and 2000 or 30000 end return i end
+  BAGS, AH[1] = { [0] = {} }, 1000
+  SKILLS[999] = { name = "Weaving", rank = 280, maxRank = 300 }
+  ns.NotifySoon(); Settle()
+  win.tabs.buttons[1]:_OnClick()
+  check("goal: the dropdown, once the game says how long crafts take", win.goal:IsShown() and win.goal:GetText() == "Cheapest"
+    and win.data.summary:find("about 20 crafts, 10 min.", 1, true) ~= nil and win.now.name == "Shirt", win.data.summary)
+  win.goal:_OnClick(); Settle()
+  check("goal: the fastest costs more", win.goal:GetText() == "Fastest" and win.now.name == "Robe"
+    and win.data.summary:find("To 300: 2g, about 20 crafts, 1 min.", 1, true) ~= nil, win.data.summary)
+  win.tabs.buttons[2]:_OnClick()
+  check("goal: the shopping list follows", List() == "To buy for 280 to 300\n20 Silk Cloth, Auction house" and not win.reach:IsShown(), List())
+  win.goal:_OnClick(); Settle()
+  check("goal: and back", ns.LevelFor() == "cheap" and IdiotStashDB.levelFor == nil)
+  C_Spell.GetSpellInfo = info
+  win.tabs.buttons[1]:_OnClick()
+
+  -- which recipes you know is kept for when the profession wasn't opened yet
+  local was = LEARNED
+  LEARNED = {}
+  check("known: kept from the last time the window was open", IdiotStashDB.chars["P-1"].known[999][902] and ns.Route(999, 280, 300)[1].id == 902)
+  LEARNED = was
+
+  -- tooltips: only at the icon, and beside the window
+  local row, tip = win.rows[1], nil
+  local set = GameTooltip.SetItemByID
+  GameTooltip.SetItemByID = function(_, id) tip = id end
+  row:_OnEnter()
+  check("tooltip: not for the whole row", tip == nil)
+  row.icon:_OnEnter()
+  check("tooltip: at the icon, outside the list", tip ~= nil and GameTooltip._at and (GameTooltip._at[3] == "TOPLEFT" or GameTooltip._at[3] == "TOPRIGHT"))
+  row.icon:_OnLeave()
+  GameTooltip.SetItemByID = set
+
+  AH[1], ns.lib = 100, nil
   v1.ConvertToSearchString, v1.CreateShoppingList = nil, nil
   BAGS, pim.bags = bags, { [1] = 6 }
-  ns.RefreshGuide()
-  check("guide: nothing to buy, no box", not shop:IsShown())
+  ns.NotifySoon(); Settle()
   ns.guidePanel.swap:_OnClick()
 end
 SlashCmdList.IDIOTSTASH("level")
@@ -855,7 +944,7 @@ do
 
   -- skill that is still to come: five points a level
   SKILLS[999].rank, IdiotStashDB.upgradeLevels = 262, 3
-  LEARNED = {}
+  LEARNED, IdiotStashDB.chars["P-1"].known = {}, nil
   ns.NotifySoon(); Settle()
   check("upgrades: not a recipe that is 18 points away with 3 levels", Names() == "", Names())
   IdiotStashDB.upgradeLevels = 4

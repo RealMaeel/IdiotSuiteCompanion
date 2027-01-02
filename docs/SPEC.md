@@ -298,12 +298,18 @@ Idiot Suite makes WoW: Forever easier to play well: less junk in chat, clear inf
   no account bank yet, so none is read. The recipe panel says how to learn a recipe the player doesn't
   know, with its auction price from Auctionator. The next leveling step is always on the profession window (`Strip.lua`): above it, below it or on its title bar, so it needs
   no room beside the window and doesn't depend on the recipe panel. The leveling guide (one click on that line, or `/iprof level`) is a profession's whole route to
-  300 at the lowest cost, with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
+  300 at the lowest cost or in the least crafting time (the player picks; kept as `IdiotStashDB.levelFor`), with the materials of all the player's characters as free and used up along the way. `Route.lua` works it out five
   points at a time from bundled recipe data: `SkillData.lua` (LibProfessionDB, MIT) for materials and the skills where a recipe turns yellow,
   green and gray, `RecipeData.lua` (What's Training?, MIT) for what learning it needs. Between yellow and gray the chance of a skill-up is
   taken to fall evenly, which is an assumption. `Skillups.lua` corrects it live: every craft is saved with the skill it was made at and the points
   it gave (all characters on the account), and the estimate weighs as much as 10 points that went as expected. Other recipes of the same color correct a
   recipe first, its own results on top. Counting does this exactly, so no LLM is involved. Something without a price is guessed on the high side and marked `~`. `Guide.lua` turns the route into text and draws it.
+  `ns.Route` compares up to 40 whole routes (price of learning spread over 5 to 60 points, owned materials counted or not, then without each
+  recipe that has to be paid for), a few milliseconds per frame. A pattern to buy must save its price plus 50 copper per skill point, as getting it is a trip.
+  Auction prices of patterns older than three weeks don't count, nor vendors of the other faction. What vendors pay for the crafted items is taken off, never more than they cost.
+  Craft times come from the game (`C_Spell.GetSpellInfo`); "Fastest" weighs a minute at 10 gold at skill 300, less below. Known recipes are saved per character
+  (`chars[GUID].known`) while the profession window is open, because the game doesn't tell them before. The shopping list (`ns.RouteList`) adds up what the steps still need, to the current
+  cap or to 300, and buys again what shopping plans for other things have set aside. Tooltips show at a step's icon only, beside the window, so they don't cover the steps.
   What the current step still needs from the auction house or a vendor is in a box above the steps, with a button for an Auctionator list.
   People and places are read from the installed What's Training? at run time. `ns.Route` can also be given choices made elsewhere, such as by the companion's
   local LLM: a choice is only followed where the addon's own calculation allows it. Nothing writes such choices yet.

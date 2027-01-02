@@ -21,6 +21,11 @@ local function Money(copper)
     return table.concat(out, " ")
 end
 
+local function Time(secs)
+    local m = math.max(math.floor(secs / 60 + 0.5), 1)
+    return m < 60 and m .. " min" or ("%d h %d min"):format(math.floor(m / 60), m % 60)
+end
+
 local function Items(list, most)
     most = most or ITEMS
     local out = {}
@@ -39,11 +44,12 @@ local function LearnText(s)
     local spots, kind = ns.WhereTo(s.id)
     local place = spots[1] and ns.VendorText(spots) or nil
     if l.how == "have" then return "read the recipe one of your characters has" end
-    if l.how == "buy" then return "recipe from the auction house, " .. Money(l.fee) end
+    if l.how == "buy" then return "recipe from the auction house, " .. Money(l.fee)
+        .. ((l.days or 0) > 1 and (", seen %d days ago"):format(l.days) or "") end
     if l.how == "trainer" then
         return (kind == "trainer" and place or "any trainer") .. ", " .. Money(l.fee)
     end
-    return place or "sold by a vendor"
+    return (place or "sold by a vendor") .. (l.fee and ", " .. Money(l.fee) or "")
 end
 
 ns.LearnText = LearnText
@@ -72,6 +78,8 @@ local function StepEntry(s, first)
     if next(s.own) then Line("good", "You have", Items(s.own)) end
     if next(s.buy) then Line("need", "Get", Items(s.buy)) end
     if next(s.make) then Line("dim", "Make", Items(s.make)) end
+    if s.back >= 1 then Line("good", "A vendor pays", "about " .. Money(s.back) .. " for what you made") end
+    if ns.KnowsTimes(ns.RecipeFacts(s.id)) then Line("dim", "Crafting time", "about " .. Time(s.secs)) end
     local made, points, color = ns.Results(r, s.from)
     if made then
         Line("dim", "Your results", ("%d %s from %d %s while %s"):format(points, points == 1 and "point" or "points",
@@ -105,7 +113,11 @@ function ns.Guide(line)
         g.summary = "Nothing left to level."
         return g
     end
-    local steps = ns.Route(line, rank, cap, ns.choices and ns.choices[line])
+    local steps, working = ns.RouteNow(line, rank, cap)
+    if not steps then
+        g.summary, g.working = "Comparing every recipe you can get...", true
+        return g
+    end
     local first = true
     for _, s in ipairs(steps) do
         if s.id then
@@ -121,14 +133,21 @@ function ns.Guide(line)
                                           range = "Drops can fill this. They aren't counted until you know them." }
         end
     end
-    local cost, crafts, guess, gap = ns.RouteTotal(steps)
-    g.summary = ("To 300: %s, about %d crafts."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts)
+    local cost, crafts, guess, gap, back, secs = ns.RouteTotal(steps)
+    g.steps, g.timed = steps, ns.KnowsTimes(line)
+    g.summary = ("To 300: %s, about %d crafts%s."):format(cost < 1 and "free" or (guess > 0 and "~" or "") .. Money(cost), crafts,
+        g.timed and ", " .. Time(secs) or "")
+    if back >= 1 then g.summary = g.summary .. (" Vendors give back about %s."):format(Money(back)) end
     if guess > 0 then g.summary = g.summary .. " ~ is a guess: no price seen yet." end
     if gap > 0 then g.summary = g.summary .. (" %d points have no recipe."):format(gap) end
     local learned = ns.CraftsSeen()
     if learned > 0 then
         g.summary = g.summary .. (" Learned from %d of your crafts."):format(learned)
     end
+    if rank > 1 and not ns.KnowsRecipes(line) then
+        g.summary = Say("need", ("Open your %s window once: until then it can't tell which recipes you know."):format(name))
+    end
+    if working then g.summary = g.summary .. Say("dim", " Updating...") end
     if not (Auctionator and Auctionator.API) then g.summary = "Install Auctionator for prices. Without it every cost is a guess." end
     return g
 end
@@ -140,6 +159,8 @@ function ns.NextStep(line)
     local e = g.entries[1]
     if g.notice and g.rank >= g.cap then
         return Say("gold", g.name .. ": ") .. g.notice.title, g.notice.text
+    elseif g.working then
+        return Say("gold", g.name .. ": ") .. g.summary, g.summary
     elseif not e then
         local t = ns.NextTier(line)
         return Say("gold", g.name .. ": ") .. (t and ("next tier, %s, at skill %d"):format(t.name, t.skill) or g.summary), g.summary
@@ -199,11 +220,47 @@ end
 
 ns.SendList = SendList
 
+-- The whole shopping list as rows, and what to say above it. whole: to 300, else to what you can reach now
+local function ShopEntries(g, whole)
+    local to = whole and 300 or g.cap
+    local list, fees = ns.RouteList(g.steps, to)
+    local out, auction, sum, unknown = {}, {}, 0, false
+    for _, b in ipairs(list) do
+        sum, unknown = sum + (b.price or 0), unknown or not b.price
+        out[#out + 1] = { kind = "item", item = b.id, name = (b.n > 1 and b.n .. " " or "") .. b.name,
+                          cost = b.price and Say("white", Money(b.price)) or Say("dim", "no price"),
+                          range = b.vendor and "Vendor: " .. b.vendor
+                              or "Auction house" .. ((b.days or 0) > 1 and (", seen %d days ago"):format(b.days) or "") }
+        if not b.vendor then auction[#auction + 1] = { name = b.name, n = b.n } end
+    end
+    local text
+    if #list == 0 then
+        text = "Nothing: you and your characters have it all."
+    else
+        text = ("%s %s%s. You need a bit more or less, as skill-ups are partly luck."):format(unknown and "At least" or "About", Money(sum),
+            fees > 0 and (", and %s for trainers"):format(Money(fees)) or "")
+    end
+    return out, auction, ("To buy for %d to %d"):format(g.rank, to), text, to
+end
+
 ---------------------------------------------------------------------------------------------- drawing
 
 local docked, free       -- the panel beside the profession window, and the guide as a window of its own
 local open = {}          -- steps the player opened or closed: [key] = true or false
 local Draw
+
+-- The tooltip next to the guide's window, level with a row, on the side that has more room
+local function Beside(win, row)
+    GameTooltip:SetOwner(row, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    local left, right = win:GetLeft(), win:GetRight()
+    local scale = win:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if left and right and left * scale > UIParent:GetWidth() - right * scale then
+        GameTooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -8, 0)
+    else
+        GameTooltip:SetPoint("TOPLEFT", row, "TOPRIGHT", 22, 0)   -- past the scroll bar
+    end
+end
 
 local function Row(win, i)
     local r = win.rows[i]
@@ -228,16 +285,20 @@ local function Row(win, i)
         open[e.key] = not self.isOpen
         Draw(win)
     end)
-    r:SetScript("OnEnter", function(self)
-        local e = self.entry
-        if e.kind ~= "step" then return end
+    r:SetScript("OnEnter", function(self) self:Hover(self.entry.kind == "step") end)
+    r:SetScript("OnLeave", function(self) self:Hover(false) end)
+    -- the tooltip only comes up at the icon, and beside the window, so it never covers the steps
+    r.icon:EnableMouse(true)
+    r.icon:SetScript("OnMouseUp", function() r:GetScript("OnClick")(r) end)
+    r.icon:SetScript("OnEnter", function()
+        local self, e = r, r.entry
         self:Hover(true)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        Beside(win, self)
         if e.item then GameTooltip:SetItemByID(e.item) else GameTooltip:SetSpellByID(e.step.id) end
-        GameTooltip:AddLine(self.isOpen and "Click to close this step" or "Click for what this step needs", 0.6, 0.6, 0.6)
+        if e.kind == "step" then GameTooltip:AddLine(self.isOpen and "Click to close this step" or "Click for what this step needs", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
     end)
-    r:SetScript("OnLeave", function(self) self:Hover(false); GameTooltip:Hide() end)
+    r.icon:SetScript("OnLeave", function() r:Hover(false); GameTooltip:Hide() end)
     win.rows[i] = r
     return r
 end
@@ -245,12 +306,13 @@ end
 -- Draws one entry; returns its height
 local function DrawRow(r, e, i, full)
     local step = e.kind == "step"
-    local left = step and PAD + ICON + 10 or PAD
+    local icon = step or e.kind == "item"
+    local left = icon and PAD + ICON + 10 or PAD
     local wide = full - left - 8
     r.entry = e
     r.isOpen = step and (open[e.key] == nil and e.first or open[e.key]) or false
-    if step then r:Look(i, e.first) else r:LookGroup() end
-    r.icon:SetShown(step)
+    if icon then r:Look(i, e.first) else r:LookGroup() end
+    r.icon:SetShown(icon)
     r.mark:SetShown(step)
     r.cost:SetText(e.cost or "")
     r.name:ClearAllPoints()
@@ -261,9 +323,11 @@ local function DrawRow(r, e, i, full)
     r.range:SetPoint("TOPLEFT", left + (step and 16 or 0), -25)
     r.range:SetWidth(wide - (step and 16 or 0))
     r.range:SetText(e.range)
-    if step then
+    if icon then
         if e.item then r.icon:SetItem(e.item)
         else r.icon:SetIcon(C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(e.step.id)) end
+    end
+    if step then
         r.mark:ClearAllPoints()
         r.mark:SetPoint("LEFT", r.range, "LEFT", -15, 0)
         r.mark:SetSkill(SKILL[e.color])
@@ -275,7 +339,7 @@ local function DrawRow(r, e, i, full)
     r.detail:SetWidth(wide)
     r.detail:SetText(table.concat(lines, "\n"))
     local h = 25 + r.range:GetStringHeight() + (#lines > 0 and r.detail:GetStringHeight() + 5 or 0) + 8
-    h = math.max(h, step and ICON + 16 or 0)
+    h = math.max(h, icon and ICON + 16 or 0)
     r:SetHeight(h)
     return h
 end
@@ -304,13 +368,35 @@ function Draw(win)
         win.notice:SetHeight(h)
         top = top + h + 8
     end
+    -- the steps or the shopping list, and what the route should save
+    local listing = g and g.steps and win.view == "list" or false
+    win.tabs:SetShown(g and g.steps ~= nil or false)
+    win.tabs:Select(listing and "list" or "steps")
+    win.goal:SetShown(g and g.timed or false)
+    win.goal:SetText(ns.LevelFor() == "fast" and "Fastest" or "Cheapest")
+    if g and g.steps then
+        win.tabs:ClearAllPoints()
+        win.tabs:SetPoint("TOPLEFT", PAD - 8, -top)
+        win.goal:ClearAllPoints()
+        win.goal:SetPoint("TOPRIGHT", -PAD, -top - 3)
+        top = top + 28 + 6
+    end
     local entries, y = g and g.entries or {}, 0
     win.now = nil
     for _, e in ipairs(entries) do if e.kind == "step" and e.first then win.now = e end end
     -- what to buy for the first step, before anything else
-    local buy = win.now and next(win.now.step.buy) and win.now.step or nil
-    win.shop:SetShown(buy ~= nil)
-    if buy then
+    local buy = not listing and win.now and next(win.now.step.buy) and win.now.step or nil
+    win.shop:SetShown(buy ~= nil or listing)
+    win.reach:SetShown(listing and g.cap < 300)
+    if listing then
+        local auction, title, text, to
+        entries, auction, title, text, to = ShopEntries(g, win.whole or g.cap >= 300 or g.rank >= g.cap)
+        win.shop.title:SetText(title)
+        win.shop.body:SetText(text)
+        win.shop.items, win.shop.key = auction, ("%s to %d"):format(g.name, to)
+        win.reach:Select(to == 300 and "all" or "cap")
+        win.reach.buttons[1].label:SetText("To " .. g.cap)
+    elseif buy then
         local lines, auction = Shop(buy)
         local text = {}
         for i, m in ipairs(lines) do
@@ -319,13 +405,15 @@ function Draw(win)
         end
         win.shop.title:SetText(("Buy first, for %s"):format(win.now.name))
         win.shop.body:SetText(table.concat(text, "\n"))
-        win.shop.items = auction
-        local can = #auction > 0 and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.CreateShoppingList
+        win.shop.items, win.shop.key = auction, win.now.key
+    end
+    if buy or listing then
+        local can = #win.shop.items > 0 and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.CreateShoppingList
         win.shop.send:SetShown(can and true or false)
-        win.shop.send:SetText(win.shop.sent == win.now.key and "List made" or "Auctionator list")
+        win.shop.send:SetText(win.shop.sent == win.shop.key and "List made" or "Auctionator list")
         win.shop:ClearAllPoints()
         win.shop:SetPoint("TOPLEFT", PAD, -top)
-        local h = win.shop.title:GetStringHeight() + win.shop.body:GetStringHeight() + (can and 46 or 18)
+        local h = win.shop.title:GetStringHeight() + win.shop.body:GetStringHeight() + ((can or win.reach:IsShown()) and 46 or 18)
         win.shop:SetHeight(h)
         top = top + h + 8
     end
@@ -342,6 +430,19 @@ function Draw(win)
     win.scroll:Fit()
     win.swap:SetShown(win == docked or #ns.MyProfessions() > 1)
     win.plan:SetShown(win.now ~= nil and IdiotStashDB.shopPlan ~= false)
+end
+
+local GOALS = { { "cheap", "Cheapest" }, { "fast", "Fastest" } }
+local function GoalMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.SetLevelFor(ns.LevelFor() == "fast" and "cheap" or "fast") end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        for _, goal in ipairs(GOALS) do
+            root:CreateRadio(goal[2], function() return ns.LevelFor() == goal[1] end, function()
+                ns.SetLevelFor(goal[1])
+                return MenuResponse and MenuResponse.CloseAll
+            end)
+        end
+    end)
 end
 
 -- The next of your professions, in the guide's own window
@@ -372,6 +473,18 @@ local function Build(parent)
     win.summary:SetWidth(W - 2 * PAD)
     win.notice = S.Notice(win.body)
     win.notice:SetWidth(W - 2 * PAD)
+    win.tabs = S.Picker(win.body, { { "steps", "Steps" }, { "list", "Shopping list" } }, function(key)
+        win.view = key
+        win.scroll.bar:SetValue(0)
+        Draw(win)
+    end, "tabs")
+    win.goal = S.Button(win.body, "", 96, 22)
+    win.goal.arrow = win.goal:CreateTexture(nil, "OVERLAY")
+    win.goal.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    win.goal.arrow:SetSize(12, 12)
+    win.goal.arrow:SetPoint("RIGHT", -6, -3)
+    win.goal:SetScript("OnClick", GoalMenu)
+    S.Tip(win.goal, "What the route saves", "Cheapest: the least gold.\nFastest: the least time at the crafting bar, as long as a minute saved costs no more than about 10 gold (less at low skill). The shopping list follows.")
     win.shop = S.Notice(win.body)
     win.shop:SetBox(S.color.group, S.color.tick)
     win.shop.body:SetSpacing(2)
@@ -379,15 +492,20 @@ local function Build(parent)
     win.shop.send:SetPoint("BOTTOMLEFT", 10, 8)
     S.Tip(win.shop.send, "Auctionator list", "Makes a shopping list on Auctionator's Shopping tab. What a vendor sells isn't on it. Never buys anything.")
     win.shop.send:SetScript("OnClick", function()
-        local name = "Idiot Professions: " .. (win.data and win.data.name or "")
-        if win.now and SendList(name, win.shop.items) then
-            win.shop.sent = win.now.key
+        local name = "Idiot Professions: " .. (win.view == "list" and win.shop.key or win.data and win.data.name or "")
+        if SendList(name, win.shop.items) then
+            win.shop.sent = win.shop.key
             ns.Print(("saved \"%s\" on Auctionator's Shopping tab."):format(name))
         else
             ns.Print("Auctionator didn't take the list.")
         end
         Draw(win)
     end)
+    win.reach = S.Picker(win.shop, { { "cap", "To 300" }, { "all", "To 300" } }, function(key)
+        win.whole = key == "all"
+        Draw(win)
+    end, "switch")
+    win.reach:SetPoint("BOTTOMRIGHT", -10, 8)
     win.scroll = S.Scroll(win.body)
     win.scroll:SetPoint("BOTTOMRIGHT", -13, 0)
     win.scroll.child:SetWidth(W - 14)

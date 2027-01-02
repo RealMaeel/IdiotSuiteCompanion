@@ -43,7 +43,7 @@ local function Work(pause)
     for _, p in ipairs(ns.MyProfessions()) do
         local _, rank, cap = ns.Skill(p.line)
         if rank then
-            local steps = ns.HasRoute(p.line) and rank < 300 and ns.Route(p.line, rank, cap, ns.choices and ns.choices[p.line], pause) or {}
+            local steps = ns.HasRoute(p.line) and rank < 300 and ns.KeptRoute(p.line, rank, cap, pause) or {}
             out[p.line] = { name = p.name, rank = rank, needs = Sum(steps) }
         end
     end

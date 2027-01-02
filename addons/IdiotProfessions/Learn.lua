@@ -113,14 +113,16 @@ local function WhereLines(spell)
     return lines, trainers[1] and trainers or vendors
 end
 
--- The people who teach or sell a recipe, handiest first, and which of the two they are
+-- The people who teach or sell a recipe, handiest first, which of the two they are, and true if there are only vendors of
+-- the other faction
 function ns.WhereTo(spell)
     local data = Places()
     local r = data and data.recipes[spell]
     if not r then return {} end
     local trainers = Spots(data, r.trainers)
     if trainers[1] then return trainers, "trainer" end
-    return Spots(data, r.vendors), "vendor"
+    local vendors = Spots(data, r.vendors)
+    return vendors, "vendor", #vendors == 0 and #(r.vendors or {}) > 0
 end
 
 ---------------------------------------------------------------------------------------------- prices
@@ -146,6 +148,23 @@ function ns.Price(item)
         if sell and sell > 0 then best = sell * 4 end
     end
     return best
+end
+
+-- What a recipe's item costs, "vendor" or "buy" (auction house), and how many days ago it was seen there. Auctionator
+-- forgets the day after three weeks; a listing that old isn't counted.
+function ns.RecipePrice(item)
+    local v1 = Auctionator and Auctionator.API and Auctionator.API.v1
+    if not v1 then return nil end
+    local function Ask(what)
+        if not v1[what] then return nil end
+        local ok, n = pcall(v1[what], CALLER, item)
+        return ok and n or nil
+    end
+    local vendor, auction = Ask("GetVendorPriceByItemID"), Ask("GetAuctionPriceByItemID")
+    local days = auction and Ask("GetAuctionAgeByItemID")
+    if auction and v1.GetAuctionAgeByItemID and not days then auction = nil end
+    if vendor and not (auction and auction < vendor) then return vendor, "vendor" end
+    if auction then return auction, "buy", days end
 end
 
 -- What Auctionator last saw it listed for, or that it hasn't; nil without Auctionator

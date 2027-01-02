@@ -217,9 +217,15 @@ To fill it, log in to each character once and open its bank once. After that it 
 
 Pick a recipe you don't know yet and the panel says how to learn it: the skill it needs, the trainer, vendor, quest or enemy it comes from and where, whether another character of yours has it, and what Auctionator last saw it listed for.
 
-Leveling a profession? A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
+Leveling a profession? A line on the profession window always says what to craft next, how many, and what is missing. Click it for the whole **Leveling guide** (`/iprof level` opens it too). It shows the cheapest route from where you are to 300, step by step: what to craft, about how many, and what it costs. Click a step for the details: what to mail over from which character, what to buy, what to make, and where to learn the recipe. Point at a recipe's icon for its tooltip. When it's time for the next skill tier, a box at the top says what it needs and where to get it.
 
 If the step you're on needs things you don't have, **Buy first** above the steps lists them and says which ones a vendor sells. **Auctionator list** makes a shopping list of them.
+
+**Shopping list**, next to **Steps**, adds up everything the route still needs, patterns included: to the skill you can reach now, or all the way to 300. It leaves out what you already own, and makes an Auctionator list with one click. Skill-ups are partly luck, so you'll need a bit more or less in the end.
+
+The button beside it chooses what the route saves. **Cheapest** spends the least gold. **Fastest** spends the least time crafting, as long as a minute saved costs no more than about 10 gold (less at low skill). The shopping list follows your choice.
+
+The guide compares whole routes with every recipe you know or can get from a trainer, a vendor or the auction house. A pattern only comes up if it saves clearly more than it costs by the time you reach 300. Open the profession's window once per character, because the game only tells the addon which recipes you know then.
 
 Everything you and your other characters already have counts as free, so the route changes with what you own. Prices come from Auctionator, so scan the auction house and visit the vendors now and then. A `~` means that part of the price is a guess, because Auctionator hasn't seen it yet. The number of crafts is an estimate, because the game doesn't tell the exact chance of a skill-up. The guide counts your own crafts, on all your characters, and corrects its numbers as you go: a few lucky ones change little, many change more. Open a step to see your results for that recipe. **Shopping plan** opens your plan, or makes one of the first step.
 

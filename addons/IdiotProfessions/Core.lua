@@ -191,7 +191,8 @@ f:SetScript("OnEvent", function(_, event, a)
         IdiotStashDB.plans = IdiotStashDB.plans or {}
         IdiotStashDB.names = IdiotStashDB.names or {}     -- [itemID] = name, so the search needn't ask the game
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-                             "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED", "ITEM_DATA_LOAD_RESULT" }) do
+                             "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED", "ITEM_DATA_LOAD_RESULT",
+                             "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED" }) do
             pcall(f.RegisterEvent, f, e)
         end
         if C_AddOns.IsAddOnLoaded("Blizzard_Professions") then ns.HookRecipes() end
@@ -206,7 +207,7 @@ f:SetScript("OnEvent", function(_, event, a)
         C_Timer.After(1, ns.RecordBank)                   -- the last items can arrive a moment later
     elseif event == "BANKFRAME_CLOSED" then
         ns.bankOpen = false                               -- too late to read it: what was saved while open stays
-    elseif event ~= "ITEM_DATA_LOAD_RESULT" and ns.ready then
+    elseif event ~= "ITEM_DATA_LOAD_RESULT" and event ~= "TRADE_SKILL_LIST_UPDATE" and ns.ready then
         ns.RecordBags()
         ns.RecordBank()
     end
